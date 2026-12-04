@@ -570,7 +570,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Delete_001, TestSize.Level0)
         .Times(2)
         .WillRepeatedly(Return(ResultCode::SUCCESS));
 
-    FwkResultCode ret = executor->Delete(templateIdList);
+    FwkResultCode ret = executor->Delete(templateIdList, {});
 
     EXPECT_EQ(FwkResultCode::SUCCESS, ret);
 }
@@ -584,7 +584,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Delete_002, TestSize.Level0)
 
     std::vector<uint64_t> templateIdList = {};
 
-    FwkResultCode ret = executor->Delete(templateIdList);
+    FwkResultCode ret = executor->Delete(templateIdList, {});
 
     EXPECT_EQ(FwkResultCode::GENERAL_ERROR, ret);
 }
@@ -601,7 +601,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Delete_003, TestSize.Level0)
     EXPECT_CALL(guard.GetCompanionManager(), RemoveCompanion(_, true, ConnectionMode::FOREGROUND))
         .WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    FwkResultCode ret = executor->Delete(templateIdList);
+    FwkResultCode ret = executor->Delete(templateIdList, {});
 
     EXPECT_EQ(FwkResultCode::SUCCESS, ret);
 }
@@ -616,7 +616,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Delete_004, TestSize.Level0)
 
     std::vector<uint64_t> templateIdList = { 123 };
 
-    FwkResultCode ret = executor->Delete(templateIdList);
+    FwkResultCode ret = executor->Delete(templateIdList, {});
 
     EXPECT_EQ(FwkResultCode::GENERAL_ERROR, ret);
 }

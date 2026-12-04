@@ -578,7 +578,8 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Authenticate(uint64_t schedul
     });
 }
 
-FwkResultCode CompanionDeviceAuthAllInOneExecutor::Delete(const std::vector<uint64_t> &templateIdList)
+FwkResultCode CompanionDeviceAuthAllInOneExecutor::Delete(const std::vector<uint64_t> &templateIdList,
+    [[maybe_unused]] const std::vector<uint8_t> &extraInfo)
 {
     IAM_LOGI("start");
     auto inner = inner_;

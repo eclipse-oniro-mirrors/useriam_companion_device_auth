@@ -150,7 +150,7 @@ static void FuzzDelete(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exe
     for (uint8_t i = 0; i < count; ++i) {
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    (void)executor->Delete(templateIdList);
+    (void)executor->Delete(templateIdList, {});
 }
 
 static void FuzzCancel(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor, FuzzedDataProvider &fuzzData)
