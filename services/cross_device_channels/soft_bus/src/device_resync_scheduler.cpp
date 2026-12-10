@@ -32,8 +32,8 @@ namespace CompanionDeviceAuth {
 
 namespace {
 constexpr uint32_t RESYNC_MAX_RETRY_COUNT = 5;
-constexpr uint32_t RESYNC_RETRY_BASE_DELAY_MS = 1000;
-constexpr uint32_t RESYNC_RETRY_MAX_DELAY_MS = 4000;
+constexpr uint32_t RESYNC_RETRY_BASE_DELAY_MS = 16000;
+constexpr uint32_t RESYNC_RETRY_MAX_DELAY_MS = 16000;
 } // namespace
 
 std::shared_ptr<DeviceResyncScheduler> DeviceResyncScheduler::Create(

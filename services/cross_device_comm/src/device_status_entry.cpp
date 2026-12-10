@@ -57,7 +57,7 @@ DeviceStatusEntry::DeviceStatusEntry(const PhysicalDeviceStatus &physicalStatus,
 {
     RecomputeEffectiveBusinessIds();
 
-    constexpr uint32_t syncRetryBaseDelayMs = 1000;          // 1 second
+    constexpr uint32_t syncRetryBaseDelayMs = 16000;         // 16 seconds
     constexpr uint32_t syncRetryMaxDelayMs = 30 * 60 * 1000; // 30 minutes
     BackoffRetryTimer::Config config { .name = "Sync(" + GET_MASKED_STR_STRING(physicalDeviceKey.deviceId) + ")",
         .baseDelayMs = syncRetryBaseDelayMs,
