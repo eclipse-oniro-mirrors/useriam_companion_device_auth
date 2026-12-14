@@ -79,6 +79,7 @@ public:
     std::vector<BusinessId> supportedBusinessIds {};
     bool useSyncDeviceName { false };
     bool reportUnsynced { false };
+    bool syncOnOnline { true };
     Atl maxAuthTrustLevel { ATL0 };
 
     bool operator==(const PhysicalDeviceStatus &other) const
@@ -89,7 +90,7 @@ public:
             deviceType == other.deviceType && atlRevokeDelayMs == other.atlRevokeDelayMs &&
             refreshToken == other.refreshToken && supportedBusinessIds == other.supportedBusinessIds &&
             useSyncDeviceName == other.useSyncDeviceName && reportUnsynced == other.reportUnsynced &&
-            maxAuthTrustLevel == other.maxAuthTrustLevel;
+            syncOnOnline == other.syncOnOnline && maxAuthTrustLevel == other.maxAuthTrustLevel;
     }
 };
 
