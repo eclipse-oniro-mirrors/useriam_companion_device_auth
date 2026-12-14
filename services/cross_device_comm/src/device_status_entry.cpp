@@ -22,6 +22,7 @@
 #include "iam_para2str.h"
 
 #include "adapter_manager.h"
+#include "enum_converter.h"
 #include "task_runner_manager.h"
 
 #define LOG_TAG "CDA_SA"
@@ -242,9 +243,9 @@ void DeviceStatusEntry::RecomputeEffectiveBusinessIds()
         syncCompanionBusinessIds_.empty() ? physicalCompanionBusinessIds_ : syncCompanionBusinessIds_;
     effectiveBusinessIds_ = IntersectLists(hostSupportBusinessIds_, deviceSupportedBusinessIds);
     IAM_LOGI("recompute effective business ids: host=%{public}s, device=%{public}s, effective=%{public}s",
-        GetMaskedVectorString(hostSupportBusinessIds_).c_str(),
-        GetMaskedVectorString(deviceSupportedBusinessIds).c_str(),
-        GetMaskedVectorString(effectiveBusinessIds_).c_str());
+        GetVectorString(BusinessIdConverter::ToUnderlyingVec(hostSupportBusinessIds_)).c_str(),
+        GetVectorString(BusinessIdConverter::ToUnderlyingVec(deviceSupportedBusinessIds)).c_str(),
+        GetVectorString(BusinessIdConverter::ToUnderlyingVec(effectiveBusinessIds_)).c_str());
 }
 
 } // namespace CompanionDeviceAuth
