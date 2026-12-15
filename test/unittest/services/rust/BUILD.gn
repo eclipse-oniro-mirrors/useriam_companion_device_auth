@@ -60,6 +60,7 @@ ohos_rust_unittest("rust_companion_device_auth_services_test") {
     "src/host_obtain_token_test.rs",
     "src/host_sync_status_test.rs",
     "src/host_token_auth_test.rs",
+    "src/identifiers_test.rs",
     "src/message_codec_test.rs",
     "src/message_crypto_test.rs",
     "src/misc_manager_test.rs",

@@ -18,6 +18,7 @@ use crate::common::algorithm::{
     select_algorithms_by_priority, validate_selected_algorithms_supported,
 };
 use crate::common::constants::{acl_from_esl, AuthCapabilityLevel, AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, intersect_lists_in_reference_order, max_atl_from_esl, ProcessorInfo, ProcessorType, same_elements, SecureProtocolId, TrackAbilityLevel, validate_capability_list, validate_protocol_id, validate_protocol_list, CHALLENGE_LEN, HKDF_SALT_SIZE, PROTOCOL_VERSION_2, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS, TOKEN_VALID_PERIOD};
+use crate::common::identifiers::TemplateId;
 use crate::common::secret::SecretBox32;
 use crate::entry::companion_device_auth_ffi::{
     HostEndAddCompanionOutputFfi, HostGetInitKeyNegotiationInputFfi, SelectedAlgorithmsArrayFfi,
@@ -556,7 +557,7 @@ impl HostDeviceEnrollRequest {
         Ok(())
     }
 
-    fn encode_sec_token_issue(&mut self, template_id: u64) -> Result<Vec<u8>, ErrorCode> {
+    fn encode_sec_token_issue(&mut self, template_id: TemplateId) -> Result<Vec<u8>, ErrorCode> {
         let mut output = Vec::new();
         for token_info in &self.token_infos {
             let session_key_param = companion_device_db_helper::get_session_key(
@@ -579,7 +580,7 @@ impl HostDeviceEnrollRequest {
         Ok(output)
     }
 
-    fn encode_fwk_binding_reply(&mut self, result: i32, template_id: u64) -> Result<Vec<u8>, ErrorCode> {
+    fn encode_fwk_binding_reply(&mut self, result: i32, template_id: TemplateId) -> Result<Vec<u8>, ErrorCode> {
         let fwk_enroll_reply = Box::new(FwkEnrollReply {
             schedule_id: self.enroll_param.schedule_id,
             template_id,
@@ -689,8 +690,8 @@ impl HostDeviceEnrollRequest {
             binding_signature_key.as_ref(),
         )?;
         log_i!(
-            "store device sk rows done, template_id:{:04x}, sk_rows:{}, algorithms:{:?}",
-            device_info.template_id as u16,
+            "store device sk rows done, template_id:{}, sk_rows:{}, algorithms:{:?}",
+            device_info.template_id,
             sk_infos.len(),
             self.key_negotial_param
                 .iter()
@@ -700,7 +701,7 @@ impl HostDeviceEnrollRequest {
         Ok(*device_info)
     }
 
-    fn store_token(&self, template_id: u64) -> Result<(), ErrorCode> {
+    fn store_token(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
         for token_info in &self.token_infos {
             let issue_time = TimeKeeperRegistry::get().get_rtc_time().map_err(|e| p!(e))?;
             let companion_token = CompanionDeviceToken {
@@ -835,11 +836,11 @@ impl Request for HostDeviceEnrollRequest {
         }
         let device_info = self.store_device_info()?;
         if let Err(err) = self.complete_end(&device_info, ffi_output) {
-            log_e!("complete_end fail, rollback device {:016x}, err:{:?}", device_info.template_id, err);
+            log_e!("complete_end fail, rollback device {}, err:{:?}", device_info.template_id, err);
             if let Err(remove_err) =
                 CompanionDeviceDbManagerRegistry::get_mut().remove_device(device_info.template_id)
             {
-                log_e!("rollback fail, template_id:{:016x}, err:{:?}", device_info.template_id, remove_err);
+                log_e!("rollback fail, template_id:{}, err:{:?}", device_info.template_id, remove_err);
             }
             return Err(err);
         }

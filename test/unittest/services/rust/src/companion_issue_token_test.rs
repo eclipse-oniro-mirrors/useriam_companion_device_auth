@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionIssueTokenTest as u16;
 
@@ -62,7 +63,7 @@ fn mock_set_crypto_engine() {
 fn mock_enrolled_binding() -> HostBinding {
     HostBinding {
         device_key: DeviceKey::default(),
-        binding_id: 123,
+        binding_id: BindingId(123),
         user_info: UserInfo { user_key: UserKey::default(), user_type: 0 },
         binding_time: 0,
         last_used_time: 0,

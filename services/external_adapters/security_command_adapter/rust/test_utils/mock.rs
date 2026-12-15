@@ -24,6 +24,7 @@
 //! ```
 
 use crate::common::constants::*;
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::common::secret::SecretVec;
 use crate::common::types::*;
 use crate::traits::crypto_engine::{AesGcmParam, AesGcmResult, KeyPair};
@@ -865,7 +866,7 @@ pub struct MockCompanionDeviceDbManager {
     get_device_list: Expectation0<Vec<crate::traits::db_manager::CompanionDevice>>,
     remove_device: Expectation0<Result<crate::traits::db_manager::CompanionDevice, ErrorCode>>,
     update_device: Expectation0<Result<(), ErrorCode>>,
-    generate_unique_template_id: Expectation0<Result<u64, ErrorCode>>,
+    generate_unique_template_id: Expectation0<Result<TemplateId, ErrorCode>>,
     add_token: Expectation0<Result<(), ErrorCode>>,
     get_token: Expectation0<Result<crate::traits::db_manager::CompanionDeviceToken, ErrorCode>>,
     remove_token: Expectation0<Result<crate::traits::db_manager::CompanionDeviceToken, ErrorCode>>,
@@ -940,7 +941,7 @@ impl MockCompanionDeviceDbManager {
     pub fn expect_update_device(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
         &mut self.update_device
     }
-    pub fn expect_generate_unique_template_id(&mut self) -> &mut Expectation0<Result<u64, ErrorCode>> {
+    pub fn expect_generate_unique_template_id(&mut self) -> &mut Expectation0<Result<TemplateId, ErrorCode>> {
         &mut self.generate_unique_template_id
     }
     pub fn expect_add_token(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
@@ -1022,7 +1023,7 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
         self.added_devices.borrow_mut().push(device_info.clone());
         Ok(())
     }
-    fn get_device(&self, _template_id: u64) -> Result<crate::traits::db_manager::CompanionDevice, ErrorCode> {
+    fn get_device(&self, _template_id: TemplateId) -> Result<crate::traits::db_manager::CompanionDevice, ErrorCode> {
         self.get_device.call()
     }
     fn get_device_list(
@@ -1031,13 +1032,13 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
     ) -> Vec<crate::traits::db_manager::CompanionDevice> {
         self.get_device_list.call()
     }
-    fn remove_device(&mut self, _template_id: u64) -> Result<crate::traits::db_manager::CompanionDevice, ErrorCode> {
+    fn remove_device(&mut self, _template_id: TemplateId) -> Result<crate::traits::db_manager::CompanionDevice, ErrorCode> {
         self.remove_device.call()
     }
     fn update_device(&mut self, _device_info: &crate::traits::db_manager::CompanionDevice) -> Result<(), ErrorCode> {
         self.update_device.call()
     }
-    fn generate_unique_template_id(&self) -> Result<u64, ErrorCode> {
+    fn generate_unique_template_id(&self) -> Result<TemplateId, ErrorCode> {
         self.generate_unique_template_id.call()
     }
     fn add_token(&mut self, _token: &crate::traits::db_manager::CompanionDeviceToken) -> Result<(), ErrorCode> {
@@ -1045,14 +1046,14 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
     }
     fn get_token(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _processor_type: ProcessorType,
     ) -> Result<crate::traits::db_manager::CompanionDeviceToken, ErrorCode> {
         self.get_token.call()
     }
     fn remove_token(
         &mut self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _processor_type: ProcessorType,
     ) -> Result<crate::traits::db_manager::CompanionDeviceToken, ErrorCode> {
         self.remove_token.call()
@@ -1068,66 +1069,66 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
     }
     fn read_device_profile(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
     ) -> Result<crate::traits::db_manager::CompanionDeviceProfile, ErrorCode> {
         self.read_device_profile.call()
     }
     fn write_device_profile(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _base_info: &crate::traits::db_manager::CompanionDeviceProfile,
     ) -> Result<(), ErrorCode> {
         self.write_device_profile.call()
     }
-    fn delete_device_profile(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_profile(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         self.delete_device_profile.call()
     }
     fn read_device_processor_info(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
     ) -> Result<Vec<crate::common::constants::ProcessorInfo>, ErrorCode> {
         self.read_device_processor_info.call()
     }
     fn write_device_processor_info(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _processor_info: &[crate::common::constants::ProcessorInfo],
     ) -> Result<(), ErrorCode> {
         self.write_device_processor_info.call()
     }
-    fn delete_device_processor_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_processor_info(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         self.delete_device_processor_info.call()
     }
     fn read_device_sk(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
     ) -> Result<Vec<crate::traits::db_manager::CompanionDeviceSk>, ErrorCode> {
         self.read_device_sk.call()
     }
     fn write_device_sk(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _sk_info: &[crate::traits::db_manager::CompanionDeviceSk],
     ) -> Result<(), ErrorCode> {
         self.write_device_sk.call()
     }
-    fn delete_device_sk(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_sk(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         self.delete_device_sk.call()
     }
     fn read_device_binding_signature_key(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
     ) -> Result<crate::traits::db_manager::CompanionDeviceSignPriKey, ErrorCode> {
         self.read_device_binding_signature_key.call()
     }
     fn write_device_binding_signature_key(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _binding_signature_key: &crate::traits::db_manager::CompanionDeviceSignPriKey,
     ) -> Result<(), ErrorCode> {
         self.write_device_binding_signature_key.call()
     }
-    fn delete_device_binding_signature_key(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_binding_signature_key(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         self.delete_device_binding_signature_key.call()
     }
 }
@@ -1135,16 +1136,16 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
 /// Mock implementation for HostBindingDbManager trait
 #[cfg(any(test, feature = "test-utils"))]
 pub struct MockHostBindingDbManager {
-    add_device: Expectation0<Result<Option<i32>, ErrorCode>>,
+    add_device: Expectation0<Result<Option<BindingId>, ErrorCode>>,
     get_device_by_binding_id: Expectation0<Result<crate::traits::db_manager::HostBinding, ErrorCode>>,
     get_device_by_device_key: Expectation0<Result<crate::traits::db_manager::HostBinding, ErrorCode>>,
     remove_device: Expectation0<Result<crate::traits::db_manager::HostBinding, ErrorCode>>,
     update_device: Expectation0<Result<(), ErrorCode>>,
-    generate_unique_binding_id: Expectation0<Result<i32, ErrorCode>>,
+    generate_unique_binding_id: Expectation0<Result<BindingId, ErrorCode>>,
     read_device_db: Expectation0<Result<(), ErrorCode>>,
     read_device_token: Expectation0<Result<crate::traits::db_manager::HostBindingToken, ErrorCode>>,
     write_device_token: Expectation0<Result<(), ErrorCode>>,
-    write_device_token_observer: RefCell<Option<Box<dyn FnMut(i32, &crate::traits::db_manager::HostBindingToken)>>>,
+    write_device_token_observer: RefCell<Option<Box<dyn FnMut(BindingId, &crate::traits::db_manager::HostBindingToken)>>>,
     delete_device_token: Expectation0<Result<(), ErrorCode>>,
     is_device_token_valid: Expectation0<Result<bool, ErrorCode>>,
     read_device_sk: Expectation0<Result<crate::traits::db_manager::HostBindingSk, ErrorCode>>,
@@ -1154,7 +1155,7 @@ pub struct MockHostBindingDbManager {
     write_binding_signature_key: Expectation0<Result<(), ErrorCode>>,
     delete_binding_signature_key: Expectation0<Result<(), ErrorCode>>,
     get_device_list: Expectation0<Vec<crate::traits::db_manager::HostBinding>>,
-    remove_devices_by_invalid_users: Expectation0<Vec<i32>>,
+    remove_devices_by_invalid_users: Expectation0<Vec<BindingId>>,
 }
 
 #[cfg(any(test, feature = "test-utils"))]
@@ -1184,7 +1185,7 @@ impl MockHostBindingDbManager {
         }
     }
 
-    pub fn expect_add_device(&mut self) -> &mut Expectation0<Result<Option<i32>, ErrorCode>> {
+    pub fn expect_add_device(&mut self) -> &mut Expectation0<Result<Option<BindingId>, ErrorCode>> {
         &mut self.add_device
     }
     pub fn expect_get_device_by_binding_id(
@@ -1205,7 +1206,7 @@ impl MockHostBindingDbManager {
     pub fn expect_update_device(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
         &mut self.update_device
     }
-    pub fn expect_generate_unique_binding_id(&mut self) -> &mut Expectation0<Result<i32, ErrorCode>> {
+    pub fn expect_generate_unique_binding_id(&mut self) -> &mut Expectation0<Result<BindingId, ErrorCode>> {
         &mut self.generate_unique_binding_id
     }
     pub fn expect_read_device_db(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
@@ -1221,7 +1222,7 @@ impl MockHostBindingDbManager {
     }
     pub fn observe_write_device_token(
         &mut self,
-        observer: impl FnMut(i32, &crate::traits::db_manager::HostBindingToken) + 'static,
+        observer: impl FnMut(BindingId, &crate::traits::db_manager::HostBindingToken) + 'static,
     ) {
         *self.write_device_token_observer.borrow_mut() = Some(Box::new(observer));
     }
@@ -1256,7 +1257,7 @@ impl MockHostBindingDbManager {
     pub fn expect_get_device_list(&mut self) -> &mut Expectation0<Vec<crate::traits::db_manager::HostBinding>> {
         &mut self.get_device_list
     }
-    pub fn expect_remove_devices_by_invalid_users(&mut self) -> &mut Expectation0<Vec<i32>> {
+    pub fn expect_remove_devices_by_invalid_users(&mut self) -> &mut Expectation0<Vec<BindingId>> {
         &mut self.remove_devices_by_invalid_users
     }
 }
@@ -1267,10 +1268,10 @@ impl crate::traits::host_binding_db_manager::HostBindingDbManager for MockHostBi
         &mut self,
         _device_info: &crate::traits::db_manager::HostBinding,
         _sk_info: &crate::traits::db_manager::HostBindingSk,
-    ) -> Result<Option<i32>, ErrorCode> {
+    ) -> Result<Option<BindingId>, ErrorCode> {
         self.add_device.call()
     }
-    fn get_device_by_binding_id(&self, _binding_id: i32) -> Result<crate::traits::db_manager::HostBinding, ErrorCode> {
+    fn get_device_by_binding_id(&self, _binding_id: BindingId) -> Result<crate::traits::db_manager::HostBinding, ErrorCode> {
         self.get_device_by_binding_id.call()
     }
     fn get_device_by_device_key(
@@ -1280,24 +1281,24 @@ impl crate::traits::host_binding_db_manager::HostBindingDbManager for MockHostBi
     ) -> Result<crate::traits::db_manager::HostBinding, ErrorCode> {
         self.get_device_by_device_key.call()
     }
-    fn remove_device(&mut self, _binding_id: i32) -> Result<crate::traits::db_manager::HostBinding, ErrorCode> {
+    fn remove_device(&mut self, _binding_id: BindingId) -> Result<crate::traits::db_manager::HostBinding, ErrorCode> {
         self.remove_device.call()
     }
     fn update_device(&mut self, _device_info: &crate::traits::db_manager::HostBinding) -> Result<(), ErrorCode> {
         self.update_device.call()
     }
-    fn generate_unique_binding_id(&self) -> Result<i32, ErrorCode> {
+    fn generate_unique_binding_id(&self) -> Result<BindingId, ErrorCode> {
         self.generate_unique_binding_id.call()
     }
     fn read_device_db(&mut self) -> Result<(), ErrorCode> {
         self.read_device_db.call()
     }
-    fn read_device_token(&self, _binding_id: i32) -> Result<crate::traits::db_manager::HostBindingToken, ErrorCode> {
+    fn read_device_token(&self, _binding_id: BindingId) -> Result<crate::traits::db_manager::HostBindingToken, ErrorCode> {
         self.read_device_token.call()
     }
     fn write_device_token(
         &self,
-        binding_id: i32,
+        binding_id: BindingId,
         token: &crate::traits::db_manager::HostBindingToken,
     ) -> Result<(), ErrorCode> {
         if let Some(observer) = self.write_device_token_observer.borrow_mut().as_mut() {
@@ -1305,39 +1306,39 @@ impl crate::traits::host_binding_db_manager::HostBindingDbManager for MockHostBi
         }
         self.write_device_token.call()
     }
-    fn delete_device_token(&self, _binding_id: i32) -> Result<(), ErrorCode> {
+    fn delete_device_token(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
         self.delete_device_token.call()
     }
-    fn is_device_token_valid(&self, _binding_id: i32) -> Result<bool, ErrorCode> {
+    fn is_device_token_valid(&self, _binding_id: BindingId) -> Result<bool, ErrorCode> {
         self.is_device_token_valid.call()
     }
-    fn read_device_sk(&self, _binding_id: i32) -> Result<crate::traits::db_manager::HostBindingSk, ErrorCode> {
+    fn read_device_sk(&self, _binding_id: BindingId) -> Result<crate::traits::db_manager::HostBindingSk, ErrorCode> {
         self.read_device_sk.call()
     }
     fn write_device_sk(
         &self,
-        _binding_id: i32,
+        _binding_id: BindingId,
         _sk_info: &crate::traits::db_manager::HostBindingSk,
     ) -> Result<(), ErrorCode> {
         self.write_device_sk.call()
     }
-    fn delete_device_sk(&self, _binding_id: i32) -> Result<(), ErrorCode> {
+    fn delete_device_sk(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
         self.delete_device_sk.call()
     }
     fn read_binding_signature_key(
         &self,
-        _binding_id: i32,
+        _binding_id: BindingId,
     ) -> Result<crate::traits::db_manager::HostBindingSignaturePubKey, ErrorCode> {
         self.read_binding_signature_key.call()
     }
     fn write_binding_signature_key(
         &self,
-        _binding_id: i32,
+        _binding_id: BindingId,
         _binding_signature_key: &crate::traits::db_manager::HostBindingSignaturePubKey,
     ) -> Result<(), ErrorCode> {
         self.write_binding_signature_key.call()
     }
-    fn delete_binding_signature_key(&self, _binding_id: i32) -> Result<(), ErrorCode> {
+    fn delete_binding_signature_key(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
         self.delete_binding_signature_key.call()
     }
     fn get_device_list(
@@ -1349,7 +1350,7 @@ impl crate::traits::host_binding_db_manager::HostBindingDbManager for MockHostBi
     fn remove_devices_by_invalid_users(
         &mut self,
         _valid_user_keys: &[crate::traits::db_manager::UserKey],
-    ) -> Vec<i32> {
+    ) -> Vec<BindingId> {
         self.remove_devices_by_invalid_users.call()
     }
 }

@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::DefaultCompanionDeviceDbManagerTest as u16;
 
@@ -37,7 +38,7 @@ use std::boxed::Box;
 
 const MAX_DEVICE_NUM: usize = 1;
 
-fn create_test_companion_device(template_id: u64, device_id: &str, user_id: i32) -> CompanionDevice {
+fn create_test_companion_device(template_id: TemplateId, device_id: &str, user_id: i32) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey { device_id: device_id.to_string(), device_id_type: 1, user_id, sub_profile_id: 0 },
@@ -81,7 +82,7 @@ fn create_test_sk_info() -> Vec<CompanionDeviceSk> {
     }]
 }
 
-fn create_test_token_info(template_id: u64) -> CompanionDeviceToken {
+fn create_test_token_info(template_id: TemplateId) -> CompanionDeviceToken {
     CompanionDeviceToken {
         template_id,
         processor_type: ProcessorType::Default,
@@ -119,7 +120,7 @@ fn default_companion_device_db_manager_add_device_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -127,7 +128,7 @@ fn default_companion_device_db_manager_add_device_test_success() {
     let result = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
     assert!(result.is_ok());
     assert_eq!(manager.companion_device_infos.len(), 1);
-    assert!(manager.get_device(123).is_ok());
+    assert!(manager.get_device(TemplateId(123)).is_ok());
 }
 
 #[test]
@@ -136,7 +137,7 @@ fn default_companion_device_db_manager_add_device_test_empty_device_id() {
     log_i!("default_companion_device_db_manager_add_device_test_empty_device_id start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -158,13 +159,13 @@ fn default_companion_device_db_manager_add_device_test_reach_max() {
     let sk_info = create_test_sk_info();
 
     for i in 0..MAX_DEVICE_NUM {
-        let device_info = create_test_companion_device((100 + i) as u64, &format!("device{}", i), 100);
+        let device_info = create_test_companion_device(TemplateId((100 + i) as u64), &format!("device{}", i), 100);
         let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
     }
 
     assert_eq!(manager.companion_device_infos.len(), MAX_DEVICE_NUM);
 
-    let new_device = create_test_companion_device(999, "new_device", 100);
+    let new_device = create_test_companion_device(TemplateId(999), "new_device", 100);
     let result = manager.add_device(&new_device, &base_info, &processor_info, &sk_info, None);
     assert_eq!(result, Err(ErrorCode::ExceedLimit));
 }
@@ -180,7 +181,7 @@ fn default_companion_device_db_manager_add_device_test_write_extra_file_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -207,7 +208,7 @@ fn default_companion_device_db_manager_add_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -225,17 +226,17 @@ fn default_companion_device_db_manager_get_device_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
 
-    let result = manager.get_device(123);
+    let result = manager.get_device(TemplateId(123));
     assert!(result.is_ok());
     let retrieved_device = result.unwrap();
-    assert_eq!(retrieved_device.template_id, 123);
+    assert_eq!(retrieved_device.template_id, TemplateId(123));
     assert_eq!(retrieved_device.device_key.device_id, "device1");
 }
 
@@ -246,7 +247,7 @@ fn default_companion_device_db_manager_get_device_test_not_found() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.get_device(999);
+    let result = manager.get_device(TemplateId(999));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -262,8 +263,8 @@ fn default_companion_device_db_manager_get_device_list_test_success() {
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
-    let device_info1 = create_test_companion_device(123, "device1", 100);
-    let device_info2 = create_test_companion_device(456, "device2", 200);
+    let device_info1 = create_test_companion_device(TemplateId(123), "device1", 100);
+    let device_info2 = create_test_companion_device(TemplateId(456), "device2", 200);
 
     let _ = manager.add_device(&device_info1, &base_info, &processor_info, &sk_info, None);
     let _ = manager.add_device(&device_info2, &base_info, &processor_info, &sk_info, None);
@@ -293,7 +294,7 @@ fn default_companion_device_db_manager_remove_device_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -301,7 +302,7 @@ fn default_companion_device_db_manager_remove_device_test_success() {
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
     assert_eq!(manager.companion_device_infos.len(), 1);
 
-    let result = manager.remove_device(123);
+    let result = manager.remove_device(TemplateId(123));
     assert!(result.is_ok());
     assert_eq!(manager.companion_device_infos.len(), 0);
 }
@@ -313,7 +314,7 @@ fn default_companion_device_db_manager_remove_device_test_not_found() {
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.remove_device(999);
+    let result = manager.remove_device(TemplateId(999));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -330,7 +331,7 @@ fn default_companion_device_db_manager_remove_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -346,7 +347,7 @@ fn default_companion_device_db_manager_remove_device_test_write_db_fail() {
     mock_storage_io_fail.expect_exists().returning(|| Ok(true));
     StorageIoRegistry::set(Box::new(mock_storage_io_fail));
 
-    let result = manager.remove_device(123);
+    let result = manager.remove_device(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
     assert_eq!(manager.companion_device_infos.len(), 1);
 }
@@ -359,7 +360,7 @@ fn default_companion_device_db_manager_update_device_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -371,7 +372,7 @@ fn default_companion_device_db_manager_update_device_test_success() {
 
     let result = manager.update_device(&updated_device);
     assert!(result.is_ok());
-    let retrieved = manager.get_device(123).unwrap();
+    let retrieved = manager.get_device(TemplateId(123)).unwrap();
     assert_eq!(retrieved.is_valid, false);
 }
 
@@ -381,7 +382,7 @@ fn default_companion_device_db_manager_update_device_test_not_found() {
     log_i!("default_companion_device_db_manager_update_device_test_not_found start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(999, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(999), "device1", 100);
 
     let result = manager.update_device(&device_info);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -400,7 +401,7 @@ fn default_companion_device_db_manager_update_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -420,7 +421,7 @@ fn default_companion_device_db_manager_update_device_test_write_db_fail() {
 
     let result = manager.update_device(&updated_device);
     assert_eq!(result, Err(ErrorCode::GeneralError));
-    let retrieved = manager.get_device(123).unwrap();
+    let retrieved = manager.get_device(TemplateId(123)).unwrap();
     assert_eq!(retrieved.is_valid, true);
 }
 
@@ -462,7 +463,7 @@ fn default_companion_device_db_manager_generate_unique_template_id_test_collisio
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -497,7 +498,7 @@ fn default_companion_device_db_manager_generate_unique_template_id_test_collisio
     let result = manager.generate_unique_template_id();
     assert!(result.is_ok());
     let unique_id = result.unwrap();
-    assert_eq!(unique_id, 200);
+    assert_eq!(unique_id, TemplateId(200));
 }
 
 #[test]
@@ -527,7 +528,7 @@ fn default_companion_device_db_manager_generate_unique_template_id_test_max_atte
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
     // Add device with template_id=123, so secure_random will always collide
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
@@ -545,14 +546,14 @@ fn default_companion_device_db_manager_add_token_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
 
-    let token_info = create_test_token_info(123);
+    let token_info = create_test_token_info(TemplateId(123));
     let result = manager.add_token(&token_info);
     assert!(result.is_ok());
     assert_eq!(manager.companion_token_infos.len(), 1);
@@ -564,7 +565,7 @@ fn default_companion_device_db_manager_add_token_test_template_id_not_exists() {
     log_i!("default_companion_device_db_manager_add_token_test_template_id_not_exists start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let token_info = create_test_token_info(999);
+    let token_info = create_test_token_info(TemplateId(999));
 
     let result = manager.add_token(&token_info);
     assert_eq!(result, Err(ErrorCode::BadParam));
@@ -578,20 +579,20 @@ fn default_companion_device_db_manager_get_token_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
 
-    let token_info = create_test_token_info(123);
+    let token_info = create_test_token_info(TemplateId(123));
     let _ = manager.add_token(&token_info);
 
-    let result = manager.get_token(123, ProcessorType::Default);
+    let result = manager.get_token(TemplateId(123), ProcessorType::Default);
     assert!(result.is_ok());
     let retrieved = result.unwrap();
-    assert_eq!(retrieved.template_id, 123);
+    assert_eq!(retrieved.template_id, TemplateId(123));
     assert!(retrieved.token == SecretBox::new([0u8; TOKEN_KEY_LEN]));
 }
 
@@ -602,7 +603,7 @@ fn default_companion_device_db_manager_get_token_test_not_found() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.get_token(999, ProcessorType::Default);
+    let result = manager.get_token(TemplateId(999), ProcessorType::Default);
     assert!(result == Err(ErrorCode::NotFound));
 }
 
@@ -614,18 +615,18 @@ fn default_companion_device_db_manager_remove_token_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
 
-    let token_info = create_test_token_info(123);
+    let token_info = create_test_token_info(TemplateId(123));
     let _ = manager.add_token(&token_info);
     assert_eq!(manager.companion_token_infos.len(), 1);
 
-    let result = manager.remove_token(123, ProcessorType::Default);
+    let result = manager.remove_token(TemplateId(123), ProcessorType::Default);
     assert!(result.is_ok());
     assert_eq!(manager.companion_token_infos.len(), 0);
 }
@@ -637,7 +638,7 @@ fn default_companion_device_db_manager_remove_token_test_not_found() {
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.remove_token(999, ProcessorType::Default);
+    let result = manager.remove_token(TemplateId(999), ProcessorType::Default);
     assert!(result == Err(ErrorCode::NotFound));
 }
 
@@ -649,14 +650,14 @@ fn default_companion_device_db_manager_update_token_test_success() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let device_info = create_test_companion_device(123, "device1", 100);
+    let device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     let base_info = create_test_base_info();
     let processor_info = create_test_processor_info();
     let sk_info = create_test_sk_info();
 
     let _ = manager.add_device(&device_info, &base_info, &processor_info, &sk_info, None);
 
-    let token_info = create_test_token_info(123);
+    let token_info = create_test_token_info(TemplateId(123));
     let _ = manager.add_token(&token_info);
 
     let mut updated_token = token_info.clone();
@@ -664,7 +665,7 @@ fn default_companion_device_db_manager_update_token_test_success() {
 
     let result = manager.update_token(&updated_token);
     assert!(result.is_ok());
-    let retrieved = manager.get_token(123, ProcessorType::Default).unwrap();
+    let retrieved = manager.get_token(TemplateId(123), ProcessorType::Default).unwrap();
     assert!(retrieved.token == SecretBox::new([1u8; TOKEN_KEY_LEN]));
 }
 
@@ -674,7 +675,7 @@ fn default_companion_device_db_manager_update_token_test_not_found() {
     log_i!("default_companion_device_db_manager_update_token_test_not_found start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let token_info = create_test_token_info(999);
+    let token_info = create_test_token_info(TemplateId(999));
 
     let result = manager.update_token(&token_info);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -716,8 +717,8 @@ fn default_companion_device_db_manager_read_device_db_test_success() {
     let result = manager.read_device_db();
     assert!(result.is_ok());
     assert_eq!(manager.companion_device_infos.len(), 1);
-    assert!(manager.get_device(123).is_ok());
-    assert_eq!(manager.get_device(123).unwrap().enrolled_protocol_id, PROTOCOL_ID_INVALID);
+    assert!(manager.get_device(TemplateId(123)).is_ok());
+    assert_eq!(manager.get_device(TemplateId(123)).unwrap().enrolled_protocol_id, PROTOCOL_ID_INVALID);
 }
 
 #[test]
@@ -1022,7 +1023,7 @@ fn default_companion_device_db_manager_read_device_profile_test_success() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1049,7 +1050,7 @@ fn default_companion_device_db_manager_read_device_profile_test_icon_file_name_r
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert!(result.is_ok());
     assert_eq!(result.unwrap().icon_file_name, "watch_logo.png");
 }
@@ -1064,7 +1065,7 @@ fn default_companion_device_db_manager_read_device_profile_test_empty() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1078,7 +1079,7 @@ fn default_companion_device_db_manager_read_device_profile_test_storage_error() 
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1092,7 +1093,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1111,7 +1112,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1131,7 +1132,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1152,7 +1153,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1174,7 +1175,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1197,7 +1198,7 @@ fn default_companion_device_db_manager_read_device_profile_test_deserialize_miss
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_profile(123);
+    let result = manager.read_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1211,7 +1212,7 @@ fn default_companion_device_db_manager_write_device_profile_test_success() {
     let manager = DefaultCompanionDeviceDbManager::new();
     let base_info = create_test_base_info();
 
-    let result = manager.write_device_profile(123, &base_info);
+    let result = manager.write_device_profile(TemplateId(123), &base_info);
     assert!(result.is_ok());
 }
 
@@ -1227,7 +1228,7 @@ fn default_companion_device_db_manager_write_device_profile_test_fail() {
     let manager = DefaultCompanionDeviceDbManager::new();
     let base_info = create_test_base_info();
 
-    let result = manager.write_device_profile(123, &base_info);
+    let result = manager.write_device_profile(TemplateId(123), &base_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1240,7 +1241,7 @@ fn default_companion_device_db_manager_delete_device_profile_test_success() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_profile(123);
+    let result = manager.delete_device_profile(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1255,7 +1256,7 @@ fn default_companion_device_db_manager_delete_device_profile_test_fail() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_profile(123);
+    let result = manager.delete_device_profile(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1278,7 +1279,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_success()
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1292,7 +1293,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_empty() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1306,7 +1307,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_storage_e
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1320,7 +1321,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1339,7 +1340,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1359,7 +1360,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1380,7 +1381,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1402,7 +1403,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -1425,7 +1426,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::BadParam));
 }
 
@@ -1448,7 +1449,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_deseriali
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::BadParam));
 }
 
@@ -1462,7 +1463,7 @@ fn default_companion_device_db_manager_write_device_processor_info_test_success(
     let manager = DefaultCompanionDeviceDbManager::new();
     let processor_info = create_test_processor_info();
 
-    let result = manager.write_device_processor_info(123, &processor_info);
+    let result = manager.write_device_processor_info(TemplateId(123), &processor_info);
     assert!(result.is_ok());
 }
 
@@ -1478,7 +1479,7 @@ fn default_companion_device_db_manager_write_device_processor_info_test_fail() {
     let manager = DefaultCompanionDeviceDbManager::new();
     let processor_info = create_test_processor_info();
 
-    let result = manager.write_device_processor_info(123, &processor_info);
+    let result = manager.write_device_processor_info(TemplateId(123), &processor_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1491,7 +1492,7 @@ fn default_companion_device_db_manager_delete_device_processor_info_test_success
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_processor_info(123);
+    let result = manager.delete_device_processor_info(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1506,7 +1507,7 @@ fn default_companion_device_db_manager_delete_device_processor_info_test_fail() 
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_processor_info(123);
+    let result = manager.delete_device_processor_info(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1531,7 +1532,7 @@ fn default_companion_device_db_manager_read_device_sk_test_success() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result.is_ok());
     let sk_infos = result.unwrap();
     assert_eq!(sk_infos.len(), 1);
@@ -1561,7 +1562,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_algo
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result.is_err());
 }
 
@@ -1575,7 +1576,7 @@ fn default_companion_device_db_manager_read_device_sk_test_empty() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::GeneralError));
 }
 
@@ -1589,7 +1590,7 @@ fn default_companion_device_db_manager_read_device_sk_test_storage_error() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::GeneralError));
 }
 
@@ -1603,7 +1604,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_vers
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
@@ -1622,7 +1623,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_coun
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
@@ -1642,7 +1643,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_type
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
@@ -1663,7 +1664,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_type_conv
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::BadParam));
 }
 
@@ -1684,7 +1685,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_len(
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
@@ -1706,7 +1707,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_sk()
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
@@ -1720,7 +1721,7 @@ fn default_companion_device_db_manager_write_device_sk_test_success() {
     let manager = DefaultCompanionDeviceDbManager::new();
     let sk_info = create_test_sk_info();
 
-    let result = manager.write_device_sk(123, &sk_info);
+    let result = manager.write_device_sk(TemplateId(123), &sk_info);
     assert!(result.is_ok());
 }
 
@@ -1736,7 +1737,7 @@ fn default_companion_device_db_manager_write_device_sk_test_fail() {
     let manager = DefaultCompanionDeviceDbManager::new();
     let sk_info = create_test_sk_info();
 
-    let result = manager.write_device_sk(123, &sk_info);
+    let result = manager.write_device_sk(TemplateId(123), &sk_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1749,7 +1750,7 @@ fn default_companion_device_db_manager_delete_device_sk_test_success() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_sk(123);
+    let result = manager.delete_device_sk(TemplateId(123));
     assert!(result.is_ok());
 }
 
@@ -1764,7 +1765,7 @@ fn default_companion_device_db_manager_delete_device_sk_test_fail() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
 
-    let result = manager.delete_device_sk(123);
+    let result = manager.delete_device_sk(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -1774,7 +1775,7 @@ fn default_companion_device_db_manager_read_db_test_protocol_roundtrip() {
     log_i!("default_companion_device_db_manager_read_db_test_protocol_roundtrip start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let mut device_info = create_test_companion_device(123, "device1", 100);
+    let mut device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     device_info.enrolled_protocol_id = NON_DEFAULT_PROTOCOL_ID;
 
     let written_db = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -1813,7 +1814,7 @@ fn default_companion_device_db_manager_read_db_test_protocol_roundtrip() {
         StorageIoRegistry::set(Box::new(mock_storage_io));
         assert!(reloaded.read_device_db().is_ok());
     }
-    assert_eq!(reloaded.get_device(123).unwrap().enrolled_protocol_id, NON_DEFAULT_PROTOCOL_ID);
+    assert_eq!(reloaded.get_device(TemplateId(123)).unwrap().enrolled_protocol_id, NON_DEFAULT_PROTOCOL_ID);
 }
 
 #[test]
@@ -1822,7 +1823,7 @@ fn default_companion_device_db_manager_read_db_test_security_params_roundtrip() 
     log_i!("default_companion_device_db_manager_read_db_test_security_params_roundtrip start");
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let mut device_info = create_test_companion_device(123, "device1", 100);
+    let mut device_info = create_test_companion_device(TemplateId(123), "device1", 100);
     device_info.secure_protocol_id = 1;
 
     let written_db = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -1861,7 +1862,7 @@ fn default_companion_device_db_manager_read_db_test_security_params_roundtrip() 
         StorageIoRegistry::set(Box::new(mock_storage_io));
         assert!(reloaded.read_device_db().is_ok());
     }
-    let retrieved = reloaded.get_device(123).unwrap();
+    let retrieved = reloaded.get_device(TemplateId(123)).unwrap();
     assert_eq!(retrieved.secure_protocol_id, 1);
 }
 
@@ -1895,8 +1896,8 @@ fn default_companion_device_db_manager_binding_signature_key_roundtrip_test() {
         pri_key: SecretVec::from(vec![0x77u8; BINDING_SIGNATURE_PRI_KEY_LEN]),
     };
 
-    assert!(manager.write_device_binding_signature_key(0x1234, &key).is_ok());
-    let read = manager.read_device_binding_signature_key(0x1234);
+    assert!(manager.write_device_binding_signature_key(TemplateId(0x1234), &key).is_ok());
+    let read = manager.read_device_binding_signature_key(TemplateId(0x1234));
     assert!(read.is_ok());
     let read_key = read.unwrap();
     assert_eq!(read_key.alg_id, P256);
@@ -1934,7 +1935,7 @@ fn default_companion_device_db_manager_add_device_binding_signature_key_test_wri
     };
 
     let result = manager.add_device(
-        &create_test_companion_device(0x1234, "device1", 100),
+        &create_test_companion_device(TemplateId(0x1234), "device1", 100),
         &create_test_base_info(),
         &create_test_processor_info(),
         &create_test_sk_info(),
@@ -1957,7 +1958,7 @@ fn default_companion_device_db_manager_add_device_binding_signature_key_test_abs
     let mut manager = DefaultCompanionDeviceDbManager::new();
 
     let result = manager.add_device(
-        &create_test_companion_device(0x1234, "device1", 100),
+        &create_test_companion_device(TemplateId(0x1234), "device1", 100),
         &create_test_base_info(),
         &create_test_processor_info(),
         &create_test_sk_info(),
@@ -1984,7 +1985,7 @@ fn default_companion_device_db_manager_add_device_test_processor_num_exceed() {
     let mut manager = DefaultCompanionDeviceDbManager::new();
 
     let result = manager.add_device(
-        &create_test_companion_device(0x1234, "device1", 100),
+        &create_test_companion_device(TemplateId(0x1234), "device1", 100),
         &create_test_base_info(),
         &create_test_processor_info(),
         &sk_info,
@@ -2016,7 +2017,7 @@ fn default_companion_device_db_manager_read_device_sk_test_multi_processor_succe
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(result.is_ok());
     assert_eq!(result.unwrap().len(), 2);
 }
@@ -2044,7 +2045,7 @@ fn default_companion_device_db_manager_read_device_sk_test_processor_num_exceed(
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_sk(123);
+    let result = manager.read_device_sk(TemplateId(123));
     assert!(matches!(result, Err(ErrorCode::GeneralError)));
 }
 
@@ -2069,7 +2070,7 @@ fn default_companion_device_db_manager_read_device_processor_info_test_multi_pro
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert!(result.is_ok());
     assert_eq!(result.unwrap().len(), 2);
 }
@@ -2095,6 +2096,6 @@ fn default_companion_device_db_manager_read_device_processor_info_test_processor
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_processor_info(123);
+    let result = manager.read_device_processor_info(TemplateId(123));
     assert!(matches!(result, Err(ErrorCode::GeneralError)));
 }

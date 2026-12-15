@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostIssueTokenTest as u16;
 
@@ -113,11 +114,11 @@ fn mock_set_companion_device_db_manager() {
         }])
     });
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
-fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
+fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey {
@@ -144,7 +145,7 @@ fn host_issue_token_request_prepare_test_wrong_input_type() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
@@ -166,7 +167,7 @@ fn host_issue_token_request_prepare_test_property_mode_not_unfreeze() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_issue_token_request(
@@ -178,7 +179,7 @@ fn host_issue_token_request_prepare_test_property_mode_not_unfreeze() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -198,7 +199,7 @@ fn host_issue_token_request_prepare_test_auth_type_not_companion_device() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message =
@@ -206,7 +207,7 @@ fn host_issue_token_request_prepare_test_auth_type_not_companion_device() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -226,7 +227,7 @@ fn host_issue_token_request_prepare_test_template_id_not_found() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_issue_token_request(
@@ -238,7 +239,7 @@ fn host_issue_token_request_prepare_test_template_id_not_found() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -258,7 +259,7 @@ fn host_issue_token_request_prepare_test_atl_try_from_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_issue_token_request(
@@ -270,7 +271,7 @@ fn host_issue_token_request_prepare_test_atl_try_from_fail() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -291,7 +292,7 @@ fn host_issue_token_request_prepare_test_read_device_processor_info_fail() {
     mock_set_system_time_for_fwk_msg();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -304,7 +305,7 @@ fn host_issue_token_request_prepare_test_read_device_processor_info_fail() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -334,7 +335,7 @@ fn host_issue_token_request_prepare_test_success() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -358,7 +359,7 @@ fn host_issue_token_request_prepare_test_fwk_msg_expired() {
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_issue_token_request(
@@ -370,7 +371,7 @@ fn host_issue_token_request_prepare_test_fwk_msg_expired() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
@@ -390,7 +391,7 @@ fn host_issue_token_request_begin_test_wrong_input_type() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
@@ -414,7 +415,7 @@ fn host_issue_token_request_begin_test_decode_sec_message_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let begin_input =
@@ -438,7 +439,7 @@ fn host_issue_token_request_begin_test_get_session_key_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -467,7 +468,7 @@ fn host_issue_token_request_begin_test_decrypt_sec_message_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -496,7 +497,7 @@ fn host_issue_token_request_begin_test_try_from_bytes_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let encrypt_attribute = Attribute::new();
@@ -532,7 +533,7 @@ fn host_issue_token_request_begin_test_miss_challenge() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let mut encrypt_attribute = Attribute::new();
@@ -571,7 +572,7 @@ fn host_issue_token_request_begin_test_secure_random_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -601,7 +602,7 @@ fn host_issue_token_request_begin_test_generate_token_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -630,7 +631,7 @@ fn host_issue_token_request_begin_test_token_infos_empty() {
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -660,7 +661,7 @@ fn host_issue_token_request_begin_test_sec_message_get_session_key_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -690,7 +691,7 @@ fn host_issue_token_request_begin_test_sec_message_encrypt_issue_token_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_pre_issue_reply(0);
@@ -715,7 +716,7 @@ fn host_issue_token_request_end_test_wrong_input_type() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
 
     let wrong_input =
@@ -736,7 +737,7 @@ fn host_issue_token_request_end_test_decode_sec_message_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
     request.token_infos.push(crate::request::jobs::token_helper::DeviceTokenInfo {
@@ -764,7 +765,7 @@ fn host_issue_token_request_end_test_result_not_zero() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
     request.token_infos.push(crate::request::jobs::token_helper::DeviceTokenInfo {
@@ -805,7 +806,7 @@ fn host_issue_token_request_end_test_get_rtc_time_fail() {
     mock_time_keeper.expect_get_rtc_time().returning(|| Err(ErrorCode::GeneralError));
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
     request.token_infos.push(crate::request::jobs::token_helper::DeviceTokenInfo {
@@ -845,7 +846,7 @@ fn host_issue_token_request_end_test_add_token_fail() {
     mock_time_keeper.expect_get_rtc_time().returning(|| Ok(1000));
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
     request.token_infos.push(crate::request::jobs::token_helper::DeviceTokenInfo {
@@ -883,7 +884,7 @@ fn host_issue_token_request_end_test_success() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
 
     let mut request = HostDeviceIssueTokenRequest::new(&input).unwrap();
     request.atl = AuthTrustLevel::Atl3;

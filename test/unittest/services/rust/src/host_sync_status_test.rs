@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostSyncStatusTest as u16;
 
@@ -65,7 +66,7 @@ fn create_mock_companion_device() -> CompanionDevice {
 
 fn create_mock_companion_device_with_capabilities(enrolled_capability_list: Vec<u16>) -> CompanionDevice {
     CompanionDevice {
-        template_id: 123,
+        template_id: TemplateId(123),
         device_key: DeviceKey {
             device_id: String::from("test_device"),
             device_id_type: 1,
@@ -179,7 +180,7 @@ fn host_sync_status_request_begin_test_wrong_input_type() {
 
     let wrong_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -242,7 +243,7 @@ fn host_sync_status_request_end_test_decode_sec_message_fail() {
 
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -277,7 +278,7 @@ fn host_sync_status_request_end_test_get_session_key_fail() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -307,7 +308,7 @@ fn host_sync_status_request_end_test_decrypt_sec_message_fail() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -349,7 +350,7 @@ fn host_sync_status_request_end_test_attribute_try_from_bytes_fail() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -375,7 +376,7 @@ fn host_sync_status_request_end_test_challenge_mismatch() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -402,7 +403,7 @@ fn host_sync_status_request_end_test_protocol_list_mismatch() {
     let sec_message = create_valid_sync_reply_message(0, &wrong_protocol, ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -458,7 +459,7 @@ fn host_sync_status_request_end_test_success() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -507,7 +508,7 @@ fn host_sync_status_request_end_test_enrolled_protocol_mismatch() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -558,7 +559,7 @@ fn host_sync_status_request_end_test_untrusted_user_key_still_invalidates() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -598,7 +599,7 @@ fn host_sync_status_request_end_test_get_device_fail() {
     let sec_message = create_valid_sync_reply_message(0, &[PROTOCOL_VERSION_1], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -642,7 +643,7 @@ fn host_sync_status_request_end_test_empty_companion_proof_protocol_list() {
     let sec_message = create_valid_sync_reply_message(0, &[], ALL_CAPABILITIES);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -685,7 +686,7 @@ fn host_sync_status_request_end_test_duplicate_ids_are_set_equivalent() {
     let sec_message = create_valid_sync_reply_message(0, &repeated_protocols, &repeated_capabilities);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };
@@ -717,7 +718,7 @@ fn host_sync_status_request_end_test_secure_protocol_not_supported() {
     for secure_protocol_id in [HIGHER_PROTOCOL_VERSION + 1, SECURE_PROTOCOL_ID_INVALID] {
         let end_input = HostEndCompanionCheckInputFfi {
             request_id: 1,
-            template_id: 123,
+            template_id: TemplateId(123),
             secure_protocol_id,
             sec_message: DataArray1024Ffi::try_from(sec_message.clone()).unwrap(),
         };
@@ -766,7 +767,7 @@ fn run_sync_end(sec_message: Vec<u8>) -> (Result<(), ErrorCode>, HostEndCompanio
 
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
     };

@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::TokenAuthMessageTest as u16;
 
@@ -123,7 +124,7 @@ fn fwk_auth_reply_encode_test_serialize_attribute_fail() {
 
     let reply = FwkAuthReply {
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         result_code: 0,
         acl: 3,
         pin_sub_type: 1,

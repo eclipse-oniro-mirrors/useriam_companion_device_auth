@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionDelegateAuthTest as u16;
 
@@ -35,7 +36,7 @@ use std::boxed::Box;
 fn mock_enrolled_binding() -> HostBinding {
     HostBinding {
         device_key: DeviceKey::default(),
-        binding_id: 123,
+        binding_id: BindingId(123),
         user_info: UserInfo { user_key: UserKey::default(), user_type: 0 },
         binding_time: 0,
         last_used_time: 0,
@@ -62,7 +63,7 @@ fn companion_delegate_auth_request_new_test_success() {
 
     let request = result.unwrap();
     assert_eq!(request.get_request_id(), 1);
-    assert_eq!(request.binding_id, 123);
+    assert_eq!(request.binding_id, BindingId(123));
     assert_eq!(request.host_challenge, 0);
     assert_eq!(request.atl, AuthTrustLevel::Atl2);
     assert_eq!(request.auth_type, 1);

@@ -20,6 +20,7 @@ use crate::common::constants::{
     AuthTrustLevel, Capability, ErrorCode, ExecutorSecurityLevel, LOCAL_EXECUTOR_MAX_ACL, TOKEN_REFRESH_THRESHOLD,
     TOKEN_VALID_PERIOD, max_atl_from_esl,
 };
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::{
     BindingSignatureProofFfi, CompanionBeginAddHostBindingInputFfi, CompanionBeginAddHostBindingOutputFfi,
     CompanionBeginDelegateAuthInputFfi, CompanionBeginDelegateAuthOutputFfi, CompanionBeginObtainTokenInputFfi,
@@ -457,12 +458,12 @@ pub fn host_check_template_enrolled(
 ) -> Result<(), ErrorCode> {
     match CompanionDeviceDbManagerRegistry::get().get_device(input.template_id) {
         Ok(_) => {
-            log_i!("template_id {:04x} enrolled", input.template_id as u16);
+            log_i!("template_id {} enrolled", input.template_id);
             output.enrolled = 1;
             Ok(())
         },
         Err(ErrorCode::NotFound) => {
-            log_i!("template_id {:04x} not enrolled", input.template_id as u16);
+            log_i!("template_id {} not enrolled", input.template_id);
             output.enrolled = 0;
             Ok(())
         },
@@ -481,7 +482,7 @@ pub fn host_refresh_token(
     companion_device_db_helper::check_device_capability(input.template_id, Capability::TokenAuth)?;
 
     let fwk_msg_info =
-        fwk_msg_validator::decode_and_validate_fwk_msg(input.fwk_message.as_slice()?, Some(input.template_id))?;
+        fwk_msg_validator::decode_and_validate_fwk_msg(input.fwk_message.as_slice()?, Some(input.template_id.0))?;
     let atl = fwk_msg_info.atl as i32;
 
     let processor_infos =
@@ -531,7 +532,7 @@ pub fn host_refresh_token(
         CompanionDeviceDbManagerRegistry::get_mut().update_token(&token_info)?;
     }
 
-    log_i!("refresh token success, template_id:{:04x}, new_expire_time:{}", input.template_id as u16, new_expire_time);
+    log_i!("refresh token success, template_id:{}, new_expire_time:{}", input.template_id, new_expire_time);
 
     output.need_reissue = false;
     output.cached_atl = max_cached_atl;
@@ -553,7 +554,7 @@ pub fn companion_get_persisted_status(
         }));
     for device_info in device_info_list {
         let binding_status = PersistedHostBindingStatusFfi {
-            binding_id: device_info.binding_id,
+            binding_id: device_info.binding_id.0 as i32,
             companion_user_key: UserKeyFfi {
                 user_id: device_info.user_info.user_key.user_id,
                 sub_profile_id: device_info.user_info.user_key.sub_profile_id,
@@ -572,7 +573,7 @@ pub fn companion_process_check(
     input: &CompanionProcessCheckInputFfi,
     output: &mut CompanionProcessCheckOutputFfi,
 ) -> Result<(), ErrorCode> {
-    verify_binding_signature_proof(input.binding_id, &input.binding_signature_proof)?;
+    verify_binding_signature_proof(BindingId::from(input.binding_id), &input.binding_signature_proof)?;
     let mut sync_status_request = CompanionDeviceSyncStatusRequest::new(input)?;
     sync_status_request.begin(RequestParam::CompanionSyncStatus(input, output))?;
     Ok(())
@@ -614,7 +615,7 @@ pub fn companion_remove_host_binding(
     input: &CompanionRemoveHostBindingInputFfi,
     _output: &mut CompanionRemoveHostBindingOutputFfi,
 ) -> Result<(), ErrorCode> {
-    HostBindingDbManagerRegistry::get_mut().remove_device(input.binding_id)?;
+    HostBindingDbManagerRegistry::get_mut().remove_device(BindingId::from(input.binding_id))?;
     Ok(())
 }
 
@@ -623,7 +624,7 @@ pub fn companion_pre_issue_token(
     input: &CompanionPreIssueTokenInputFfi,
     output: &mut CompanionPreIssueTokenOutputFfi,
 ) -> Result<(), ErrorCode> {
-    verify_binding_signature_proof(input.binding_id, &input.binding_signature_proof)?;
+    verify_binding_signature_proof(BindingId::from(input.binding_id), &input.binding_signature_proof)?;
     let mut issue_token_request = CompanionDeviceIssueTokenRequest::new(input)?;
     issue_token_request.begin(RequestParam::CompanionIssueTokenBegin(input, output))?;
     RequestManagerRegistry::get_mut().add_request(Box::new(issue_token_request))?;
@@ -636,7 +637,7 @@ pub fn companion_process_issue_token(
     output: &mut CompanionProcessIssueTokenOutputFfi,
 ) -> Result<(), ErrorCode> {
     let mut issue_token_request = RequestManagerRegistry::get_mut().remove_request(input.request_id)?;
-    verify_binding_signature_proof(input.binding_id, &input.binding_signature_proof)?;
+    verify_binding_signature_proof(BindingId::from(input.binding_id), &input.binding_signature_proof)?;
     issue_token_request.end(RequestParam::CompanionIssueTokenEnd(input, output))?;
     Ok(())
 }
@@ -655,7 +656,7 @@ pub fn companion_process_token_auth(
     input: &CompanionProcessTokenAuthInputFfi,
     output: &mut CompanionProcessTokenAuthOutputFfi,
 ) -> Result<(), ErrorCode> {
-    verify_binding_signature_proof(input.binding_id, &input.binding_signature_proof)?;
+    verify_binding_signature_proof(BindingId::from(input.binding_id), &input.binding_signature_proof)?;
     let mut token_auth_request = CompanionTokenAuthRequest::new(input)?;
     token_auth_request.begin(RequestParam::CompanionTokenAuthBegin(input, output))?;
     Ok(())
@@ -666,7 +667,7 @@ pub fn companion_revoke_token(
     input: &CompanionRevokeTokenInputFfi,
     _output: &mut CompanionRevokeTokenOutputFfi,
 ) -> Result<(), ErrorCode> {
-    HostBindingDbManagerRegistry::get_mut().delete_device_token(input.binding_id)
+    HostBindingDbManagerRegistry::get_mut().delete_device_token(BindingId::from(input.binding_id))
 }
 
 // CompanionBeginDelegateAuth
@@ -674,7 +675,7 @@ pub fn companion_begin_delegate_auth(
     input: &CompanionBeginDelegateAuthInputFfi,
     output: &mut CompanionBeginDelegateAuthOutputFfi,
 ) -> Result<(), ErrorCode> {
-    verify_binding_signature_proof(input.binding_id, &input.binding_signature_proof)?;
+    verify_binding_signature_proof(BindingId::from(input.binding_id), &input.binding_signature_proof)?;
     let mut delegate_auth_request = CompanionDelegateAuthRequest::new(input)?;
     delegate_auth_request.begin(RequestParam::CompanionDelegateAuthBegin(input, output))?;
     RequestManagerRegistry::get_mut().add_request(Box::new(delegate_auth_request))?;
@@ -748,7 +749,7 @@ pub fn companion_purge_binding_signature_challenge(
     Ok(())
 }
 
-fn verify_binding_signature_proof(binding_id: i32, proof: &BindingSignatureProofFfi) -> Result<(), ErrorCode> {
+fn verify_binding_signature_proof(binding_id: BindingId, proof: &BindingSignatureProofFfi) -> Result<(), ErrorCode> {
     binding_signature_crypto::verify_binding_signature(
         binding_id,
         proof.challenge.as_slice()?,

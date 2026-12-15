@@ -17,6 +17,7 @@ use crate::common::constants::{
     ErrorCode, ProcessorType, HKDF_SALT_SIZE, validate_capability_list, validate_protocol_list,
     validate_secure_protocol_id,
 };
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::CompanionProcessCheckInputFfi;
 use crate::jobs::host_binding_db_helper;
 use crate::jobs::message_crypto;
@@ -28,7 +29,7 @@ use crate::{log_e, log_i, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::CompanionSyncStatus as u16;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionDeviceSyncStatusRequest {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
     pub host_challenge: u64,
     pub salt: Vec<u8>,
@@ -58,7 +59,7 @@ impl CompanionDeviceSyncStatusRequest {
         validate_capability_list(&companion_capability_list)?;
 
         Ok(CompanionDeviceSyncStatusRequest {
-            binding_id: input.binding_id,
+            binding_id: BindingId::from(input.binding_id),
             secure_protocol_id: input.secure_protocol_id,
             host_challenge: input.challenge,
             salt: salt_slice.to_vec(),
@@ -91,7 +92,7 @@ impl CompanionDeviceSyncStatusRequest {
 
 impl Request for CompanionDeviceSyncStatusRequest {
     fn get_request_id(&self) -> i32 {
-        self.binding_id
+        0
     }
 
     fn prepare(&mut self, _param: RequestParam) -> Result<(), ErrorCode> {

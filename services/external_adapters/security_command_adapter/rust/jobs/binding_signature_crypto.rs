@@ -17,6 +17,7 @@ use crate::common::constants::{
     ErrorCode, P256, BINDING_SIGNATURE_CHALLENGE_LEN, BINDING_SIGNATURE_PRI_KEY_LEN,
     BINDING_SIGNATURE_PUB_KEY_LEN, BINDING_SIGNATURE_VALUE_MAX_LEN, PROTOCOL_VERSION_2, validate_protocol_id,
 };
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::jobs::binding_challenge_pool;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
@@ -97,8 +98,8 @@ pub fn pri_key_len(alg_id: u16) -> Result<usize, ErrorCode> {
     }
 }
 
-pub fn host_binding_sign(template_id: u64, challenge: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
-    log_i!("host_binding_sign start, template_id:{:016x}", template_id);
+pub fn host_binding_sign(template_id: TemplateId, challenge: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
+    log_i!("host_binding_sign start, template_id:{}", template_id);
     check_challenge_len(challenge)?;
     let binding_signature_key =
         CompanionDeviceDbManagerRegistry::get().read_device_binding_signature_key(template_id).map_err(|e| p!(e))?;
@@ -106,11 +107,11 @@ pub fn host_binding_sign(template_id: u64, challenge: &[u8]) -> Result<crate::Ve
 }
 
 pub fn verify_binding_signature(
-    binding_id: i32,
+    binding_id: BindingId,
     challenge: &[u8],
     signature: &[u8],
 ) -> Result<(), ErrorCode> {
-    log_i!("verify_binding_signature start, binding_id:{:04x}", binding_id as u16);
+    log_i!("verify_binding_signature start, binding_id:{}", binding_id);
     let device_info =
         HostBindingDbManagerRegistry::get().get_device_by_binding_id(binding_id).map_err(|e| p!(e))?;
     validate_protocol_id(device_info.enrolled_protocol_id)?;
@@ -144,7 +145,7 @@ pub fn verify_binding_signature(
     }
 }
 
-fn verify_binding_signature_internal(binding_id: i32, challenge: &[u8], signature: &[u8]) -> Result<(), ErrorCode> {
+fn verify_binding_signature_internal(binding_id: BindingId, challenge: &[u8], signature: &[u8]) -> Result<(), ErrorCode> {
     let binding_signature_key =
         HostBindingDbManagerRegistry::get().read_binding_signature_key(binding_id).map_err(|e| p!(e))?;
     if signature.len() > BINDING_SIGNATURE_VALUE_MAX_LEN {

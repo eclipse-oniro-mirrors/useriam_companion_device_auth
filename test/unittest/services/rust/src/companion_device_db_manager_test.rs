@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionDeviceDbManagerTest as u16;
 
@@ -26,7 +27,7 @@ use crate::ut_registry_guard;
 
 fn create_mock_companion_device() -> CompanionDevice {
     CompanionDevice {
-        template_id: 0,
+        template_id: TemplateId(0),
         device_key: DeviceKey::default(),
         user_info: UserInfo { user_key: UserKey { user_id: 0, sub_profile_id: 0 }, user_type: 0 },
         added_time: 0,
@@ -52,7 +53,7 @@ fn create_mock_companion_device_profile() -> CompanionDeviceProfile {
 
 fn create_mock_companion_device_token() -> CompanionDeviceToken {
     CompanionDeviceToken {
-        template_id: 0,
+        template_id: TemplateId(0),
         processor_type: ProcessorType::Default,
         token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
         atl: AuthTrustLevel::Atl0,
@@ -81,25 +82,25 @@ fn dummy_companion_device_db_manager_test() {
         ),
         Err(ErrorCode::GeneralError)
     );
-    assert!(dummy_companion_device_db_manager.get_device(0).is_err());
+    assert!(dummy_companion_device_db_manager.get_device(TemplateId(0)).is_err());
     assert!(dummy_companion_device_db_manager.get_device_list(Box::new(|_| true)).is_empty());
-    assert!(dummy_companion_device_db_manager.remove_device(0).is_err());
+    assert!(dummy_companion_device_db_manager.remove_device(TemplateId(0)).is_err());
     assert!(dummy_companion_device_db_manager.update_device(&device_info).is_err());
     assert!(dummy_companion_device_db_manager.generate_unique_template_id().is_err());
     assert!(dummy_companion_device_db_manager.add_token(&token).is_err());
-    assert!(dummy_companion_device_db_manager.get_token(0, ProcessorType::Default).is_err());
-    assert!(dummy_companion_device_db_manager.remove_token(0, ProcessorType::Default).is_err());
+    assert!(dummy_companion_device_db_manager.get_token(TemplateId(0), ProcessorType::Default).is_err());
+    assert!(dummy_companion_device_db_manager.remove_token(TemplateId(0), ProcessorType::Default).is_err());
     assert!(dummy_companion_device_db_manager.update_token(&token).is_err());
     assert!(dummy_companion_device_db_manager.read_device_db().is_err());
-    assert!(dummy_companion_device_db_manager.read_device_profile(0).is_err());
-    assert!(dummy_companion_device_db_manager.write_device_profile(0, &base_info).is_err());
-    assert!(dummy_companion_device_db_manager.delete_device_profile(0).is_err());
-    assert!(dummy_companion_device_db_manager.read_device_processor_info(0).is_err());
+    assert!(dummy_companion_device_db_manager.read_device_profile(TemplateId(0)).is_err());
+    assert!(dummy_companion_device_db_manager.write_device_profile(TemplateId(0), &base_info).is_err());
+    assert!(dummy_companion_device_db_manager.delete_device_profile(TemplateId(0)).is_err());
+    assert!(dummy_companion_device_db_manager.read_device_processor_info(TemplateId(0)).is_err());
     assert!(dummy_companion_device_db_manager
-        .write_device_processor_info(0, &Vec::<ProcessorInfo>::new())
+        .write_device_processor_info(TemplateId(0), &Vec::<ProcessorInfo>::new())
         .is_err());
-    assert!(dummy_companion_device_db_manager.delete_device_processor_info(0).is_err());
-    assert!(dummy_companion_device_db_manager.read_device_sk(0).is_err());
-    assert!(dummy_companion_device_db_manager.write_device_sk(0, &Vec::<CompanionDeviceSk>::new()).is_err());
-    assert!(dummy_companion_device_db_manager.delete_device_sk(0).is_err());
+    assert!(dummy_companion_device_db_manager.delete_device_processor_info(TemplateId(0)).is_err());
+    assert!(dummy_companion_device_db_manager.read_device_sk(TemplateId(0)).is_err());
+    assert!(dummy_companion_device_db_manager.write_device_sk(TemplateId(0), &Vec::<CompanionDeviceSk>::new()).is_err());
+    assert!(dummy_companion_device_db_manager.delete_device_sk(TemplateId(0)).is_err());
 }

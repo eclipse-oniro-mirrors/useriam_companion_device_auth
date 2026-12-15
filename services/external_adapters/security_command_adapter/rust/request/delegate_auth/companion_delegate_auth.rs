@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{AuthTrustLevel, ErrorCode, ProcessorType, HKDF_SALT_SIZE, validate_secure_protocol_id};
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::CompanionBeginDelegateAuthInputFfi;
 use crate::jobs::host_binding_db_helper;
 use crate::jobs::message_crypto;
@@ -27,7 +28,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::CompanionDelegateAuth as u16;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionDelegateAuthRequest {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
     pub host_challenge: u64,
     pub atl: AuthTrustLevel,
@@ -42,7 +43,7 @@ impl CompanionDelegateAuthRequest {
         validate_secure_protocol_id(input.secure_protocol_id)?;
         Ok(CompanionDelegateAuthRequest {
             request_id: input.request_id,
-            binding_id: input.binding_id,
+            binding_id: BindingId::from(input.binding_id),
             secure_protocol_id: input.secure_protocol_id,
             host_challenge: 0,
             atl: AuthTrustLevel::Atl2,

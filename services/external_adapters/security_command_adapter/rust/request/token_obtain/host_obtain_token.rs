@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{AuthTrustLevel, Capability, ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE};
+use crate::common::identifiers::TemplateId;
 use crate::entry::companion_device_auth_ffi::HostProcessPreObtainTokenInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
@@ -32,7 +33,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::HostObtainToken as u16;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TokenObtainParam {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 
 #[derive(Clone)]

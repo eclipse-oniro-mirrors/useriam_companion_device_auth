@@ -16,6 +16,7 @@
 use crate::common::constants::{
     AuthTrustLevel, ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE, validate_secure_protocol_id,
 };
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::{CompanionBeginObtainTokenInputFfi, CompanionEndObtainTokenOutputFfi};
 use crate::jobs::host_binding_db_helper;
 use crate::jobs::message_crypto;
@@ -39,7 +40,7 @@ pub struct ObtainParam {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionDeviceObtainTokenRequest {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
     pub obtain_param: ObtainParam,
     pub companion_challenge: u64,
@@ -59,7 +60,7 @@ impl CompanionDeviceObtainTokenRequest {
 
         Ok(CompanionDeviceObtainTokenRequest {
             request_id: input.request_id,
-            binding_id: input.binding_id,
+            binding_id: BindingId::from(input.binding_id),
             secure_protocol_id: input.secure_protocol_id,
             obtain_param: ObtainParam { salt: [0u8; HKDF_SALT_SIZE], host_challenge: 0 },
             companion_challenge: u64::from_ne_bytes(challenge),

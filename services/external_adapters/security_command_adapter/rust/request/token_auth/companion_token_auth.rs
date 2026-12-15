@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{ErrorCode, ProcessorType, HKDF_SALT_SIZE, validate_secure_protocol_id};
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::CompanionProcessTokenAuthInputFfi;
 use crate::jobs::host_binding_db_helper;
 use crate::jobs::message_crypto;
@@ -27,7 +28,7 @@ use crate::{log_e, log_i, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::CompanionTokenAuth as u16;
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionTokenAuthRequest {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
     pub host_challenge: u64,
     pub mac_algorithm: u16,
@@ -38,16 +39,12 @@ impl CompanionTokenAuthRequest {
     pub fn new(input: &CompanionProcessTokenAuthInputFfi) -> Result<Self, ErrorCode> {
         validate_secure_protocol_id(input.secure_protocol_id)?;
         Ok(CompanionTokenAuthRequest {
-            binding_id: input.binding_id,
+            binding_id: BindingId::from(input.binding_id),
             secure_protocol_id: input.secure_protocol_id,
             host_challenge: 0,
             mac_algorithm: 0,
             salt: [0u8; HKDF_SALT_SIZE],
         })
-    }
-
-    fn get_request_id(&self) -> i32 {
-        self.binding_id
     }
 
     fn decode_sec_token_auth_request_message(
@@ -107,7 +104,7 @@ impl CompanionTokenAuthRequest {
 
 impl Request for CompanionTokenAuthRequest {
     fn get_request_id(&self) -> i32 {
-        self.get_request_id()
+        0
     }
 
     fn prepare(&mut self, _param: RequestParam) -> Result<(), ErrorCode> {

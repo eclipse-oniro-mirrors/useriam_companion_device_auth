@@ -15,5 +15,6 @@
 
 pub mod algorithm;
 pub mod constants;
+pub mod identifiers;
 pub mod secret;
 pub mod types;

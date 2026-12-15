@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::SystemCommandsTest as u16;
 
@@ -69,7 +70,7 @@ fn create_mock_token_issue_reply() -> Vec<u8> {
     final_attribut.to_bytes().unwrap()
 }
 
-fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
+fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey {
@@ -100,7 +101,7 @@ fn create_mock_companion_device_profile() -> CompanionDeviceProfile {
     }
 }
 
-fn create_mock_host_binding(binding_id: i32) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
     HostBinding {
         device_key: DeviceKey {
             device_id: String::from("host_device"),
@@ -140,7 +141,7 @@ fn create_mock_companion_device_capability() -> ProcessorInfo {
 
 fn create_mock_companion_device_token(atl: AuthTrustLevel) -> CompanionDeviceToken {
     CompanionDeviceToken {
-        template_id: 123,
+        template_id: TemplateId(123),
         processor_type: ProcessorType::Default,
         token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
         atl,
@@ -309,7 +310,7 @@ fn host_on_register_finish_test_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(123)]);
+    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(TemplateId(123))]);
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut input = HostRegisterFinishInputFfi {
@@ -357,8 +358,8 @@ fn host_on_register_finish_test_remove_device_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(123)]);
-    mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(TemplateId(123))]);
+    mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut input = HostRegisterFinishInputFfi {
@@ -384,7 +385,7 @@ fn host_on_register_finish_test_remove_device_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(123)]);
+    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(TemplateId(123))]);
     mock_companion_device_db_manager.expect_remove_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -406,7 +407,7 @@ fn host_get_persisted_status_test_success_with_devices() {
     log_i!("host_get_persisted_status_test_success_with_devices start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(123)]);
+    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(TemplateId(123))]);
     mock_companion_device_db_manager
         .expect_read_device_profile()
         .returning(|| Ok(create_mock_companion_device_profile()));
@@ -445,7 +446,7 @@ fn host_get_persisted_status_test_read_device_profile_fail() {
     log_i!("host_get_persisted_status_test_read_device_profile_fail start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(123)]);
+    mock_companion_device_db_manager.expect_get_device_list().returning(|| vec![create_mock_companion_device(TemplateId(123))]);
     mock_companion_device_db_manager.expect_read_device_profile().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -564,7 +565,7 @@ fn host_end_companion_check_test_success() {
     });
     mock_companion_device_db_manager.expect_get_device().returning(|| {
         Ok(CompanionDevice {
-            template_id: 123,
+            template_id: TemplateId(123),
             device_key: DeviceKey { device_id: String::new(), device_id_type: 0, user_id: 100, sub_profile_id: 0 },
             user_info: UserInfo { user_key: UserKey { user_id: 100, sub_profile_id: 0 }, user_type: 0 },
             added_time: 0,
@@ -584,7 +585,7 @@ fn host_end_companion_check_test_success() {
     sec_message.data[..sec_message_bytes.len()].copy_from_slice(&sec_message_bytes);
     sec_message.len = sec_message_bytes.len() as u32;
 
-    let input = HostEndCompanionCheckInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1, sec_message };
+    let input = HostEndCompanionCheckInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1, sec_message };
     let mut output = HostEndCompanionCheckOutputFfi::default();
     let result = host_end_companion_check(&input, &mut output);
     assert!(result.is_ok());
@@ -601,7 +602,7 @@ fn host_end_companion_check_test_remove_request_fail() {
 
     let input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -633,7 +634,7 @@ fn host_end_companion_check_test_request_end_fail() {
 
     let input = HostEndCompanionCheckInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -882,7 +883,7 @@ fn host_end_add_companion_test_success() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1016,11 +1017,11 @@ fn host_remove_companion_test_success() {
     log_i!("host_remove_companion_test_success start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
+    mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRemoveCompanionInputFfi { template_id: 123 };
+    let input = HostRemoveCompanionInputFfi { template_id: TemplateId(123) };
     let mut output = HostRemoveCompanionOutputFfi {
         user_id: 0,
         companion_device_key: DeviceKeyFfi { device_id_type: 1, ..Default::default() },
@@ -1039,7 +1040,7 @@ fn host_remove_companion_test_fail_get_device() {
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRemoveCompanionInputFfi { template_id: 123 };
+    let input = HostRemoveCompanionInputFfi { template_id: TemplateId(123) };
     let mut output = HostRemoveCompanionOutputFfi {
         user_id: 0,
         companion_device_key: DeviceKeyFfi { device_id_type: 1, ..Default::default() },
@@ -1054,11 +1055,11 @@ fn host_remove_companion_test_fail_remove_device() {
     log_i!("host_remove_companion_test_fail_remove_device start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRemoveCompanionInputFfi { template_id: 123 };
+    let input = HostRemoveCompanionInputFfi { template_id: TemplateId(123) };
     let mut output = HostRemoveCompanionOutputFfi {
         user_id: 0,
         companion_device_key: DeviceKeyFfi { device_id_type: 1, ..Default::default() },
@@ -1094,7 +1095,7 @@ fn host_pre_issue_token_test_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1114,7 +1115,7 @@ fn host_pre_issue_token_test_success() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut output = HostPreIssueTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -1131,7 +1132,7 @@ fn host_pre_issue_token_test_request_new_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut output = HostPreIssueTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_pre_issue_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -1152,10 +1153,10 @@ fn host_pre_issue_token_test_request_prepare_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut output = HostPreIssueTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_pre_issue_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -1188,7 +1189,7 @@ fn host_pre_issue_token_test_add_request_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1208,7 +1209,7 @@ fn host_pre_issue_token_test_add_request_fail() {
 
     let input = HostPreIssueTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut output = HostPreIssueTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -1230,7 +1231,7 @@ fn host_begin_issue_token_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
         Ok(vec![CompanionDeviceSk {
@@ -1247,7 +1248,7 @@ fn host_begin_issue_token_test_success() {
     RequestManagerRegistry::set(Box::new(host_request_manager));
 
     let pre_input =
-        HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+        HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut issue_token_request = HostDeviceIssueTokenRequest::new(&pre_input).unwrap();
     issue_token_request.token_infos.push(DeviceTokenInfo {
         processor_type: ProcessorType::Default,
@@ -1297,7 +1298,7 @@ fn host_begin_issue_token_test_request_begin_fail() {
     RequestManagerRegistry::set(Box::new(host_request_manager));
 
     let pre_input =
-        HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+        HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let issue_token_request = HostDeviceIssueTokenRequest::new(&pre_input).unwrap();
     RequestManagerRegistry::get_mut().add_request(Box::new(issue_token_request)).unwrap();
 
@@ -1323,11 +1324,11 @@ fn host_end_issue_token_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let pre_input =
-        HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+        HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut issue_token_request = HostDeviceIssueTokenRequest::new(&pre_input).unwrap();
     let token_info = DeviceTokenInfo {
         processor_type: ProcessorType::Default,
@@ -1377,7 +1378,7 @@ fn host_cancel_issue_token_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let pre_input =
-        HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };
+        HostPreIssueTokenInputFfi { request_id: 1, template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let issue_token_request = HostDeviceIssueTokenRequest::new(&pre_input).unwrap();
 
     let mut mock_host_request_manager = MockRequestManager::new();
@@ -1432,7 +1433,7 @@ fn host_begin_token_auth_test_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_get_token()
         .returning(|| Ok(create_mock_companion_device_token(AuthTrustLevel::Atl3)));
@@ -1462,7 +1463,7 @@ fn host_begin_token_auth_test_success() {
     let input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
         is_device_selected: false,
@@ -1484,7 +1485,7 @@ fn host_begin_token_auth_test_request_new_fail() {
     let input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
         is_device_selected: false,
@@ -1509,13 +1510,13 @@ fn host_begin_token_auth_test_request_begin_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
         is_device_selected: false,
@@ -1552,7 +1553,7 @@ fn host_begin_token_auth_test_add_request_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_get_token()
         .returning(|| Ok(create_mock_companion_device_token(AuthTrustLevel::Atl3)));
@@ -1582,7 +1583,7 @@ fn host_begin_token_auth_test_add_request_fail() {
     let input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
         is_device_selected: false,
@@ -1606,7 +1607,7 @@ fn host_end_token_auth_test_success() {
     let begin_input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
         is_device_selected: false,
@@ -1634,7 +1635,7 @@ fn host_end_token_auth_test_success() {
 
     let input = HostEndTokenAuthInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(&sec_message).unwrap(),
     };
@@ -1654,7 +1655,7 @@ fn host_end_token_auth_test_remove_request_fail() {
 
     let input = HostEndTokenAuthInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -1675,7 +1676,7 @@ fn host_end_token_auth_test_request_end_fail() {
     let begin_input = HostBeginTokenAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
         is_device_selected: false,
@@ -1693,7 +1694,7 @@ fn host_end_token_auth_test_request_end_fail() {
 
     let input = HostEndTokenAuthInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
     };
@@ -1708,7 +1709,7 @@ fn host_revoke_token_test_success() {
     log_i!("host_revoke_token_test_success start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
@@ -1717,7 +1718,7 @@ fn host_revoke_token_test_success() {
         .returning(|| Ok(create_mock_companion_device_token(AuthTrustLevel::Atl3)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRevokeTokenInputFfi { template_id: 123 };
+    let input = HostRevokeTokenInputFfi { template_id: TemplateId(123) };
     let mut output = HostRevokeTokenOutputFfi::default();
     let result = host_revoke_token(&input, &mut output);
     assert!(result.is_ok());
@@ -1733,7 +1734,7 @@ fn host_revoke_token_test_fail() {
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRevokeTokenInputFfi { template_id: 123 };
+    let input = HostRevokeTokenInputFfi { template_id: TemplateId(123) };
     let mut output = HostRevokeTokenOutputFfi::default();
     let result = host_revoke_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -1752,7 +1753,7 @@ fn host_update_companion_status_test_success() {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostUpdateCompanionStatusInputFfi {
-        template_id: 123,
+        template_id: TemplateId(123),
         device_model_info: DataArray1024Ffi::default(),
         device_name: DataArray256Ffi::default(),
         device_user_name: DataArray256Ffi::default(),
@@ -1774,7 +1775,7 @@ fn host_update_companion_status_test_fail() {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostUpdateCompanionStatusInputFfi {
-        template_id: 123,
+        template_id: TemplateId(123),
         device_model_info: DataArray1024Ffi::default(),
         device_name: DataArray256Ffi::default(),
         device_user_name: DataArray256Ffi::default(),
@@ -1792,7 +1793,7 @@ fn host_update_companion_enabled_business_ids_test_success() {
     log_i!("host_update_companion_enabled_business_ids_test_success start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_profile()
         .returning(|| Ok(create_mock_companion_device_profile()));
@@ -1800,7 +1801,7 @@ fn host_update_companion_enabled_business_ids_test_success() {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input =
-        HostUpdateCompanionEnabledBusinessIdsInputFfi { template_id: 123, business_ids: Int32Array64Ffi::default() };
+        HostUpdateCompanionEnabledBusinessIdsInputFfi { template_id: TemplateId(123), business_ids: Int32Array64Ffi::default() };
     let mut output = HostUpdateCompanionEnabledBusinessIdsOutputFfi::default();
     let result = host_update_companion_enabled_business_ids(&input, &mut output);
     assert!(result.is_ok());
@@ -1816,7 +1817,7 @@ fn host_update_companion_enabled_business_ids_test_fail() {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input =
-        HostUpdateCompanionEnabledBusinessIdsInputFfi { template_id: 123, business_ids: Int32Array64Ffi::default() };
+        HostUpdateCompanionEnabledBusinessIdsInputFfi { template_id: TemplateId(123), business_ids: Int32Array64Ffi::default() };
     let mut output = HostUpdateCompanionEnabledBusinessIdsOutputFfi::default();
     let result = host_update_companion_enabled_business_ids(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -1828,10 +1829,10 @@ fn host_check_template_enrolled_test_success() {
     log_i!("host_check_template_enrolled_test_success start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostCheckTemplateEnrolledInputFfi { template_id: 123 };
+    let input = HostCheckTemplateEnrolledInputFfi { template_id: TemplateId(123) };
     let mut output = HostCheckTemplateEnrolledOutputFfi { enrolled: 10 };
     let result = host_check_template_enrolled(&input, &mut output);
     assert!(result.is_ok());
@@ -1847,7 +1848,7 @@ fn host_check_template_enrolled_test_not_found() {
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostCheckTemplateEnrolledInputFfi { template_id: 123 };
+    let input = HostCheckTemplateEnrolledInputFfi { template_id: TemplateId(123) };
     let mut output = HostCheckTemplateEnrolledOutputFfi { enrolled: 10 };
     let result = host_check_template_enrolled(&input, &mut output);
     assert!(result.is_ok());
@@ -1863,7 +1864,7 @@ fn host_check_template_enrolled_test_fail() {
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostCheckTemplateEnrolledInputFfi { template_id: 123 };
+    let input = HostCheckTemplateEnrolledInputFfi { template_id: TemplateId(123) };
     let mut output = HostCheckTemplateEnrolledOutputFfi { enrolled: 10 };
     let result = host_check_template_enrolled(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -1897,7 +1898,7 @@ fn host_begin_delegate_auth_test_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1911,7 +1912,7 @@ fn host_begin_delegate_auth_test_success() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut output = HostBeginDelegateAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -1931,7 +1932,7 @@ fn host_begin_delegate_auth_test_request_new_fail() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
     let mut output = HostBeginDelegateAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -1954,13 +1955,13 @@ fn host_begin_delegate_auth_test_request_begin_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
     let mut output = HostBeginDelegateAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -1995,7 +1996,7 @@ fn host_begin_delegate_auth_test_add_request_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -2009,7 +2010,7 @@ fn host_begin_delegate_auth_test_add_request_fail() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
     };
     let mut output = HostBeginDelegateAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
@@ -2039,7 +2040,7 @@ fn host_end_delegate_auth_test_success() {
     let begin_input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
     let mut delegate_auth_request = HostDelegateAuthRequest::new(&begin_input).unwrap();
@@ -2051,7 +2052,7 @@ fn host_end_delegate_auth_test_success() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -2118,7 +2119,7 @@ fn host_end_delegate_auth_test_request_end_fail() {
     let begin_input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
     let delegate_auth_request = HostDelegateAuthRequest::new(&begin_input).unwrap();
@@ -2155,7 +2156,7 @@ fn host_cancel_delegate_auth_test_success() {
     let begin_input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
     let delegate_auth_request = HostDelegateAuthRequest::new(&begin_input).unwrap();
@@ -2199,7 +2200,7 @@ fn host_process_pre_obtain_token_test_success() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -2209,7 +2210,7 @@ fn host_process_pre_obtain_token_test_success() {
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let mut output = HostProcessPreObtainTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_process_pre_obtain_token(&input, &mut output);
     assert!(result.is_ok());
@@ -2224,7 +2225,7 @@ fn host_process_pre_obtain_token_test_request_new_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let mut output = HostProcessPreObtainTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_process_pre_obtain_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2240,11 +2241,11 @@ fn host_process_pre_obtain_token_test_request_begin_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let mut output = HostProcessPreObtainTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_process_pre_obtain_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2264,11 +2265,11 @@ fn host_process_pre_obtain_token_test_add_request_fail() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let mut output = HostProcessPreObtainTokenOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_process_pre_obtain_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2288,7 +2289,7 @@ fn host_process_obtain_token_test_success() {
     });
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let obtain_token_request = HostDeviceObtainTokenRequest::new(&pre_input).unwrap();
 
     let mut mock_host_request_manager = MockRequestManager::new();
@@ -2296,7 +2297,7 @@ fn host_process_obtain_token_test_success() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
@@ -2318,7 +2319,7 @@ fn host_process_obtain_token_test_success() {
 
     let input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(create_valid_obtain_token_reply(AuthTrustLevel::Atl3 as i32)).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -2340,7 +2341,7 @@ fn host_process_obtain_token_test_remove_request_fail() {
 
     let input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
         atl: 0,
@@ -2359,7 +2360,7 @@ fn host_process_obtain_token_test_request_end_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let obtain_token_request = HostDeviceObtainTokenRequest::new(&pre_input).unwrap();
 
     let mut mock_host_request_manager = MockRequestManager::new();
@@ -2367,13 +2368,13 @@ fn host_process_obtain_token_test_request_end_fail() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
         atl: 0,
@@ -2392,7 +2393,7 @@ fn host_cancel_obtain_token_test_success() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let pre_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
     let obtain_token_request = HostDeviceObtainTokenRequest::new(&pre_input).unwrap();
 
     let mut mock_host_request_manager = MockRequestManager::new();
@@ -2442,7 +2443,7 @@ fn mock_set_companion_device_db_manager_for_host_refresh_token() {
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_get_token()
         .returning(|| Ok(create_mock_companion_device_token(AuthTrustLevel::Atl3)));
@@ -2491,7 +2492,7 @@ fn host_refresh_token_test_success() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert!(result.is_ok());
@@ -2522,7 +2523,7 @@ fn host_refresh_token_test_property_mode_not_unfreeze() {
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_refresh_token_request(
@@ -2533,7 +2534,7 @@ fn host_refresh_token_test_property_mode_not_unfreeze() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2547,14 +2548,14 @@ fn host_refresh_token_test_auth_type_not_companion_device() {
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message =
         create_valid_fwk_refresh_token_request(PROPERTY_MODE_UNFREEZE, 999, AuthTrustLevel::Atl3 as i32, &[123u64]);
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2568,7 +2569,7 @@ fn host_refresh_token_test_template_id_not_found() {
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_refresh_token_request(
@@ -2579,7 +2580,7 @@ fn host_refresh_token_test_template_id_not_found() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2593,7 +2594,7 @@ fn host_refresh_token_test_atl_try_from_fail() {
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_refresh_token_request(
@@ -2604,7 +2605,7 @@ fn host_refresh_token_test_atl_try_from_fail() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2621,10 +2622,10 @@ fn host_refresh_token_test_get_fwk_pub_key_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2641,10 +2642,10 @@ fn host_refresh_token_test_deserialize_attribute_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::default() };
+    let input = HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::default() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::BadParam));
@@ -2658,7 +2659,7 @@ fn host_refresh_token_test_read_device_processor_info_fail() {
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -2670,7 +2671,7 @@ fn host_refresh_token_test_read_device_processor_info_fail() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -2696,7 +2697,7 @@ fn host_refresh_token_test_fwk_msg_expired() {
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_refresh_token_request(
@@ -2707,7 +2708,7 @@ fn host_refresh_token_test_fwk_msg_expired() {
     );
 
     let input =
-        HostRefreshTokenInputFfi { template_id: 123, fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
+        HostRefreshTokenInputFfi { template_id: TemplateId(123), fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap() };
     let mut output = HostRefreshTokenOutputFfi { need_reissue: false, cached_atl: 0 };
     let result = host_refresh_token(&input, &mut output);
     assert_eq!(result, Err(ErrorCode::GeneralError));
@@ -2719,7 +2720,7 @@ fn companion_get_persisted_status_test_success() {
     log_i!("companion_get_persisted_status_test_success start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_list().returning(|| vec![create_mock_host_binding(123)]);
+    mock_host_binding_db_manager.expect_get_device_list().returning(|| vec![create_mock_host_binding(BindingId(123))]);
     mock_host_binding_db_manager.expect_is_device_token_valid().returning(|| Ok(true));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -2736,7 +2737,7 @@ fn companion_get_persisted_status_test_token_valid_fail() {
     log_i!("companion_get_persisted_status_test_token_valid_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_list().returning(|| vec![create_mock_host_binding(123)]);
+    mock_host_binding_db_manager.expect_get_device_list().returning(|| vec![create_mock_host_binding(BindingId(123))]);
     mock_host_binding_db_manager.expect_is_device_token_valid().returning(|| Err(ErrorCode::GeneralError));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -2752,7 +2753,7 @@ fn companion_process_check_test_success() {
     log_i!("companion_process_check_test_success start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -2791,7 +2792,7 @@ fn companion_process_check_test_request_begin_fail() {
     log_i!("companion_process_check_test_request_begin_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| Err(ErrorCode::GeneralError));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -2952,10 +2953,10 @@ fn companion_begin_add_host_binding_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(1)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(1))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_time_keeper = MockTimeKeeper::new();
@@ -3043,15 +3044,15 @@ fn companion_begin_add_host_binding_test_replaced_binding() {
     const OLD_BINDING_ID: i32 = 99;
     const NEW_BINDING_ID: i32 = 1;
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(move || Ok(NEW_BINDING_ID));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(move || Ok(BindingId::from(NEW_BINDING_ID)));
     mock_host_binding_db_manager
         .expect_get_device_by_device_key()
-        .returning(|| Ok(create_mock_host_binding(OLD_BINDING_ID)));
-    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(OLD_BINDING_ID)));
+        .returning(|| Ok(create_mock_host_binding(BindingId::from(OLD_BINDING_ID))));
+    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(BindingId::from(OLD_BINDING_ID))));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(NEW_BINDING_ID)));
+        .returning(|| Ok(create_mock_host_binding(BindingId::from(NEW_BINDING_ID))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_time_keeper = MockTimeKeeper::new();
@@ -3200,7 +3201,7 @@ fn companion_end_add_host_binding_test_success() {
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager.expect_write_device_token().returning(|| Ok(()));
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(1)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(1))));
     mock_host_binding_db_manager.expect_update_device().returning(|| Ok(()));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -3296,7 +3297,7 @@ fn companion_remove_host_binding_test_success() {
     log_i!("companion_remove_host_binding_test_success start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = CompanionRemoveHostBindingInputFfi { binding_id: 123 };
@@ -3338,7 +3339,7 @@ fn companion_pre_issue_token_test_success() {
     RequestManagerRegistry::set(Box::new(mock_companion_request_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -3370,7 +3371,7 @@ fn companion_pre_issue_token_test_request_new_fail() {
     log_i!("companion_pre_issue_token_test_request_new_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -3399,7 +3400,7 @@ fn companion_pre_issue_token_test_request_begin_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = CompanionPreIssueTokenInputFfi {
@@ -3432,7 +3433,7 @@ fn companion_pre_issue_token_test_add_request_fail() {
     RequestManagerRegistry::set(Box::new(mock_companion_request_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -3472,7 +3473,7 @@ fn companion_process_issue_token_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_write_device_token().returning(|| Ok(()));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -3514,7 +3515,7 @@ fn companion_process_issue_token_test_remove_request_fail() {
     log_i!("companion_process_issue_token_test_remove_request_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_companion_request_manager = MockRequestManager::new();
@@ -3539,7 +3540,7 @@ fn companion_process_issue_token_test_request_end_fail() {
     log_i!("companion_process_issue_token_test_request_end_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -3631,7 +3632,7 @@ fn companion_process_token_auth_test_success() {
     mock_host_binding_db_manager.expect_read_device_token().returning(|| {
         Ok(HostBindingToken { token: SecretBox::new([0u8; TOKEN_KEY_LEN]), atl: AuthTrustLevel::Atl3 })
     });
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(1)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(1))));
     mock_host_binding_db_manager.expect_update_device().returning(|| Ok(()));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -3673,7 +3674,7 @@ fn companion_process_token_auth_test_request_begin_fail() {
     log_i!("companion_process_token_auth_test_request_begin_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = CompanionProcessTokenAuthInputFfi {
@@ -3727,7 +3728,7 @@ fn companion_begin_delegate_auth_test_success() {
     RequestManagerRegistry::set(Box::new(mock_companion_request_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -3775,7 +3776,7 @@ fn companion_begin_delegate_auth_test_request_begin_fail() {
     log_i!("companion_begin_delegate_auth_test_request_begin_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = CompanionBeginDelegateAuthInputFfi {
@@ -3800,7 +3801,7 @@ fn companion_begin_delegate_auth_test_add_request_fail() {
     RequestManagerRegistry::set(Box::new(mock_companion_request_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -3865,7 +3866,7 @@ fn companion_begin_obtain_token_test_success() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -3920,7 +3921,7 @@ fn companion_begin_obtain_token_test_request_begin_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = CompanionBeginObtainTokenInputFfi {
@@ -3960,7 +3961,7 @@ fn companion_begin_obtain_token_test_add_request_fail() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),

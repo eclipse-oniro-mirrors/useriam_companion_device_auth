@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostDelegateAuthTest as u16;
 
@@ -106,11 +107,11 @@ fn mock_set_companion_device_db_manager() {
             mac_algorithm: 1,
         }])
     });
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
-fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
+fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey {
@@ -140,7 +141,7 @@ fn host_delegate_auth_request_new_test_success() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -150,7 +151,7 @@ fn host_delegate_auth_request_new_test_success() {
     let request = result.unwrap();
     assert_eq!(request.get_request_id(), 1);
     assert_eq!(request.auth_param.schedule_id, 1);
-    assert_eq!(request.auth_param.template_id, 123);
+    assert_eq!(request.auth_param.template_id, TemplateId(123));
     assert_eq!(request.atl, AuthTrustLevel::Atl2);
     assert_eq!(request.acl, AuthCapabilityLevel::Acl0);
 }
@@ -167,7 +168,7 @@ fn host_delegate_auth_request_new_test_secure_random_fail() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -187,7 +188,7 @@ fn host_delegate_auth_request_prepare_test_not_implemented() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -211,7 +212,7 @@ fn host_delegate_auth_request_begin_test_wrong_input_type() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -238,7 +239,7 @@ fn host_delegate_auth_request_end_test_wrong_input_type() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -259,14 +260,14 @@ fn host_delegate_auth_request_begin_test_schedule_id_mismatch() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_message(99999, AuthTrustLevel::Atl3 as i32);
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
     };
 
@@ -287,14 +288,14 @@ fn host_delegate_auth_request_begin_test_atl_try_from_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_message(1, 99999);
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
     };
 
@@ -319,7 +320,7 @@ fn host_delegate_auth_request_begin_test_success() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
     };
 
@@ -340,7 +341,7 @@ fn host_delegate_auth_request_begin_test_read_device_processor_info_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -348,7 +349,7 @@ fn host_delegate_auth_request_begin_test_read_device_processor_info_fail() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
     };
 
@@ -369,7 +370,7 @@ fn host_delegate_auth_request_begin_test_get_session_key_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -384,7 +385,7 @@ fn host_delegate_auth_request_begin_test_get_session_key_fail() {
     let input = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
     };
 
@@ -408,7 +409,7 @@ fn host_delegate_auth_request_end_test_success() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -440,7 +441,7 @@ fn host_delegate_auth_request_end_test_challenge_mismatch() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -472,7 +473,7 @@ fn host_delegate_auth_request_end_test_atl_try_from_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -501,7 +502,7 @@ fn host_delegate_auth_request_end_test_sec_message_decode_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -514,7 +515,7 @@ fn host_delegate_auth_request_end_test_sec_message_decode_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -539,7 +540,7 @@ fn host_delegate_auth_request_end_test_get_session_key_fail() {
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -553,7 +554,7 @@ fn host_delegate_auth_request_end_test_get_session_key_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -585,7 +586,7 @@ fn host_delegate_auth_request_end_test_try_from_bytes_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -622,7 +623,7 @@ fn host_delegate_auth_request_end_test_get_type_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -663,7 +664,7 @@ fn host_delegate_auth_request_end_test_get_atl_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 
@@ -704,7 +705,7 @@ fn host_delegate_auth_request_end_test_get_challenge_fail() {
     let input_ffi = HostBeginDelegateAuthInputFfi {
         request_id: 1,
         schedule_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         fwk_message: DataArray1024Ffi::default(),
     };
 

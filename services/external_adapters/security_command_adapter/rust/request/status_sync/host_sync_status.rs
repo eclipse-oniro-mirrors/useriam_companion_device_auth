@@ -17,6 +17,7 @@ use crate::common::constants::{
     ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE, intersect_lists, is_subset, same_elements,
     validate_secure_protocol_id,
 };
+use crate::common::identifiers::TemplateId;
 use crate::entry::companion_device_auth_ffi::HostBeginCompanionCheckInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
@@ -35,7 +36,7 @@ pub struct HostDeviceSyncStatusRequest {
     pub request_id: i32,
     pub host_challenge: u64,
     pub salt: [u8; HKDF_SALT_SIZE],
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub inner_protocol_list: Vec<u16>,
     pub inner_capability_list: Vec<u16>,
 }
@@ -58,7 +59,7 @@ impl HostDeviceSyncStatusRequest {
             request_id: input.request_id,
             host_challenge: u64::from_ne_bytes(challenge),
             salt,
-            template_id: 0,
+            template_id: TemplateId::default(),
             inner_protocol_list: Vec::new(),
             inner_capability_list: Vec::new(),
         })
@@ -167,10 +168,10 @@ impl HostDeviceSyncStatusRequest {
         let effective = intersect_lists(&self.inner_capability_list, &persisted);
         if !is_subset(&persisted, &self.inner_capability_list) {
             log_e!(
-                "authenticated capability list {:?} does not cover the enrolled capability list {:?}, template_id:{:04x}",
+                "authenticated capability list {:?} does not cover the enrolled capability list {:?}, template_id:{}",
                 self.inner_capability_list,
                 persisted,
-                self.template_id as u16
+                self.template_id
             );
             return Err(ErrorCode::CapabilityNegotiationFailed);
         }

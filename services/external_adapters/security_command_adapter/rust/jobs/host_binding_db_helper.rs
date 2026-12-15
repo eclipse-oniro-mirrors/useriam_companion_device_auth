@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{ErrorCode, validate_secure_protocol_id};
+use crate::common::identifiers::BindingId;
 use crate::jobs::message_crypto;
 use crate::common::algorithm::validate_sk_algorithms;
 use crate::traits::db_manager::{HostBinding, HostBindingSignaturePubKey, HostBindingSk, SessionKeyParam};
@@ -26,7 +27,7 @@ pub fn add_host_binding(
     device_info: &HostBinding,
     sk_info: &HostBindingSk,
     binding_signature_key: Option<&HostBindingSignaturePubKey>,
-) -> Result<Option<i32>, ErrorCode> {
+) -> Result<Option<BindingId>, ErrorCode> {
     let mut same_device_replaced_binding_id = None;
     if let Ok(info) = HostBindingDbManagerRegistry::get()
         .get_device_by_device_key(device_info.user_info.user_key, &device_info.device_key)
@@ -43,9 +44,9 @@ pub fn add_host_binding(
         if let Err(e) =
             HostBindingDbManagerRegistry::get_mut().write_binding_signature_key(device_info.binding_id, binding_signature_key)
         {
-            log_e!("write_binding_signature_key fail, rollback binding:{:04x}, err:{:?}", device_info.binding_id as u16, e);
+            log_e!("write_binding_signature_key fail, rollback binding:{}, err:{:?}", device_info.binding_id, e);
             if let Err(remove_err) = HostBindingDbManagerRegistry::get_mut().remove_device(device_info.binding_id) {
-                log_e!("rollback fail, binding:{:04x}, err:{:?}", device_info.binding_id as u16, remove_err);
+                log_e!("rollback fail, binding:{}, err:{:?}", device_info.binding_id, remove_err);
             }
             return Err(e);
         }
@@ -60,14 +61,14 @@ pub fn add_host_binding(
     Ok(same_device_replaced_binding_id.or(cross_device_replaced_binding_id))
 }
 
-pub fn update_host_binding_last_used_time(binding_id: i32) -> Result<(), ErrorCode> {
+pub fn update_host_binding_last_used_time(binding_id: BindingId) -> Result<(), ErrorCode> {
     let mut device_info = HostBindingDbManagerRegistry::get_mut().get_device_by_binding_id(binding_id)?;
     device_info.last_used_time = TimeKeeperRegistry::get().get_rtc_time().map_err(|e| p!(e))?;
     HostBindingDbManagerRegistry::get_mut().update_device(&device_info)?;
     Ok(())
 }
 
-pub fn get_session_key(binding_id: i32, salt: &[u8]) -> Result<SessionKeyParam, ErrorCode> {
+pub fn get_session_key(binding_id: BindingId, salt: &[u8]) -> Result<SessionKeyParam, ErrorCode> {
     let sk = HostBindingDbManagerRegistry::get_mut().read_device_sk(binding_id).map_err(|e| p!(e))?;
     validate_sk_algorithms(sk.kdf_algorithm, sk.aead_algorithm, sk.mac_algorithm)?;
     let session_key = message_crypto::derive_session_key(sk.kdf_algorithm, salt, &sk.sk).map_err(|e| p!(e))?;
@@ -78,7 +79,7 @@ pub fn get_session_key(binding_id: i32, salt: &[u8]) -> Result<SessionKeyParam, 
     })
 }
 
-pub fn get_binding_secure_protocol_id(binding_id: i32) -> Result<u16, ErrorCode> {
+pub fn get_binding_secure_protocol_id(binding_id: BindingId) -> Result<u16, ErrorCode> {
     let binding = HostBindingDbManagerRegistry::get().get_device_by_binding_id(binding_id).map_err(|e| p!(e))?;
     validate_secure_protocol_id(binding.secure_protocol_id)?;
     Ok(binding.secure_protocol_id)

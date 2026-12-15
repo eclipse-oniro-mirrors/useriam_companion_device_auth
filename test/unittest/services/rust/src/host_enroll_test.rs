@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostEnrollTest as u16;
 
@@ -244,7 +245,7 @@ fn mock_set_misc_manager() {
 
 fn mock_enrolled_device() -> CompanionDevice {
     CompanionDevice {
-        template_id: 123,
+        template_id: TemplateId(123),
         device_key: DeviceKey::default(),
         user_info: UserInfo { user_key: UserKey::default(), user_type: 0 },
         added_time: 0,
@@ -1162,7 +1163,7 @@ fn host_enroll_request_end_test_old_format_v1_tolerated() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -1233,7 +1234,7 @@ fn host_enroll_request_end_test_capability_beyond_offer_clamped() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -1340,7 +1341,7 @@ fn host_enroll_request_end_test_empty_capability_list() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -1413,7 +1414,7 @@ fn host_enroll_request_end_test_capability_strict_subset_passes() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -1484,7 +1485,7 @@ fn host_enroll_request_end_test_capability_absent_fails() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -1629,7 +1630,7 @@ fn host_enroll_request_end_test_get_rtc_time_fail() {
     mock_set_crypto_engine();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut mock_time_keeper = MockTimeKeeper::new();
@@ -1688,7 +1689,7 @@ fn host_enroll_request_end_test_add_device_fail() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1744,7 +1745,7 @@ fn host_enroll_request_end_test_add_token_fail() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(mock_enrolled_device()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Err(ErrorCode::GeneralError));
@@ -1802,7 +1803,7 @@ fn host_enroll_request_end_test_fwk_message_encode_fail() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(mock_enrolled_device()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
@@ -1857,7 +1858,7 @@ fn host_enroll_request_end_test_get_session_key_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(mock_enrolled_device()));
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(mock_enrolled_device()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
@@ -1915,7 +1916,7 @@ fn host_enroll_request_end_test_encrypt_issue_token_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(mock_enrolled_device()));
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(mock_enrolled_device()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
@@ -2039,7 +2040,7 @@ fn host_enroll_request_end_test_capability_echo_subset_persists_intersection() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     let added_devices = mock_companion_device_db_manager.added_devices();
     let devices_for_read = added_devices.clone();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TEMPLATE_ID));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId::from(TEMPLATE_ID)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager
@@ -2094,10 +2095,10 @@ fn host_enroll_request_end_test_capability_echo_subset_persists_intersection() {
     assert_eq!(result, Ok(()));
     assert_eq!(added_devices.borrow().len(), 1);
     let persisted_device = added_devices.borrow()[0].clone();
-    assert_eq!(persisted_device.template_id, TEMPLATE_ID);
+    assert_eq!(persisted_device.template_id, TemplateId::from(TEMPLATE_ID));
     // Esl2 backs Acl2, so the derived device tier is ATL3.
     assert_eq!(output.max_atl, AuthTrustLevel::Atl3 as i32);
-    assert_eq!(output.template_id, TEMPLATE_ID);
+    assert_eq!(output.template_id, TemplateId::from(TEMPLATE_ID));
     assert!(!output.fwk_message.as_slice().unwrap().is_empty());
     assert!(!output.sec_message.as_slice().unwrap().is_empty());
 
@@ -2157,7 +2158,7 @@ fn host_enroll_request_end_test_device_row_tier_from_esl_acl() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     let added_devices = mock_companion_device_db_manager.added_devices();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TEMPLATE_ID));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId::from(TEMPLATE_ID)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -2696,7 +2697,7 @@ fn host_enroll_request_end_test_binding_signature_reply_restatement_mismatch_rej
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -2766,7 +2767,7 @@ fn host_enroll_request_end_test_binding_signature_store_key_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -2834,7 +2835,7 @@ fn host_enroll_request_end_test_binding_signature_store_key_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -2893,7 +2894,7 @@ fn host_enroll_request_end_test_v1_enrollment_succeeds() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
@@ -2956,7 +2957,7 @@ fn host_enroll_request_end_test_binding_signature_key_length_invalid() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_remove_device().returning(|| Ok(mock_enrolled_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -3025,7 +3026,7 @@ fn host_enroll_request_end_test_binding_signature_v2_full_chain_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     let added_devices = mock_companion_device_db_manager.added_devices();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(123));
+    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
     mock_companion_device_db_manager.expect_add_device().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {

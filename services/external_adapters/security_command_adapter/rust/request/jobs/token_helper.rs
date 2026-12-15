@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{AuthTrustLevel, ErrorCode, ProcessorType, TOKEN_VALID_PERIOD};
+use crate::common::identifiers::TemplateId;
 use crate::common::secret::SecretBox32;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
@@ -47,7 +48,7 @@ pub fn generate_token(
     Ok(token_info)
 }
 
-pub fn add_companion_device_token(template_id: u64, token_infos: &Vec<DeviceTokenInfo>) -> Result<(), ErrorCode> {
+pub fn add_companion_device_token(template_id: TemplateId, token_infos: &Vec<DeviceTokenInfo>) -> Result<(), ErrorCode> {
     for token_info in token_infos {
         let issue_time = TimeKeeperRegistry::get().get_rtc_time().map_err(|e| p!(e))?;
         let companion_token = CompanionDeviceToken {
