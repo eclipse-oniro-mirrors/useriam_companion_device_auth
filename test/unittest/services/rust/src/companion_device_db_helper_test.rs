@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionDeviceDbHelperTest as u16;
 
@@ -40,7 +41,7 @@ fn create_mock_companion_device_profile() -> CompanionDeviceProfile {
     }
 }
 
-fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
+fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey {
@@ -71,7 +72,7 @@ fn update_companion_device_info_test_write_device_profile_fail() {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let result = update_companion_device_info(
-        123,
+        TemplateId(123),
         "model_info".to_string(),
         "name".to_string(),
         "user_name".to_string(),
@@ -87,11 +88,11 @@ fn update_device_business_id_test_read_device_profile_fail() {
     log_i!("update_device_business_id_test_read_device_profile_fail start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_profile().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = update_device_business_id(123, vec![1, 2, 3]);
+    let result = update_device_business_id(TemplateId(123), vec![1, 2, 3]);
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -101,11 +102,11 @@ fn get_session_key_test_fail() {
     log_i!("get_session_key_test_fail start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = get_session_key(123, ProcessorType::Default, &[]);
+    let result = get_session_key(TemplateId(123), ProcessorType::Default, &[]);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -116,13 +117,13 @@ fn get_device_secure_protocol_id_test_invalid_persisted_value_rejected() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| {
-        let mut device = create_mock_companion_device(123);
+        let mut device = create_mock_companion_device(TemplateId(123));
         device.secure_protocol_id = 0;
         Ok(device)
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::get_device_secure_protocol_id(123);
+    let result = crate::jobs::companion_device_db_helper::get_device_secure_protocol_id(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }
 
@@ -133,13 +134,13 @@ fn get_device_secure_protocol_id_test_out_of_domain_persisted_value_rejected() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| {
-        let mut device = create_mock_companion_device(123);
+        let mut device = create_mock_companion_device(TemplateId(123));
         device.secure_protocol_id = 9999;
         Ok(device)
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::get_device_secure_protocol_id(123);
+    let result = crate::jobs::companion_device_db_helper::get_device_secure_protocol_id(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }
 
@@ -153,7 +154,7 @@ fn delete_companion_device_token_test_all_processor_rows_removed() {
     log_i!("delete_companion_device_token_test_all_processor_rows_removed start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -163,7 +164,7 @@ fn delete_companion_device_token_test_all_processor_rows_removed() {
     });
     mock_companion_device_db_manager.expect_remove_token().returning(|| {
         Ok(CompanionDeviceToken {
-            template_id: 123,
+            template_id: TemplateId(123),
             processor_type: ProcessorType::Default,
             token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
             atl: AuthTrustLevel::Atl2,
@@ -173,7 +174,7 @@ fn delete_companion_device_token_test_all_processor_rows_removed() {
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(123);
+    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(TemplateId(123));
     assert_eq!(result, Ok(()));
 }
 
@@ -183,7 +184,7 @@ fn delete_companion_device_token_test_absent_row_is_success() {
     log_i!("delete_companion_device_token_test_absent_row_is_success start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -194,7 +195,7 @@ fn delete_companion_device_token_test_absent_row_is_success() {
     mock_companion_device_db_manager.expect_remove_token().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(123);
+    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(TemplateId(123));
     assert_eq!(result, Ok(()));
 }
 
@@ -207,7 +208,7 @@ fn delete_companion_device_token_test_unknown_template_rejected() {
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(123);
+    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(TemplateId(123));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -217,7 +218,7 @@ fn delete_companion_device_token_test_real_delete_error_best_effort_continues() 
     log_i!("delete_companion_device_token_test_real_delete_error_best_effort_continues start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
         Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
@@ -228,6 +229,6 @@ fn delete_companion_device_token_test_real_delete_error_best_effort_continues() 
     mock_companion_device_db_manager.expect_remove_token().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(123);
+    let result = crate::jobs::companion_device_db_helper::delete_companion_device_token(TemplateId(123));
     assert_eq!(result, Ok(()));
 }

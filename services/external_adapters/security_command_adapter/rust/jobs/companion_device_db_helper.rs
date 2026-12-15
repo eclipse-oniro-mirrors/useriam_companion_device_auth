@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{Capability, ErrorCode, ProcessorType, validate_secure_protocol_id};
+use crate::common::identifiers::TemplateId;
 use crate::jobs::message_crypto;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::common::algorithm::validate_sk_algorithms;
@@ -21,31 +22,31 @@ use crate::traits::db_manager::{CompanionDevice, SessionKeyParam, UserKey};
 use crate::traits::log_trace::RustFileId;
 use crate::{log_e, log_i, p, Box, String, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::CompanionDeviceDbHelper as u16;
-pub fn check_device_capability(template_id: u64, required_capability: Capability) -> Result<(), ErrorCode> {
+pub fn check_device_capability(template_id: TemplateId, required_capability: Capability) -> Result<(), ErrorCode> {
     let device_info = CompanionDeviceDbManagerRegistry::get().get_device(template_id).map_err(|e| {
-        log_e!("get_device failed for template_id:{:04x}, err:{:?}", template_id as u16, e);
+        log_e!("get_device failed for template_id:{}, err:{:?}", template_id, e);
         e
     })?;
 
     let capability_value = required_capability as u16;
     if !device_info.enrolled_capability_list.contains(&capability_value) {
         log_e!(
-            "Device does not have required capability, template_id:{:04x}, required:{:?}",
-            template_id as u16,
+            "Device does not have required capability, template_id:{}, required:{:?}",
+            template_id,
             required_capability
         );
         return Err(ErrorCode::GeneralError);
     }
 
     log_i!(
-        "Device capability check passed, template_id:{:04x}, capability:{:?}",
-        template_id as u16,
+        "Device capability check passed, template_id:{}, capability:{:?}",
+        template_id,
         required_capability
     );
     Ok(())
 }
 
-pub fn update_companion_device_valid_flag(template_id: u64, is_valid: bool) -> Result<(), ErrorCode> {
+pub fn update_companion_device_valid_flag(template_id: TemplateId, is_valid: bool) -> Result<(), ErrorCode> {
     let mut device_info = CompanionDeviceDbManagerRegistry::get_mut().get_device(template_id)?;
     device_info.is_valid = is_valid;
     CompanionDeviceDbManagerRegistry::get_mut().update_device(&device_info)?;
@@ -61,7 +62,7 @@ pub fn get_companion_device_by_user_key(user_key: UserKey) -> Result<Vec<Compani
     Ok(device_info)
 }
 
-pub fn delete_companion_device_token(template_id: u64) -> Result<(), ErrorCode> {
+pub fn delete_companion_device_token(template_id: TemplateId) -> Result<(), ErrorCode> {
     CompanionDeviceDbManagerRegistry::get().get_device(template_id)?;
     let processor_infos =
         CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(template_id)?;
@@ -71,15 +72,15 @@ pub fn delete_companion_device_token(template_id: u64) -> Result<(), ErrorCode> 
         {
             Ok(_) | Err(ErrorCode::NotFound) => {
                 log_i!(
-                    "token row removed or already absent: template_id:{:04x}, processor_type:{:?}",
-                    template_id as u16,
+                    "token row removed or already absent: template_id:{}, processor_type:{:?}",
+                    template_id,
                     processor_info.processor_type
                 );
             },
             Err(e) => {
                 log_e!(
-                    "remove_token failed, best-effort continue: template_id:{:04x}, processor_type:{:?}, err:{:?}",
-                    template_id as u16,
+                    "remove_token failed, best-effort continue: template_id:{}, processor_type:{:?}, err:{:?}",
+                    template_id,
                     processor_info.processor_type,
                     e
                 );
@@ -90,7 +91,7 @@ pub fn delete_companion_device_token(template_id: u64) -> Result<(), ErrorCode> 
 }
 
 pub fn update_companion_device_info(
-    template_id: u64,
+    template_id: TemplateId,
     device_model_info: String,
     device_name: String,
     device_user_name: String,
@@ -107,9 +108,9 @@ pub fn update_companion_device_info(
     Ok(())
 }
 
-pub fn update_device_business_id(template_id: u64, business_ids: Vec<i32>) -> Result<(), ErrorCode> {
+pub fn update_device_business_id(template_id: TemplateId, business_ids: Vec<i32>) -> Result<(), ErrorCode> {
     let _device_info = CompanionDeviceDbManagerRegistry::get().get_device(template_id).map_err(|e| {
-        log_e!("get_device failed for template_id:{:04x}, err:{:?}", template_id as u16, e);
+        log_e!("get_device failed for template_id:{}, err:{:?}", template_id, e);
         e
     })?;
 
@@ -119,7 +120,7 @@ pub fn update_device_business_id(template_id: u64, business_ids: Vec<i32>) -> Re
 }
 
 pub fn get_session_key(
-    template_id: u64,
+    template_id: TemplateId,
     processor_type: ProcessorType,
     salt: &[u8],
 ) -> Result<SessionKeyParam, ErrorCode> {
@@ -140,7 +141,7 @@ pub fn get_session_key(
     Err(ErrorCode::GeneralError)
 }
 
-pub fn get_device_secure_protocol_id(template_id: u64) -> Result<u16, ErrorCode> {
+pub fn get_device_secure_protocol_id(template_id: TemplateId) -> Result<u16, ErrorCode> {
     let device_info = CompanionDeviceDbManagerRegistry::get().get_device(template_id).map_err(|e| p!(e))?;
     validate_secure_protocol_id(device_info.secure_protocol_id)?;
     Ok(device_info.secure_protocol_id)
@@ -150,7 +151,7 @@ pub fn verify_template(template_ids: Vec<u64>) -> Result<(), ErrorCode> {
     log_i!("verify_template start");
     let device_info_list = CompanionDeviceDbManagerRegistry::get().get_device_list(Box::new(|_| true));
     for device_info in device_info_list {
-        if !template_ids.contains(&device_info.template_id) {
+        if !template_ids.contains(&device_info.template_id.0) {
             if let Err(err) = CompanionDeviceDbManagerRegistry::get_mut().remove_device(device_info.template_id) {
                 log_e!("remove_device failed, err: {:?}", err);
             }

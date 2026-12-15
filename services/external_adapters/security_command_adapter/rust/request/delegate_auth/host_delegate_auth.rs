@@ -17,6 +17,7 @@ use crate::common::constants::{
     AuthCapabilityLevel, AuthTrustLevel, Capability, ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE,
     LOCAL_EXECUTOR_MAX_ACL,
 };
+use crate::common::identifiers::TemplateId;
 use crate::entry::companion_device_auth_ffi::HostBeginDelegateAuthInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
@@ -33,7 +34,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::HostDelegateAuth as u16;
 pub struct DelegateAuthParam {
     pub request_id: i32,
     pub schedule_id: u64,
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 
 #[derive(Debug, Clone, PartialEq)]

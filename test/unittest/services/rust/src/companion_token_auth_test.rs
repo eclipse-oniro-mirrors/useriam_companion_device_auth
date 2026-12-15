@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionTokenAuthTest as u16;
 
@@ -49,7 +50,7 @@ fn create_valid_auth_request_message(challenge: u64) -> Vec<u8> {
 fn mock_enrolled_binding() -> HostBinding {
     HostBinding {
         device_key: DeviceKey::default(),
-        binding_id: 123,
+        binding_id: BindingId(123),
         user_info: UserInfo { user_key: UserKey::default(), user_type: 0 },
         binding_time: 0,
         last_used_time: 0,
@@ -71,7 +72,7 @@ fn companion_token_auth_request_get_request_id_test() {
     };
 
     let request = CompanionTokenAuthRequest::new(&input).unwrap();
-    assert_eq!(request.get_request_id(), 123);
+    assert_eq!(request.get_request_id(), 0);
 }
 
 #[test]

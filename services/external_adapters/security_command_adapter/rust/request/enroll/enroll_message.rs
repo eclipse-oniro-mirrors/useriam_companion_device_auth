@@ -18,6 +18,7 @@ use crate::common::constants::{
     AES_GCM_TAG_SIZE, HKDF_SALT_SIZE, INVALID_SUB_PROFILE_ID,
 };
 use crate::common::algorithm::{CryptoAlgorithms, SelectedAlgorithms};
+use crate::common::identifiers::TemplateId;
 use crate::traits::db_manager::UserKey;
 use crate::traits::log_trace::RustFileId;
 use crate::traits::misc_manager::MiscManagerRegistry;
@@ -83,7 +84,7 @@ impl FwkEnrollRequest {
 #[derive(Debug, Clone, PartialEq)]
 pub struct FwkEnrollReply {
     pub schedule_id: u64,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub result_code: i32,
     pub acl: u32,
     pub pin_sub_type: u64,
@@ -97,7 +98,7 @@ impl FwkEnrollReply {
         attribute.set_u64(AttributeKey::AttrScheduleId, self.schedule_id);
         attribute.set_i32(AttributeKey::AttrResultCode, self.result_code);
         attribute.set_u32(AttributeKey::AttrCapabilityLevel, self.acl);
-        attribute.set_u64(AttributeKey::AttrTemplateId, self.template_id);
+        attribute.set_u64(AttributeKey::AttrTemplateId, self.template_id.0);
         attribute.set_u64(AttributeKey::AttrPinSubType, self.pin_sub_type);
         attribute.set_i32(AttributeKey::AttrRemainAttempts, self.remain_attempts);
         attribute.set_i32(AttributeKey::AttrLockoutDuration, self.lock_duration);

@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::BindingSignatureCryptoTest as u16;
 
@@ -61,7 +62,7 @@ fn mock_set_companion_device_db(alg_id: u16) {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
-fn create_mock_binding(binding_id: i32, enrolled_protocol_id: u16) -> HostBinding {
+fn create_mock_binding(binding_id: BindingId, enrolled_protocol_id: u16) -> HostBinding {
     HostBinding {
         device_key: DeviceKey {
             device_id: String::from("host_device"),
@@ -82,7 +83,7 @@ fn mock_set_gate_db(enrolled_protocol_id: u16, key_result: Option<HostBindingSig
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
-        .returning(move || Ok(create_mock_binding(1, enrolled_protocol_id)));
+        .returning(move || Ok(create_mock_binding(BindingId(1), enrolled_protocol_id)));
     match key_result {
         Some(key) => {
             mock_host_binding_db_manager.expect_read_binding_signature_key().returning(move || Ok(key.clone()))
@@ -144,7 +145,7 @@ fn host_binding_signature_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let challenge = vec![0x11u8; BINDING_SIGNATURE_CHALLENGE_LEN];
-    let result = host_binding_sign(1, &challenge);
+    let result = host_binding_sign(TemplateId(1), &challenge);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), challenge);
 }
@@ -162,7 +163,7 @@ fn host_binding_signature_test_challenge_len_mismatch() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let challenge = vec![0u8; BINDING_SIGNATURE_CHALLENGE_LEN - 1];
-    let result = host_binding_sign(1, &challenge);
+    let result = host_binding_sign(TemplateId(1), &challenge);
     assert_eq!(result, Err(ErrorCode::BadParam));
 }
 
@@ -179,7 +180,7 @@ fn host_binding_signature_test_unsupported_alg() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let challenge = vec![0x11u8; BINDING_SIGNATURE_CHALLENGE_LEN];
-    let result = host_binding_sign(1, &challenge);
+    let result = host_binding_sign(TemplateId(1), &challenge);
     assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
 }
 
@@ -199,11 +200,11 @@ fn verify_binding_signature_test_v2_with_proof() {
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     assert!(binding_challenge_pool::insert(&challenge).is_ok());
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert!(result.is_ok());
     // Validation does not consume: the same proof validates for every protected message on the
     // connection.
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert!(result.is_ok());
 }
 
@@ -226,10 +227,10 @@ fn verify_binding_signature_test_wrong_challenge_rejected() {
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
 
     let wrong = vec![0x55u8; BINDING_SIGNATURE_CHALLENGE_LEN];
-    let result = verify_binding_signature(1, &wrong, &sign);
+    let result = verify_binding_signature(BindingId(1), &wrong, &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
     // the pool entry survives the mismatched attempt for the issued value
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert!(result.is_ok());
 }
 
@@ -242,7 +243,7 @@ fn verify_binding_signature_test_v2_without_proof() {
     // No read_binding_signature_key expectation: reaching the key would panic the test.
     mock_set_gate_db(PROTOCOL_VERSION_2, None);
 
-    let result = verify_binding_signature(1, &[], &[]);
+    let result = verify_binding_signature(BindingId(1), &[], &[]);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 }
 
@@ -255,7 +256,7 @@ fn verify_binding_signature_test_v1_without_proof() {
     // No read_binding_signature_key expectation: reaching the key would panic the test.
     mock_set_gate_db(PROTOCOL_VERSION_1, None);
 
-    let result = verify_binding_signature(1, &[], &[]);
+    let result = verify_binding_signature(BindingId(1), &[], &[]);
     assert!(result.is_ok());
 }
 
@@ -270,7 +271,7 @@ fn verify_binding_signature_test_v1_with_proof() {
 
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 }
 
@@ -283,11 +284,11 @@ fn verify_binding_signature_test_partial_proof() {
 
     mock_set_gate_db(PROTOCOL_VERSION_2, None);
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &[], &sign);
+    let result = verify_binding_signature(BindingId(1), &[], &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 
     mock_set_gate_db(PROTOCOL_VERSION_1, None);
-    let result = verify_binding_signature(1, &[], &sign);
+    let result = verify_binding_signature(BindingId(1), &[], &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 }
 
@@ -303,7 +304,7 @@ fn verify_binding_signature_test_challenge_not_in_pool() {
 
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 }
 
@@ -320,7 +321,7 @@ fn verify_binding_signature_test_v2_key_row_missing() {
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     assert!(binding_challenge_pool::insert(&challenge).is_ok());
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -343,11 +344,11 @@ fn verify_binding_signature_test_sign_length_invalid() {
 
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     assert!(binding_challenge_pool::insert(&challenge).is_ok());
-    let result = verify_binding_signature(1, &challenge, &[]);
+    let result = verify_binding_signature(BindingId(1), &challenge, &[]);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 
     let sign = vec![0x44u8; BINDING_SIGNATURE_VALUE_MAX_LEN + 1];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert_eq!(result, Err(ErrorCode::BindingSignatureVerifyFailed));
 }
 
@@ -370,7 +371,7 @@ fn verify_binding_signature_test_unsupported_alg() {
     let challenge = vec![0x33u8; BINDING_SIGNATURE_CHALLENGE_LEN];
     assert!(binding_challenge_pool::insert(&challenge).is_ok());
     let sign = vec![0x44u8; DER_SIGNATURE_FIXTURE_LEN];
-    let result = verify_binding_signature(1, &challenge, &sign);
+    let result = verify_binding_signature(BindingId(1), &challenge, &sign);
     assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
 }
 

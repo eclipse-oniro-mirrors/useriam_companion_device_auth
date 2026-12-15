@@ -17,30 +17,28 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::DefaultRequestManagerTest as u16;
 
 use crate::common::constants::*;
-use crate::entry::companion_device_auth_ffi::{
-    BindingSignatureProofFfi, CompanionProcessCheckInputFfi, DataArray32Ffi,
-    HostGetInitKeyNegotiationInputFfi, Uint16Array64Ffi, SALT_LEN_FFI,
-};
+use crate::entry::companion_device_auth_ffi::HostGetInitKeyNegotiationInputFfi;
 use crate::impls::default_request_manager::DefaultRequestManager;
 use crate::log_i;
 use crate::request::enroll::host_enroll::HostDeviceEnrollRequest;
-use crate::request::status_sync::companion_sync_status::CompanionDeviceSyncStatusRequest;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
-use crate::traits::request_manager::RequestManager;
+use crate::traits::request_manager::{Request, RequestManager, RequestParam};
 use crate::ut_registry_guard;
 use std::boxed::Box;
 
 const MAX_REQUEST_NUM: usize = 50;
 
-fn create_test_companion_process_check_input_ffi(binding_id: i32) -> CompanionProcessCheckInputFfi {
-    CompanionProcessCheckInputFfi {
-        binding_signature_proof: BindingSignatureProofFfi::default(),
-        binding_id,
-        companion_proof_protocol_list: Uint16Array64Ffi::default(),
-        companion_capability_list: Uint16Array64Ffi::default(),
-        secure_protocol_id: 1,
-        salt: DataArray32Ffi { data: [0u8; SALT_LEN_FFI], len: SALT_LEN_FFI as u32 },
-        challenge: 12345,
+struct TestCompanionRequest {
+    request_id: i32,
+}
+
+impl Request for TestCompanionRequest {
+    fn get_request_id(&self) -> i32 {
+        self.request_id
+    }
+
+    fn begin(&mut self, _param: RequestParam) -> Result<(), ErrorCode> {
+        Ok(())
     }
 }
 
@@ -60,8 +58,7 @@ fn default_companion_request_manager_add_request_test_success() {
     log_i!("default_companion_request_manager_add_request_test_success start");
 
     let mut manager = DefaultRequestManager::new();
-    let input = create_test_companion_process_check_input_ffi(1);
-    let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let request = TestCompanionRequest { request_id: 1 };
 
     let result = manager.add_request(Box::new(request));
     assert!(result.is_ok());
@@ -73,12 +70,11 @@ fn default_companion_request_manager_add_request_test_id_exists() {
     log_i!("default_companion_request_manager_add_request_test_id_exists start");
 
     let mut manager = DefaultRequestManager::new();
-    let input = create_test_companion_process_check_input_ffi(1);
-    let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let request = TestCompanionRequest { request_id: 1 };
 
     let _ = manager.add_request(Box::new(request));
 
-    let exist_request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let exist_request = TestCompanionRequest { request_id: 1 };
     let result = manager.add_request(Box::new(exist_request));
     assert_eq!(result, Err(ErrorCode::IdExists));
 }
@@ -91,13 +87,11 @@ fn default_companion_request_manager_add_request_test_reached_limit() {
     let mut manager = DefaultRequestManager::new();
 
     for i in 0..MAX_REQUEST_NUM {
-        let input = create_test_companion_process_check_input_ffi(i as i32);
-        let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+        let request = TestCompanionRequest { request_id: i as i32 };
         let _ = manager.add_request(Box::new(request));
     }
 
-    let input = create_test_companion_process_check_input_ffi(999);
-    let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let request = TestCompanionRequest { request_id: 999 };
 
     let result = manager.add_request(Box::new(request));
     assert!(result.is_ok());
@@ -109,8 +103,7 @@ fn default_companion_request_manager_remove_request_test_success() {
     log_i!("default_companion_request_manager_remove_request_test_success start");
 
     let mut manager = DefaultRequestManager::new();
-    let input = create_test_companion_process_check_input_ffi(1);
-    let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let request = TestCompanionRequest { request_id: 1 };
 
     let _ = manager.add_request(Box::new(request));
 
@@ -135,8 +128,7 @@ fn default_companion_request_manager_get_request_test_success() {
     log_i!("default_companion_request_manager_get_request_test_success start");
 
     let mut manager = DefaultRequestManager::new();
-    let input = create_test_companion_process_check_input_ffi(1);
-    let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
+    let request = TestCompanionRequest { request_id: 1 };
 
     let _ = manager.add_request(Box::new(request));
 

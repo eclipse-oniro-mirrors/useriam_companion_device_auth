@@ -20,6 +20,7 @@ mod system_commands_test;
 // common
 mod algorithm_test;
 mod constants_test;
+mod identifiers_test;
 mod secret_test;
 mod types_test;
 

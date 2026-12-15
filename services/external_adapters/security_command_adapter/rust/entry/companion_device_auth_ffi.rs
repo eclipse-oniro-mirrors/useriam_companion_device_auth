@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::ErrorCode;
+use crate::common::identifiers::TemplateId;
 use crate::ensure_or_return_val;
 use crate::entry::companion_device_auth_entry::{handle_rust_command, handle_rust_env_init, handle_rust_env_uninit};
 use crate::log_e;
@@ -298,7 +299,7 @@ impl Default for UserKeyArray64Ffi {
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct PersistedCompanionStatusFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub host_user_key: UserKeyFfi,
     pub companion_device_key: DeviceKeyFfi,
     pub device_type: i32,
@@ -463,7 +464,7 @@ assert_max_size!(HostBeginCompanionCheckOutputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostEndCompanionCheckInputFfi {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
     pub sec_message: DataArray1024Ffi, /* per-processor sections: tag, iv, encrypt_data(host_challenge, companion_proof_protocol_list, companion_capability_list) */
 }
@@ -556,7 +557,7 @@ assert_max_size!(HostEndAddCompanionInputFfi);
 pub struct HostEndAddCompanionOutputFfi {
     pub fwk_message: DataArray1024Ffi,
     pub sec_message: DataArray1024Ffi,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub token_atl: i32,
     pub max_atl: i32,
     pub esl: i32,
@@ -581,7 +582,7 @@ pub type HostCancelAddCompanionOutputFfi = PlaceHolderFfi;
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostRemoveCompanionInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 assert_max_size!(HostRemoveCompanionInputFfi);
 
@@ -599,7 +600,7 @@ assert_max_size!(HostRemoveCompanionOutputFfi);
 #[derive(Copy, Clone, Default)]
 pub struct HostPreIssueTokenInputFfi {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub fwk_message: DataArray1024Ffi,
 }
 assert_max_size!(HostPreIssueTokenInputFfi);
@@ -668,7 +669,7 @@ pub type HostCancelIssueTokenOutputFfi = PlaceHolderFfi;
 pub struct HostBeginTokenAuthInputFfi {
     pub request_id: i32,
     pub schedule_id: u64,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
     pub fwk_message: DataArray1024Ffi,
     pub is_device_selected: bool,
@@ -689,7 +690,7 @@ assert_max_size!(HostBeginTokenAuthOutputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostEndTokenAuthInputFfi {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
     pub sec_message: DataArray1024Ffi, /* mac */
 }
@@ -708,7 +709,7 @@ assert_max_size!(HostEndTokenAuthOutputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostRevokeTokenInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 assert_max_size!(HostRevokeTokenInputFfi);
 
@@ -719,7 +720,7 @@ pub type HostRevokeTokenOutputFfi = PlaceHolderFfi;
 #[derive(Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostUpdateCompanionStatusInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub device_model_info: DataArray1024Ffi,
     pub device_name: DataArray256Ffi,
     pub device_user_name: DataArray256Ffi,
@@ -735,7 +736,7 @@ pub type HostUpdateCompanionStatusOutputFfi = PlaceHolderFfi;
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostUpdateCompanionEnabledBusinessIdsInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub business_ids: Int32Array64Ffi,
 }
 assert_max_size!(HostUpdateCompanionEnabledBusinessIdsInputFfi);
@@ -747,7 +748,7 @@ pub type HostUpdateCompanionEnabledBusinessIdsOutputFfi = PlaceHolderFfi;
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostSetCompanionInvalidInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 assert_max_size!(HostSetCompanionInvalidInputFfi);
 
@@ -758,7 +759,7 @@ pub type HostSetCompanionInvalidOutputFfi = PlaceHolderFfi;
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostBindingSignInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub challenge: DataArray32Ffi,
 }
 assert_max_size!(HostBindingSignInputFfi);
@@ -776,7 +777,7 @@ assert_max_size!(HostBindingSignOutputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostCheckTemplateEnrolledInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 assert_max_size!(HostCheckTemplateEnrolledInputFfi);
 
@@ -795,7 +796,7 @@ assert_max_size!(HostCheckTemplateEnrolledOutputFfi);
 pub struct HostBeginDelegateAuthInputFfi {
     pub request_id: i32,
     pub schedule_id: u64,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub fwk_message: DataArray1024Ffi,
 }
 assert_max_size!(HostBeginDelegateAuthInputFfi);
@@ -846,7 +847,7 @@ pub type HostCancelDelegateAuthOutputFfi = PlaceHolderFfi;
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostProcessPreObtainTokenInputFfi {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
 }
 assert_max_size!(HostProcessPreObtainTokenInputFfi);
@@ -865,7 +866,7 @@ assert_max_size!(HostProcessPreObtainTokenOutputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostProcessObtainTokenInputFfi {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
     pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, atl) */
     pub atl: i32,
@@ -897,7 +898,7 @@ pub type HostCancelObtainTokenOutputFfi = PlaceHolderFfi;
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostRefreshTokenInputFfi {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub fwk_message: DataArray1024Ffi,
 }
 assert_max_size!(HostRefreshTokenInputFfi);

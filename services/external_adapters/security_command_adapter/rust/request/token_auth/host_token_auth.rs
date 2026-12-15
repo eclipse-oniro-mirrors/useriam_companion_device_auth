@@ -17,6 +17,7 @@ use crate::common::constants::{
     AuthCapabilityLevel, AuthTrustLevel, Capability, ErrorCode, ProcessorType, CHALLENGE_LEN,
     HKDF_SALT_SIZE, LOCAL_EXECUTOR_MAX_ACL, validate_secure_protocol_id,
 };
+use crate::common::identifiers::TemplateId;
 use crate::entry::companion_device_auth_ffi::HostBeginTokenAuthInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
@@ -35,7 +36,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::HostTokenAuth as u16;
 pub struct TokenAuthParam {
     pub request_id: i32,
     pub schedule_id: u64,
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub secure_protocol_id: u16,
 }
 
@@ -91,7 +92,7 @@ impl HostTokenAuthRequest {
             return Err(ErrorCode::GeneralError);
         }
 
-        if !output.template_ids.contains(&self.auth_param.template_id) {
+        if !output.template_ids.contains(&self.auth_param.template_id.0) {
             log_e!("template_id check fail");
             return Err(ErrorCode::GeneralError);
         }

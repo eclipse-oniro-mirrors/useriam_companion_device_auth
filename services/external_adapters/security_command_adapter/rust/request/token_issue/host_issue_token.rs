@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{AuthTrustLevel, Capability, ErrorCode, ProcessorType, HKDF_SALT_SIZE};
+use crate::common::identifiers::TemplateId;
 use crate::entry::companion_device_auth_ffi::HostPreIssueTokenInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::request::jobs::common_message::SecIssueToken;
@@ -30,7 +31,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::HostIssueToken as u16;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TokenIssueParam {
     pub request_id: i32,
-    pub template_id: u64,
+    pub template_id: TemplateId,
 }
 
 #[derive(Clone)]
@@ -63,7 +64,7 @@ impl HostDeviceIssueTokenRequest {
     }
 
     fn decode_fwk_token_issue_request(&mut self, fwk_message: &[u8]) -> Result<(), ErrorCode> {
-        let fwk_msg_info = decode_and_validate_fwk_msg(fwk_message, Some(self.token_issue_param.template_id))?;
+        let fwk_msg_info = decode_and_validate_fwk_msg(fwk_message, Some(self.token_issue_param.template_id.0))?;
         self.atl = fwk_msg_info.atl;
         Ok(())
     }

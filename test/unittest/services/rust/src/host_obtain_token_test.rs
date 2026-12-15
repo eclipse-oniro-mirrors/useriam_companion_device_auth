@@ -14,6 +14,7 @@ use crate::common::constants::ProcessorInfo;
  * limitations under the License.
  */
 
+use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostObtainTokenTest as u16;
 
@@ -59,7 +60,7 @@ fn create_mock_processor_info() -> ProcessorInfo {
     }
 }
 
-fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
+fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
     CompanionDevice {
         template_id,
         device_key: DeviceKey {
@@ -103,14 +104,14 @@ fn mock_set_companion_device_db_manager() {
         }])
     });
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
 // For rounds that must be rejected before storing: add_token is left unmocked, so an unexpected call panics the test.
 fn mock_set_companion_device_db_manager_without_add_token() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_processor_info()]));
@@ -141,7 +142,7 @@ fn host_obtain_token_request_new_test_secure_random_challenge_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let result = HostDeviceObtainTokenRequest::new(&input);
     assert_eq!(result.err(), Some(ErrorCode::GeneralError));
@@ -156,7 +157,7 @@ fn host_obtain_token_request_get_request_id_test() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     assert_eq!(request.get_request_id(), 1);
@@ -171,7 +172,7 @@ fn host_obtain_token_request_prepare_test_not_implemented() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
@@ -190,13 +191,13 @@ fn host_obtain_token_request_begin_test_wrong_input_type() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let wrong_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
         atl: 0,
@@ -218,17 +219,17 @@ fn host_obtain_token_request_begin_test_success() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_processor_info()]));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
-    let begin_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let begin_input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut output = HostProcessPreObtainTokenOutputFfi::default();
     let param = RequestParam::HostObtainTokenBegin(&begin_input, &mut output);
@@ -245,7 +246,7 @@ fn host_obtain_token_request_end_test_wrong_input_type() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
@@ -265,17 +266,17 @@ fn host_obtain_token_request_end_test_read_device_processor_info_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
         atl: 0,
@@ -297,19 +298,19 @@ fn host_obtain_token_request_end_test_decode_sec_message_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_processor_info()]));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::default(),
         atl: 0,
@@ -331,21 +332,21 @@ fn host_obtain_token_request_end_test_get_session_key_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_processor_info()]));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -370,14 +371,14 @@ fn host_obtain_token_request_end_test_decrypt_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -397,7 +398,7 @@ fn host_obtain_token_request_end_test_challenge_mismatch() {
     mock_set_crypto_engine();
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 999;
@@ -405,7 +406,7 @@ fn host_obtain_token_request_end_test_challenge_mismatch() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -425,7 +426,7 @@ fn host_obtain_token_request_end_test_atl_try_from_fail() {
     mock_set_crypto_engine();
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -433,7 +434,7 @@ fn host_obtain_token_request_end_test_atl_try_from_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, 99999);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -460,7 +461,7 @@ fn host_obtain_token_request_end_test_secure_random_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -468,7 +469,7 @@ fn host_obtain_token_request_end_test_secure_random_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -495,7 +496,7 @@ fn host_obtain_token_request_end_test_generate_token_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -503,7 +504,7 @@ fn host_obtain_token_request_end_test_generate_token_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -529,7 +530,7 @@ fn host_obtain_token_request_end_test_sec_message_get_session_key_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -537,7 +538,7 @@ fn host_obtain_token_request_end_test_sec_message_get_session_key_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -563,7 +564,7 @@ fn host_obtain_token_request_end_test_sec_message_encrypt_fail() {
 
     mock_set_companion_device_db_manager();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -571,7 +572,7 @@ fn host_obtain_token_request_end_test_sec_message_encrypt_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -595,7 +596,7 @@ fn host_obtain_token_request_end_test_get_rtc_time_fail() {
     mock_time_keeper.expect_get_rtc_time().returning(|| Err(ErrorCode::GeneralError));
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -603,7 +604,7 @@ fn host_obtain_token_request_end_test_get_rtc_time_fail() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -624,7 +625,7 @@ fn host_obtain_token_request_end_test_add_token_fail() {
     mock_set_time_keeper();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager
         .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_processor_info()]));
@@ -640,14 +641,14 @@ fn host_obtain_token_request_end_test_add_token_fail() {
     mock_companion_device_db_manager.expect_add_token().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -668,14 +669,14 @@ fn host_obtain_token_request_end_test_success() {
     mock_set_companion_device_db_manager();
     mock_set_time_keeper();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -699,7 +700,7 @@ fn host_obtain_token_request_end_test_outer_atl_divergence() {
     mock_set_time_keeper();
     mock_set_companion_device_db_manager_without_add_token();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -707,7 +708,7 @@ fn host_obtain_token_request_end_test_outer_atl_divergence() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl2 as i32,
@@ -730,7 +731,7 @@ fn host_obtain_token_request_end_test_inner_atl_same_across_sections() {
     mock_set_companion_device_db_manager();
     mock_set_time_keeper();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -744,7 +745,7 @@ fn host_obtain_token_request_end_test_inner_atl_same_across_sections() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -766,7 +767,7 @@ fn host_obtain_token_request_end_test_inner_atl_differs_across_sections() {
     mock_set_crypto_engine();
     mock_set_companion_device_db_manager_without_add_token();
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -780,7 +781,7 @@ fn host_obtain_token_request_end_test_inner_atl_differs_across_sections() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,
@@ -801,11 +802,11 @@ fn host_obtain_token_request_end_test_empty_capability_table() {
     mock_set_crypto_engine();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
+    mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(TemplateId(123))));
     mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
-    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
+    let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: TemplateId(123), secure_protocol_id: 1 };
 
     let mut request = HostDeviceObtainTokenRequest::new(&input).unwrap();
     request.host_challenge = 0;
@@ -813,7 +814,7 @@ fn host_obtain_token_request_end_test_empty_capability_table() {
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
     let end_input = HostProcessObtainTokenInputFfi {
         request_id: 1,
-        template_id: 123,
+        template_id: TemplateId(123),
         secure_protocol_id: 1,
         sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
         atl: AuthTrustLevel::Atl3 as i32,

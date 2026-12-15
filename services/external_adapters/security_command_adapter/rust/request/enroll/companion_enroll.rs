@@ -22,6 +22,7 @@ use crate::common::constants::{
     INVALID_SUB_PROFILE_ID, PROTOCOL_ID_INVALID, PROTOCOL_VERSION_1, PROTOCOL_VERSION_2,
     intersect_lists_in_reference_order, validate_capability_list, validate_protocol_list,
 };
+use crate::common::identifiers::BindingId;
 use crate::common::secret::SecretBox32;
 use crate::entry::companion_device_auth_ffi::{
     CompanionInitKeyNegotiationInputFfi, DeviceKeyFfi, PersistedHostBindingStatusFfi, SelectedAlgorithmsFfi, UserKeyFfi,
@@ -78,7 +79,7 @@ pub struct CompanionDeviceEnrollRequest {
     pub binding_signature_pub_key: Vec<u8>,
     pub binding_signature_alg_id: u16,
     pub host_binding_signature_algo_list: Vec<u16>,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub host_algorithms: CryptoAlgorithms,
     pub selected_algorithms: SelectedAlgorithms,
     pub host_protocol_id_list: Vec<u16>,
@@ -133,7 +134,7 @@ impl CompanionDeviceEnrollRequest {
             binding_signature_pub_key: Vec::new(),
             binding_signature_alg_id: 0,
             host_binding_signature_algo_list: Vec::new(),
-            binding_id: 0,
+            binding_id: BindingId::default(),
             host_algorithms: CryptoAlgorithms::default(),
             selected_algorithms: SelectedAlgorithms {
                 ka_algorithm: 0,
@@ -402,7 +403,7 @@ impl CompanionDeviceEnrollRequest {
         issue_token.into_host_binding_token(self.key_nego_param.companion_challenge)
     }
 
-    fn store_device_info(&mut self) -> Result<(HostBinding, Option<i32>), ErrorCode> {
+    fn store_device_info(&mut self) -> Result<(HostBinding, Option<BindingId>), ErrorCode> {
         let (device_info, sk_info) = self.init_device_info()?;
         let binding_signature_key = if self.binding_signature_pub_key.is_empty() {
             None
@@ -461,9 +462,9 @@ impl Request for CompanionDeviceEnrollRequest {
         let (device_info, replaced_binding_id) = self.store_device_info()?;
         self.binding_id = device_info.binding_id;
         ffi_output.sec_message.copy_from_vec(&sec_message)?;
-        ffi_output.replaced_binding_id = replaced_binding_id.unwrap_or(0);
+        ffi_output.replaced_binding_id = replaced_binding_id.map_or(0, |id| id.0 as i32);
         ffi_output.binding_status = PersistedHostBindingStatusFfi {
-            binding_id: device_info.binding_id,
+            binding_id: device_info.binding_id.0 as i32,
             companion_user_key: UserKeyFfi {
                 user_id: device_info.user_info.user_key.user_id,
                 sub_profile_id: device_info.user_info.user_key.sub_profile_id,

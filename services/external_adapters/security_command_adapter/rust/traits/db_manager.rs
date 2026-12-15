@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{AuthTrustLevel, ErrorCode, is_valid_device_id_type, ProcessorType};
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::common::secret::{SecretBox32, SecretVec};
 use crate::entry::companion_device_auth_ffi::DeviceKeyFfi;
 use crate::log_e;
@@ -83,7 +84,7 @@ pub struct SessionKeyParam {
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostBinding {
     pub device_key: DeviceKey,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub user_info: UserInfo,
     pub binding_time: u64,
     pub last_used_time: u64,
@@ -139,7 +140,7 @@ pub struct CompanionDeviceSk {
 #[derive(Debug, Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDevice {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub device_key: DeviceKey,
     pub user_info: UserInfo,
     pub added_time: u64,
@@ -152,7 +153,7 @@ pub struct CompanionDevice {
 #[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDeviceToken {
-    pub template_id: u64,
+    pub template_id: TemplateId,
     pub processor_type: ProcessorType,
     pub token: SecretBox32,
     pub atl: AuthTrustLevel,

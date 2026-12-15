@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionEnrollTest as u16;
 
@@ -46,7 +47,7 @@ fn create_mock_key_pair() -> KeyPair {
     KeyPair { pub_key: vec![1u8, 2, 3, 4, 5], pri_key: vec![4u8, 5, 6].into() }
 }
 
-fn create_mock_host_binding(binding_id: i32) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
     HostBinding {
         device_key: DeviceKey {
             device_id: String::from("host_device"),
@@ -633,7 +634,7 @@ fn companion_enroll_request_begin_test_get_rtc_time_fail() {
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_time_keeper = MockTimeKeeper::new();
@@ -673,7 +674,7 @@ fn companion_enroll_request_begin_test_add_host_binding_fail() {
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Err(ErrorCode::GeneralError));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
@@ -714,12 +715,12 @@ fn companion_enroll_request_begin_test_same_device_replaced() {
 
     mock_set_crypto_engine();
 
-    let existing = create_mock_host_binding(42);
+    let existing = create_mock_host_binding(BindingId(42));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(move || Ok(existing.clone()));
-    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(42)));
+    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(BindingId(42))));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -954,7 +955,7 @@ fn install_binding_mocks() {
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
@@ -1084,7 +1085,7 @@ fn companion_enroll_request_begin_test_old_format_v1_tolerated() {
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
@@ -1486,7 +1487,7 @@ fn companion_enroll_request_begin_test_binding_signature_success() {
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     mock_host_binding_db_manager.expect_write_binding_signature_key().returning(|| Ok(()));
@@ -1540,7 +1541,7 @@ fn companion_enroll_request_begin_test_binding_signature_key_write_fail_rolls_ba
     mock_set_crypto_engine();
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(1));
+    mock_host_binding_db_manager.expect_generate_unique_binding_id().returning(|| Ok(BindingId(1)));
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     mock_host_binding_db_manager.expect_write_binding_signature_key().returning(|| Err(ErrorCode::GeneralError));

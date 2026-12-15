@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE, validate_secure_protocol_id};
+use crate::common::identifiers::BindingId;
 use crate::entry::companion_device_auth_ffi::CompanionPreIssueTokenInputFfi;
 use crate::jobs::host_binding_db_helper;
 use crate::request::jobs::common_message::SecIssueToken;
@@ -34,7 +35,7 @@ pub struct PreIssueParam {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompanionDeviceIssueTokenRequest {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
     pub pre_issue_param: PreIssueParam,
     pub session_key: Vec<u8>,
@@ -52,7 +53,7 @@ impl CompanionDeviceIssueTokenRequest {
 
         Ok(CompanionDeviceIssueTokenRequest {
             request_id: input.request_id,
-            binding_id: input.binding_id,
+            binding_id: BindingId::from(input.binding_id),
             secure_protocol_id: input.secure_protocol_id,
             pre_issue_param: PreIssueParam {
                 salt: [0u8; HKDF_SALT_SIZE],

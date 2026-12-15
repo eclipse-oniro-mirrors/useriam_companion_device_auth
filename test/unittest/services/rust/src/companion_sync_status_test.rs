@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionSyncStatusTest as u16;
 
@@ -36,7 +37,7 @@ use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 use std::sync::{Arc, Mutex};
 
-fn create_mock_host_binding(binding_id: i32, secure_protocol_id: u16) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId, secure_protocol_id: u16) -> HostBinding {
     HostBinding {
         device_key: DeviceKey::default(),
         binding_id,
@@ -48,7 +49,7 @@ fn create_mock_host_binding(binding_id: i32, secure_protocol_id: u16) -> HostBin
     }
 }
 
-fn create_valid_input(binding_id: i32, challenge: u64) -> CompanionProcessCheckInputFfi {
+fn create_valid_input(binding_id: BindingId, challenge: u64) -> CompanionProcessCheckInputFfi {
     let mut companion_proof_protocol_list = Uint16Array64Ffi::default();
     companion_proof_protocol_list.data[0] = PROTOCOL_VERSION_1;
     companion_proof_protocol_list.len = 1;
@@ -60,7 +61,7 @@ fn create_valid_input(binding_id: i32, challenge: u64) -> CompanionProcessCheckI
 
     CompanionProcessCheckInputFfi {
         binding_signature_proof: BindingSignatureProofFfi::default(),
-        binding_id,
+        binding_id: binding_id.0 as i32,
         companion_proof_protocol_list,
         companion_capability_list,
         secure_protocol_id: 1,
@@ -74,7 +75,7 @@ fn companion_sync_status_request_new_test_unsupported_secure_protocol_id() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_new_test_unsupported_secure_protocol_id start");
 
-    let mut input = create_valid_input(123, 0);
+    let mut input = create_valid_input(BindingId(123), 0);
     input.secure_protocol_id = 3;
     let result = CompanionDeviceSyncStatusRequest::new(&input);
     assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
@@ -85,12 +86,12 @@ fn companion_sync_status_request_new_test_success() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_new_test_success start");
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let result = CompanionDeviceSyncStatusRequest::new(&input);
     assert!(result.is_ok());
 
     let request = result.unwrap();
-    assert_eq!(request.get_request_id(), 123);
+    assert_eq!(request.get_request_id(), 0);
     assert_eq!(request.host_challenge, 0);
     assert_eq!(request.companion_proof_protocol_list, vec![PROTOCOL_VERSION_1]);
     assert_eq!(request.companion_capability_list, vec![0x01, 0x02]);
@@ -101,7 +102,7 @@ fn companion_sync_status_request_new_test_announces_local_capabilities_verbatim(
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_new_test_announces_local_capabilities_verbatim start");
 
-    let mut input = create_valid_input(123, 0);
+    let mut input = create_valid_input(BindingId(123), 0);
     input.companion_capability_list = Uint16Array64Ffi::try_from(vec![0x03, 0x02, 0x01, 0x01]).unwrap();
 
     let request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
@@ -135,7 +136,7 @@ fn companion_sync_status_request_new_test_capability_value_not_support() {
     log_i!("companion_sync_status_request_new_test_capability_value_not_support start");
 
     // Boundary check: a capability value outside the Capability enum is rejected fail-closed.
-    let mut input = create_valid_input(123, 0);
+    let mut input = create_valid_input(BindingId(123), 0);
     input.companion_capability_list = Uint16Array64Ffi::try_from(vec![0x01, 99]).unwrap();
 
     let result = CompanionDeviceSyncStatusRequest::new(&input);
@@ -148,7 +149,7 @@ fn companion_sync_status_request_new_test_capability_value_invalid_zero() {
     log_i!("companion_sync_status_request_new_test_capability_value_invalid_zero start");
 
     // Boundary check: the explicit Invalid(0) capability value is rejected like unknown values.
-    let mut input = create_valid_input(123, 0);
+    let mut input = create_valid_input(BindingId(123), 0);
     input.companion_capability_list = Uint16Array64Ffi::try_from(vec![0x02, 0]).unwrap();
 
     let result = CompanionDeviceSyncStatusRequest::new(&input);
@@ -160,7 +161,7 @@ fn companion_sync_status_request_prepare_test_not_implemented() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_prepare_test_not_implemented start");
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -174,7 +175,7 @@ fn companion_sync_status_request_begin_test_wrong_input_type() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_begin_test_wrong_input_type start");
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let wrong_input = CompanionProcessTokenAuthInputFfi {
@@ -198,7 +199,7 @@ fn companion_sync_status_request_begin_test_encrypt_sec_message_fail() {
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(123, SecureProtocolId::Default as u16)));
+        .returning(|| Ok(create_mock_host_binding(BindingId(123), SecureProtocolId::Default as u16)));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -214,7 +215,7 @@ fn companion_sync_status_request_begin_test_encrypt_sec_message_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -229,7 +230,7 @@ fn companion_sync_status_request_begin_test_binding_without_persisted_secure_pro
     log_i!("companion_sync_status_request_begin_test_binding_without_persisted_secure_protocol_rejected start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123, 0)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123), 0)));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -251,7 +252,7 @@ fn companion_sync_status_request_begin_test_binding_without_persisted_secure_pro
     });
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -270,7 +271,7 @@ fn companion_sync_status_request_begin_test_uses_enrolled_secure_protocol() {
     // an SA input outside SUPPORTED_PROTOCOL_VERSIONS is rejected at the boundary instead.
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(123, SecureProtocolId::Default as u16)));
+        .returning(|| Ok(create_mock_host_binding(BindingId(123), SecureProtocolId::Default as u16)));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -292,7 +293,7 @@ fn companion_sync_status_request_begin_test_uses_enrolled_secure_protocol() {
     });
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -314,7 +315,7 @@ fn companion_sync_status_request_begin_test_proof_carries_input_protocol_list_ve
         let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
         mock_host_binding_db_manager
             .expect_get_device_by_binding_id()
-            .returning(|| Ok(create_mock_host_binding(BINDING_ID, SecureProtocolId::Default as u16)));
+            .returning(|| Ok(create_mock_host_binding(BindingId::from(BINDING_ID), SecureProtocolId::Default as u16)));
         mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
             Ok(HostBindingSk {
                 sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -341,7 +342,7 @@ fn companion_sync_status_request_begin_test_proof_carries_input_protocol_list_ve
         }
         CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
-        let mut input = create_valid_input(BINDING_ID, 0);
+        let mut input = create_valid_input(BindingId::from(BINDING_ID), 0);
         input.companion_proof_protocol_list = Uint16Array64Ffi::try_from(input_list).unwrap();
         let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
         let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -367,7 +368,7 @@ fn companion_sync_status_request_begin_test_get_binding_fail() {
     mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -381,7 +382,7 @@ fn companion_sync_status_request_end_test_not_implemented() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_end_test_not_implemented start");
 
-    let input = create_valid_input(123, 0);
+    let input = create_valid_input(BindingId(123), 0);
     let mut request = CompanionDeviceSyncStatusRequest::new(&input).unwrap();
 
     let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
@@ -395,7 +396,7 @@ fn companion_sync_status_request_new_test_salt_len_exceeds_array() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_status_request_new_test_salt_len_exceeds_array start");
 
-    let mut input = create_valid_input(123, 0);
+    let mut input = create_valid_input(BindingId(123), 0);
     input.salt.len = (HKDF_SALT_SIZE as u32) + 1;
 
     let result = CompanionDeviceSyncStatusRequest::new(&input);

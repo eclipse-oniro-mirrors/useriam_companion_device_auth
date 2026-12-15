@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::{ErrorCode, ProcessorInfo, ProcessorType};
+use crate::common::identifiers::TemplateId;
 use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceSk, CompanionDeviceProfile, CompanionDeviceToken};
 use crate::traits::log_trace::RustFileId;
 use crate::{log_e, singleton_registry, Box, Vec};
@@ -31,44 +32,44 @@ pub trait CompanionDeviceDbManager {
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode>;
-    fn get_device(&self, template_id: u64) -> Result<CompanionDevice, ErrorCode>;
+    fn get_device(&self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode>;
     fn get_device_list(&self, filter: CompanionDeviceFilter) -> Vec<CompanionDevice>;
-    fn remove_device(&mut self, template_id: u64) -> Result<CompanionDevice, ErrorCode>;
+    fn remove_device(&mut self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode>;
     fn update_device(&mut self, _device_info: &CompanionDevice) -> Result<(), ErrorCode>;
 
-    fn generate_unique_template_id(&self) -> Result<u64, ErrorCode>;
+    fn generate_unique_template_id(&self) -> Result<TemplateId, ErrorCode>;
 
     fn add_token(&mut self, token: &CompanionDeviceToken) -> Result<(), ErrorCode>;
-    fn get_token(&self, template_id: u64, processor_type: ProcessorType) -> Result<CompanionDeviceToken, ErrorCode>;
+    fn get_token(&self, template_id: TemplateId, processor_type: ProcessorType) -> Result<CompanionDeviceToken, ErrorCode>;
     fn remove_token(
         &mut self,
-        template_id: u64,
+        template_id: TemplateId,
         processor_type: ProcessorType,
     ) -> Result<CompanionDeviceToken, ErrorCode>;
     fn update_token(&mut self, device_info: &CompanionDeviceToken) -> Result<(), ErrorCode>;
 
     fn read_device_db(&mut self) -> Result<(), ErrorCode>;
 
-    fn read_device_profile(&self, template_id: u64) -> Result<CompanionDeviceProfile, ErrorCode>;
-    fn write_device_profile(&self, template_id: u64, base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode>;
-    fn delete_device_profile(&self, template_id: u64) -> Result<(), ErrorCode>;
-    fn read_device_processor_info(&self, template_id: u64) -> Result<Vec<ProcessorInfo>, ErrorCode>;
+    fn read_device_profile(&self, template_id: TemplateId) -> Result<CompanionDeviceProfile, ErrorCode>;
+    fn write_device_profile(&self, template_id: TemplateId, base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode>;
+    fn delete_device_profile(&self, template_id: TemplateId) -> Result<(), ErrorCode>;
+    fn read_device_processor_info(&self, template_id: TemplateId) -> Result<Vec<ProcessorInfo>, ErrorCode>;
     fn write_device_processor_info(
         &self,
-        template_id: u64,
+        template_id: TemplateId,
         processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode>;
-    fn delete_device_processor_info(&self, template_id: u64) -> Result<(), ErrorCode>;
-    fn read_device_sk(&self, template_id: u64) -> Result<Vec<CompanionDeviceSk>, ErrorCode>;
-    fn write_device_sk(&self, template_id: u64, sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode>;
-    fn delete_device_sk(&self, template_id: u64) -> Result<(), ErrorCode>;
-    fn read_device_binding_signature_key(&self, template_id: u64) -> Result<CompanionDeviceSignPriKey, ErrorCode>;
+    fn delete_device_processor_info(&self, template_id: TemplateId) -> Result<(), ErrorCode>;
+    fn read_device_sk(&self, template_id: TemplateId) -> Result<Vec<CompanionDeviceSk>, ErrorCode>;
+    fn write_device_sk(&self, template_id: TemplateId, sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode>;
+    fn delete_device_sk(&self, template_id: TemplateId) -> Result<(), ErrorCode>;
+    fn read_device_binding_signature_key(&self, template_id: TemplateId) -> Result<CompanionDeviceSignPriKey, ErrorCode>;
     fn write_device_binding_signature_key(
         &self,
-        template_id: u64,
+        template_id: TemplateId,
         binding_signature_key: &CompanionDeviceSignPriKey,
     ) -> Result<(), ErrorCode>;
-    fn delete_device_binding_signature_key(&self, template_id: u64) -> Result<(), ErrorCode>;
+    fn delete_device_binding_signature_key(&self, template_id: TemplateId) -> Result<(), ErrorCode>;
 }
 
 pub struct DummyCompanionDeviceDbManager;
@@ -85,7 +86,7 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn get_device(&self, _template_id: u64) -> Result<CompanionDevice, ErrorCode> {
+    fn get_device(&self, _template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
@@ -93,7 +94,7 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         log_e!("not implemented");
         Vec::new()
     }
-    fn remove_device(&mut self, _template_id: u64) -> Result<CompanionDevice, ErrorCode> {
+    fn remove_device(&mut self, _template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
@@ -101,7 +102,7 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn generate_unique_template_id(&self) -> Result<u64, ErrorCode> {
+    fn generate_unique_template_id(&self) -> Result<TemplateId, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
@@ -109,13 +110,13 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn get_token(&self, _template_id: u64, _processor_type: ProcessorType) -> Result<CompanionDeviceToken, ErrorCode> {
+    fn get_token(&self, _template_id: TemplateId, _processor_type: ProcessorType) -> Result<CompanionDeviceToken, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
     fn remove_token(
         &mut self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _processor_type: ProcessorType,
     ) -> Result<CompanionDeviceToken, ErrorCode> {
         log_e!("not implemented");
@@ -130,62 +131,62 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         Err(ErrorCode::GeneralError)
     }
 
-    fn read_device_profile(&self, _template_id: u64) -> Result<CompanionDeviceProfile, ErrorCode> {
+    fn read_device_profile(&self, _template_id: TemplateId) -> Result<CompanionDeviceProfile, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn write_device_profile(&self, _template_id: u64, _base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode> {
+    fn write_device_profile(&self, _template_id: TemplateId, _base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_profile(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_profile(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
 
-    fn read_device_processor_info(&self, _template_id: u64) -> Result<Vec<ProcessorInfo>, ErrorCode> {
+    fn read_device_processor_info(&self, _template_id: TemplateId) -> Result<Vec<ProcessorInfo>, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
     fn write_device_processor_info(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_processor_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_processor_info(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
 
-    fn read_device_sk(&self, _template_id: u64) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
+    fn read_device_sk(&self, _template_id: TemplateId) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn write_device_sk(&self, _template_id: u64, _sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode> {
+    fn write_device_sk(&self, _template_id: TemplateId, _sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_sk(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_sk(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
 
-    fn read_device_binding_signature_key(&self, _template_id: u64) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
+    fn read_device_binding_signature_key(&self, _template_id: TemplateId) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
     fn write_device_binding_signature_key(
         &self,
-        _template_id: u64,
+        _template_id: TemplateId,
         _binding_signature_key: &CompanionDeviceSignPriKey,
     ) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_binding_signature_key(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_binding_signature_key(&self, _template_id: TemplateId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }

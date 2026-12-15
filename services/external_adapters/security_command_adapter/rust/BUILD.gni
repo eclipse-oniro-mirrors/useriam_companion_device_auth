@@ -19,6 +19,7 @@ companion_device_auth_rust_service_local_sources = [
   "commands/system_commands.rs",
   "common/algorithm.rs",
   "common/constants.rs",
+  "common/identifiers.rs",
   "common/mod.rs",
   "common/secret.rs",
   "common/types.rs",

@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+use crate::common::identifiers::BindingId;
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostBindingDbHelperTest as u16;
 
@@ -25,7 +26,7 @@ use crate::traits::host_binding_db_manager::{HostBindingDbManagerRegistry, MockH
 use crate::traits::time_keeper::{MockTimeKeeper, TimeKeeperRegistry};
 use crate::ut_registry_guard;
 
-fn create_mock_host_binding(binding_id: i32) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
     HostBinding {
         device_key: DeviceKey {
             device_id: String::from("host_device"),
@@ -48,12 +49,12 @@ fn add_host_binding_test() {
     log_i!("add_host_binding_test start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Ok(create_mock_host_binding(123)));
-    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Ok(create_mock_host_binding(BindingId(123))));
+    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let device_info = create_mock_host_binding(456);
+    let device_info = create_mock_host_binding(BindingId(456));
     let sk_info = HostBindingSk {
         sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
         kdf_algorithm: 1,
@@ -75,10 +76,10 @@ fn add_host_binding_test_signature_key_write_fail_rolls_back() {
     mock_host_binding_db_manager.expect_get_device_by_device_key().returning(|| Err(ErrorCode::NotFound));
     mock_host_binding_db_manager.expect_add_device().returning(|| Ok(None));
     mock_host_binding_db_manager.expect_write_binding_signature_key().returning(|| Err(ErrorCode::GeneralError));
-    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(456)));
+    mock_host_binding_db_manager.expect_remove_device().returning(|| Ok(create_mock_host_binding(BindingId(456))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let device_info = create_mock_host_binding(456);
+    let device_info = create_mock_host_binding(BindingId(456));
     let sk_info = HostBindingSk {
         sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
         kdf_algorithm: 1,
@@ -101,7 +102,7 @@ fn update_host_binding_last_used_time_test_get_device_by_binding_id_fail() {
     mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let result = update_host_binding_last_used_time(123);
+    let result = update_host_binding_last_used_time(BindingId(123));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
@@ -111,14 +112,14 @@ fn update_host_binding_last_used_time_test_get_rtc_time_fail() {
     log_i!("update_host_binding_last_used_time_test_get_rtc_time_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_time_keeper = MockTimeKeeper::new();
     mock_time_keeper.expect_get_rtc_time().returning(|| Err(ErrorCode::GeneralError));
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
-    let result = update_host_binding_last_used_time(123);
+    let result = update_host_binding_last_used_time(BindingId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -128,7 +129,7 @@ fn update_host_binding_last_used_time_test_update_device_fail() {
     log_i!("update_host_binding_last_used_time_test_update_device_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123)));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_update_device().returning(|| Err(ErrorCode::GeneralError));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -136,7 +137,7 @@ fn update_host_binding_last_used_time_test_update_device_fail() {
     mock_time_keeper.expect_get_rtc_time().returning(|| Ok(1000));
     TimeKeeperRegistry::set(Box::new(mock_time_keeper));
 
-    let result = update_host_binding_last_used_time(123);
+    let result = update_host_binding_last_used_time(BindingId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -147,13 +148,13 @@ fn get_binding_secure_protocol_id_test_invalid_persisted_value_rejected() {
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| {
-        let mut binding = create_mock_host_binding(123);
+        let mut binding = create_mock_host_binding(BindingId(123));
         binding.secure_protocol_id = 0;
         Ok(binding)
     });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let result = crate::jobs::host_binding_db_helper::get_binding_secure_protocol_id(123);
+    let result = crate::jobs::host_binding_db_helper::get_binding_secure_protocol_id(BindingId(123));
     assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }
 
@@ -164,12 +165,12 @@ fn get_binding_secure_protocol_id_test_out_of_domain_persisted_value_rejected() 
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| {
-        let mut binding = create_mock_host_binding(123);
+        let mut binding = create_mock_host_binding(BindingId(123));
         binding.secure_protocol_id = 9999;
         Ok(binding)
     });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
-    let result = crate::jobs::host_binding_db_helper::get_binding_secure_protocol_id(123);
+    let result = crate::jobs::host_binding_db_helper::get_binding_secure_protocol_id(BindingId(123));
     assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }
