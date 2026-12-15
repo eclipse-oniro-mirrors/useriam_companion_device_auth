@@ -447,8 +447,9 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_CarriesCompani
 }
 
 // Old-format reply (a peer predating ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST) is assembled
-// by hand — the encoder always carries the field — and must decode with the support set defaulted
-// to the proof list (the old peer's complete set).
+// by hand — the encoder always carries the field — and must decode with the proof list floored to
+// VERSION_1 (the proof list may be a verbatim echo of the host's offer and carries no width
+// signal); the support set defaults to that floored list.
 HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_WithoutCompanionSupportedProtocolIdList_OldFormat,
     TestSize.Level0)
 {
@@ -469,8 +470,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_WithoutCompani
 
     auto result = DecodeSyncDeviceStatusReply(attributes);
     ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result->companionProofProtocolIdList,
-        (std::vector<ProtocolId> { ProtocolId::VERSION_1, ProtocolId::VERSION_2 }));
+    EXPECT_EQ(result->companionProofProtocolIdList, std::vector<ProtocolId> { ProtocolId::VERSION_1 });
     EXPECT_EQ(result->companionSupportedProtocolIdList, result->companionProofProtocolIdList);
 }
 

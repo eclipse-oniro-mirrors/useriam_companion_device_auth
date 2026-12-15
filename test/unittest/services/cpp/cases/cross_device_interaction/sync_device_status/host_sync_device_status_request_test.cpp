@@ -2225,10 +2225,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, AuthenticatedRoundKeepsEnrolledWhileFr
     EXPECT_EQ(receivedCapabilities, std::vector<Capability> { Capability::TOKEN_AUTH });
 }
 
-// A peer that does not send the dedicated field (a peer predating it) announces its complete set in
-// the proof list field: decode defaults the support set to it, so freshBinding and the published
-// list both come from that list.
-HWTEST_F(HostSyncDeviceStatusRequestTest, FreshBindingFallsBackToProofListWithoutDedicatedSupportSet, TestSize.Level0)
+// A peer that does not send the dedicated field (a peer predating it, or a non-conforming one
+// echoing this round's offer back in the proof field) gets no width signal trusted: freshBinding
+// and the published list floor at VERSION_1 instead of coming from the proof list.
+HWTEST_F(HostSyncDeviceStatusRequestTest, FreshBindingFloorsAtVersion1WithoutDedicatedSupportSet, TestSize.Level0)
 {
     LocalDeviceProfile profile = PROFILE;
     profile.hostProtocols = { ProtocolId::VERSION_2, ProtocolId::VERSION_1 };
@@ -2248,9 +2248,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FreshBindingFallsBackToProofListWithou
         ProtocolId expectedFresh;
         std::string expectedReported;
     };
+    // The second shape is what an echo peer answers a full-offer round with: the proof list
+    // carries values beyond the VERSION_1 floor and none of them may drive a fresh binding.
     const std::vector<Scenario> scenarios = { { { ProtocolId::VERSION_1 }, ProtocolId::VERSION_1,
                                                   "peerProtocolIdList:[1]" },
-        { { ProtocolId::VERSION_2, ProtocolId::VERSION_1 }, ProtocolId::VERSION_2, "peerProtocolIdList:[2, 1]" } };
+        { { ProtocolId::VERSION_2, ProtocolId::VERSION_1 }, ProtocolId::VERSION_1, "peerProtocolIdList:[1]" } };
 
     for (const auto &scenario : scenarios) {
         bool succeeded = false;
@@ -2278,9 +2280,9 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FreshBindingFallsBackToProofListWithou
 }
 
 // The support set is checked for structure only: it must cover the proof list. A failure fails the
-// round and leaves the credential alone. Decode defaults the field to the proof list for peers
-// predating the attribute, so a defaulted value passes trivially; the non-covering shape here is
-// exactly the carried-but-inconsistent one.
+// round and leaves the credential alone. Decode defaults the field to the (VERSION_1-floored) proof
+// list for peers predating the attribute, so a defaulted value passes trivially; the non-covering
+// shape here is exactly the carried-but-inconsistent one.
 HWTEST_F(HostSyncDeviceStatusRequestTest, ValidateReplyParameters_ChecksCarriedSupportSet, TestSize.Level0)
 {
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});

@@ -212,7 +212,7 @@ host 的 C++ `NegotiateProtocol` 按本端 `hostProtocols` 顺序选择双方都
 
 1. **录入回包**：`companionProtocols ∩ SecBindingRequest 加密内层的 host 协议列表`（= 本轮选定值；`companion_enroll.rs`）。内层列表**缺席或长度错误一律回退 `[VERSION_1]`**（旧主机）——Rust `get_u16_vec` 的 `Err` 不区分缺席与损坏，`unwrap_or` 一并吞掉，UT 的 malformed 用例显式 pin 了该回退；这是规则 6 在此字段的受控例外，误伤后果只是把新主机当旧主机（回包收敛 `[VERSION_1]`，录入因回包与明文轮选中值不一致而失败），不产生错误绑定。该列表只用于本次录入，不落库。
 2. **同步 proof 列表**：取本轮主机 offer 与本端支持集的交集——`IntersectLists(syncRequest.hostProtocolIdList, localProfile.companionProtocols)`（`ProcessBindingCheck`，局部变量 `companionProofProtocolIdList`）。**信任主机发送的 offer**，不按本地绑定版本推断——主机每轮 offer 只由它自己的凭据版本决定（有效 V2 凭据发全量加签名、有效 V1 凭据发 `[VERSION_1]`），与伴端的绑定状态无关；两端版本是同一次录入的两份拷贝，主机会验 proof 的轮里 offer 反映的版本恒等于本端绑定版本。旧主机 offer 恒为 `[VERSION_1]`，交集即 `{VERSION_1}`；本端不认识的 offer 值被交集滤掉，不会进 Rust。主机发全量 offer 时（无有效凭据的发现轮，本端可能残留绑定）proof 为完整集，此时主机不验 proof。交集门禁先于出 proof：`NegotiateSyncParameters` 已保证交集非空且 enrolled ∈ 交集。已接受的代价：proof 内容依赖请求里一个未签名的明文字段。新主机只校验 enrolled ∈ 内层，接受 `{VERSION_1}`。
-3. **完整支持集独立字段**：回包新增可选字段 `ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST=200038`（`SyncDeviceStatusReply.companionSupportedProtocolIdList`），恒为本端完整 `companionProtocols`，与绑定无关。主机的 `freshBindingProtocolId` 从它算；字段缺席（不带该字段的手表）退回 `companionProofProtocolIdList`。
+3. **完整支持集独立字段**：回包新增可选字段 `ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST=200038`（`SyncDeviceStatusReply.companionSupportedProtocolIdList`），恒为本端完整 `companionProtocols`，与绑定无关。主机的 `freshBindingProtocolId` 从它算；字段缺席时 decode 把 proof 列表收敛为 `{VERSION_1}`、支持集兜底为同一份（v2 及以上对端必须携带该字段）——proof 可能是对端对本轮 offer 的原样回声（不合规实现），不能当宽度信号。
 
 回包外层 `companionProofProtocolIdList` 与 proof 内层是同一份（规则 8 不变），两者可以不同于完整支持集。**主机与伴端必须同版本发布**：不认识新字段的主机读不到完整支持集，会把 V1 绑定的 fresh 算成 1。
 
@@ -254,7 +254,7 @@ host 本地持本端能力列表参与求交，不在 `SecBindingRequest` 加密
 ### 同步版本决策（candidate / selected）
 
 - 伴随回包带两份协议列表（`companion_sync_device_status_handler.cpp`）：`companionProofProtocolIdList` 是本轮 proof 所用的列表，与加密内层同一份——取本轮主机 offer 与 `companionProtocols` 的交集（主机发 `[VERSION_1]` 时为 `{VERSION_1}`，发全量时为完整集，见「协议」节）；`companionSupportedProtocolIdList` 恒为完整 `companionProtocols`，不被 offer 裁剪、不被 enrolled 塌缩。绑定版本既不决定 proof 列表，也不进版本决策。eventCollector 上报（`SetPeerSupportedProtocolIdList`）取完整支持集，不取 proof 列表；`SyncDeviceStatus` 不携带协议列表。
-- host `freshBindingProtocolId = first(完整 hostProtocols ∩ 回包完整支持集)`（`ComputeFreshBindingProtocolId`）：完整支持集取 `companionSupportedProtocolIdList`，该字段缺席时退回 `companionProofProtocolIdList`；**禁用本轮 offer（`hostProtocolIdList_`）计算**——V1 凭据轮 offer 被砍成 [1]，用它算出的不是完整支持集。交集空按 20011 处理，不回退历史值。
+- host `freshBindingProtocolId = first(完整 hostProtocols ∩ 回包完整支持集)`（`ComputeFreshBindingProtocolId`）：完整支持集取 `companionSupportedProtocolIdList`（字段缺席时 decode 已把 proof 收敛为 `{VERSION_1}`，supported 即其拷贝）；**禁用本轮 offer（`hostProtocolIdList_`）计算**——V1 凭据轮 offer 被砍成 [1]，用它算出的不是完整支持集。交集空按 20011 处理，不回退历史值。
 - `selectedProtocolId` 状态驱动（`HandleSyncDeviceStatusReply`）：有效绑定且本轮复验通过 → 本地 enrolled；无有效绑定（无行/墓碑/本轮作废）→ candidate。作废轮以发现视图收尾，不在请求内部补发现轮——一次同步即含完整发现信息。
 - 能力与状态配套：绑定视图用录入能力，发现视图用广告能力（`entry.discoveryCapabilities` 分存）；candidate 与广告能力不得进入身份校验授权链路。
 - 为何：版本决策权单点在主机同步时刻——伴随残留不能钉死新绑定版本（删绑重配按当前能力上限），存量活绑定永不自动升级（selected 恒＝enrolled）。
