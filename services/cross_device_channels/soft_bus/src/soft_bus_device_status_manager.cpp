@@ -76,8 +76,9 @@ SoftBusDeviceStatusManager::SoftBusDeviceStatusManager()
 
 bool SoftBusDeviceStatusManager::IsDeviceTypeIdSupport(DmDeviceType deviceTypeId)
 {
+    // Companion devices do not connect to phones.
     // RK3568 device type is unknown
-    return deviceTypeId == DmDeviceType::DEVICE_TYPE_PHONE || deviceTypeId == DmDeviceType::DEVICE_TYPE_PAD ||
+    return deviceTypeId == DmDeviceType::DEVICE_TYPE_PAD ||
         deviceTypeId == DmDeviceType::DEVICE_TYPE_2IN1 || deviceTypeId == DmDeviceType::DEVICE_TYPE_PC ||
         deviceTypeId == DmDeviceType::DEVICE_TYPE_CAR || deviceTypeId == DmDeviceType::DEVICE_TYPE_UNKNOWN;
 }
