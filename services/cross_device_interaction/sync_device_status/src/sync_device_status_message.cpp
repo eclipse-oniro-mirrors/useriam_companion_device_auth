@@ -111,6 +111,23 @@ bool DecodeCompanionMaxAtl(const Attributes &attributes, std::optional<int32_t> 
     return true;
 }
 
+bool DecodeCompanionSupportedProtocolIdList(const Attributes &attributes,
+    std::vector<ProtocolId> &companionProofProtocolIdList, std::vector<ProtocolId> &companionSupportedProtocolIdList)
+{
+    if (attributes.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST)) {
+        std::vector<uint16_t> supportedProtocolList;
+        bool getSupportedRet = attributes.GetUint16ArrayValue(
+            Attributes::ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST, supportedProtocolList);
+        ENSURE_OR_RETURN_VAL(getSupportedRet, false);
+        companionSupportedProtocolIdList = ProtocolIdConverter::FromUnderlyingVec(supportedProtocolList);
+        return true;
+    }
+    // v2 and above must send companionSupportedProtocolIdList
+    companionProofProtocolIdList = { ProtocolId::VERSION_1 };
+    companionSupportedProtocolIdList = companionProofProtocolIdList;
+    return true;
+}
+
 bool DecodeSyncDeviceStatusReplySuccessFields(const Attributes &attributes, SyncDeviceStatusReply &reply)
 {
     std::vector<uint16_t> companionProofProtocolList;
@@ -149,14 +166,9 @@ bool DecodeSyncDeviceStatusReplySuccessFields(const Attributes &attributes, Sync
         attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.companionCheckResponse);
     ENSURE_OR_RETURN_VAL(getExtraInfoRet, false);
     reply.companionProofProtocolIdList = ProtocolIdConverter::FromUnderlyingVec(companionProofProtocolList);
-    reply.companionSupportedProtocolIdList = reply.companionProofProtocolIdList;
-    if (attributes.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST)) {
-        std::vector<uint16_t> supportedProtocolList;
-        bool getSupportedRet = attributes.GetUint16ArrayValue(
-            Attributes::ATTR_CDA_SA_COMPANION_SUPPORTED_PROTOCOL_ID_LIST, supportedProtocolList);
-        ENSURE_OR_RETURN_VAL(getSupportedRet, false);
-        reply.companionSupportedProtocolIdList = ProtocolIdConverter::FromUnderlyingVec(supportedProtocolList);
-    }
+    bool decodeSupportedRet = DecodeCompanionSupportedProtocolIdList(attributes, reply.companionProofProtocolIdList,
+        reply.companionSupportedProtocolIdList);
+    ENSURE_OR_RETURN_VAL(decodeSupportedRet, false);
     reply.companionCapabilityList = CapabilityConverter::FromUnderlyingVec(companionCapabilityList);
     reply.businessIdList = BusinessIdConverter::FromUnderlyingVec(businessIdList);
     reply.secureProtocolId = SecureProtocolIdConverter::FromUnderlying(secureProtocolId);
