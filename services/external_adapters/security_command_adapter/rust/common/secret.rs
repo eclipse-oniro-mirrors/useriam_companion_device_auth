@@ -13,17 +13,11 @@
  * limitations under the License.
  */
 
-//! Owned secret buffers that zeroize their backing allocation on drop, with
-//! volatile stores the optimizer cannot elide. These types hold sensitive
-//! cryptographic material (SK rows, tokens, private keys, decrypted plaintext).
+//! Secret buffers for credentials and plaintext. Drop wipes the entire
+//! allocation, including spare capacity, using volatile writes.
 //!
-//! Safeguards, all type-level: no `Debug` (key bytes cannot leak into hilog),
-//! no `Copy` (a `Drop` type cannot be `Copy`), and no `PartialEq` outside test
-//! builds (comparison is not constant time — the `Deref` to `[u8]` still allows
-//! slice comparison, so this is a tripwire, not a guarantee).
-//!
-//! Scope (AGENTS.md "实现约束"): only long-lived credentials and in-flight plaintext;
-//! `Attribute` wipes every value it owns on drop.
+//! Direct `clone()`, `to_owned()` and `to_vec()` calls preserve wipe-on-drop.
+//! For borrowed slices, use `SecretVec::from_slice` to keep the copy protected.
 
 use crate::common::constants::ErrorCode;
 use crate::traits::log_trace::RustFileId;
@@ -40,7 +34,7 @@ pub fn zeroize(buf: &mut [u8]) {
         unsafe { core::ptr::write_volatile(byte, 0) };
     }
     black_box(buf);
-    // Every wipe goes through this function, so the probe sees them all.
+    // Count one call per slice wipe, including the live portion of zeroize_vec.
     #[cfg(any(test, feature = "test-utils"))]
     probe::bump();
 }
@@ -94,7 +88,6 @@ impl<const N: usize> SecretBox<N> {
         Self { buf: Box::new([0u8; N]) }
     }
 
-    /// Copies `slice` into a new secret; fails if the length differs.
     pub fn from_slice(slice: &[u8]) -> Result<Self, ErrorCode> {
         if slice.len() != N {
             crate::log_e!("secret length mismatch, {} vs {}", slice.len(), N);
@@ -103,6 +96,10 @@ impl<const N: usize> SecretBox<N> {
         let mut secret = Self::zeroed();
         secret.as_mut_slice().copy_from_slice(slice);
         Ok(secret)
+    }
+
+    pub fn to_vec(&self) -> SecretVec {
+        SecretVec::from_slice(self.as_slice())
     }
 
     pub fn as_slice(&self) -> &[u8] {
@@ -121,10 +118,9 @@ impl<const N: usize> SecretBox<N> {
 impl<const N: usize> TryFrom<Vec<u8>> for SecretBox<N> {
     type Error = ErrorCode;
 
-    fn try_from(mut buf: Vec<u8>) -> Result<Self, Self::Error> {
-        let result = Self::from_slice(&buf);
-        zeroize_vec(&mut buf);
-        result
+    fn try_from(buf: Vec<u8>) -> Result<Self, Self::Error> {
+        let source = SecretVec::from(buf);
+        Self::from_slice(source.as_slice())
     }
 }
 
@@ -177,9 +173,10 @@ impl<const N: usize> Eq for SecretBox<N> {}
 
 #[cfg(any(test, feature = "test-utils"))]
 impl<const N: usize> SecretBox<N> {
-    pub fn new(bytes: [u8; N]) -> Self {
+    pub fn new(mut bytes: [u8; N]) -> Self {
         let mut secret = Self::zeroed();
         secret.as_mut_slice().copy_from_slice(&bytes);
+        zeroize(&mut bytes);
         secret
     }
 }
@@ -190,6 +187,14 @@ pub struct SecretVec {
 }
 
 impl SecretVec {
+    pub fn from_slice(slice: &[u8]) -> Self {
+        Self::from(slice.to_vec())
+    }
+
+    pub fn to_vec(&self) -> Self {
+        self.clone()
+    }
+
     pub fn as_slice(&self) -> &[u8] {
         &self.buf
     }
@@ -218,6 +223,12 @@ impl SecretVec {
 impl From<Vec<u8>> for SecretVec {
     fn from(buf: Vec<u8>) -> Self {
         Self { buf }
+    }
+}
+
+impl From<&[u8]> for SecretVec {
+    fn from(slice: &[u8]) -> Self {
+        Self::from_slice(slice)
     }
 }
 
