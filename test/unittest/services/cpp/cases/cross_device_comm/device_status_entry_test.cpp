@@ -402,7 +402,7 @@ HWTEST_F(DeviceStatusEntryTest, OnSyncFailure_StopsAfterMaxRetryCount, TestSize.
         RelativeTimer::GetInstance().ExecuteAll();
     }
 
-    EXPECT_EQ(*retryCount, 10);
+    EXPECT_EQ(*retryCount, 3);
 }
 
 // OnSyncAbort terminates the retry process and clears backoff state: a retry
