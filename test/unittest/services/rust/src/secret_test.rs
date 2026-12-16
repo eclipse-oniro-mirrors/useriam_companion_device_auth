@@ -16,6 +16,7 @@
 use crate::common::constants::SHARE_KEY_LEN;
 use crate::common::secret::{probe, zeroize, zeroize_vec, SecretBox32, SecretVec};
 use crate::traits::log_trace::RustFileId;
+use crate::ut_registry_guard;
 use core::hint::black_box;
 
 #[test]
@@ -82,9 +83,106 @@ fn secret_vec_drop_wipes_test() {
 
 #[test]
 fn secret_box_from_slice_checks_length_test() {
+    let _guard = ut_registry_guard!();
     assert!(SecretBox32::from_slice(&[0u8; 31]).is_err());
     assert!(SecretBox32::from_slice(&[0u8; 33]).is_err());
     assert!(SecretBox32::from_slice(&[7u8; SHARE_KEY_LEN]).is_ok());
+}
+
+#[test]
+fn secret_box_try_from_vec_error_wipes_source_test() {
+    let _guard = ut_registry_guard!();
+    for len in [0, SHARE_KEY_LEN - 1, SHARE_KEY_LEN + 1] {
+        let mut bytes = vec![0x42; SHARE_KEY_LEN.max(len)];
+        bytes.truncate(len);
+        probe::take();
+        assert!(SecretBox32::try_from(bytes).is_err());
+        assert_eq!(probe::take(), 1);
+    }
+}
+
+#[test]
+#[cfg(panic = "unwind")]
+fn secret_box_try_from_vec_wipes_source_on_unwind_test() {
+    use crate::traits::logger::{LogLevel, Logger, LoggerRegistry};
+
+    struct PanicLogger;
+    impl Logger for PanicLogger {
+        fn log(&self, _: LogLevel, file_id: u16, _: u32, _: core::fmt::Arguments<'_>) {
+            if file_id == RustFileId::Secret as u16 {
+                panic!("simulated secret length log failure");
+            }
+        }
+    }
+
+    let _guard = ut_registry_guard!();
+    LoggerRegistry::set(Box::new(PanicLogger));
+    let bytes = vec![0x42; SHARE_KEY_LEN - 1];
+    probe::take();
+    let result = std::panic::catch_unwind(|| SecretBox32::try_from(bytes));
+    assert!(result.is_err());
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
+fn secret_box_try_from_vec_wipes_exact_allocation_test() {
+    let bytes = vec![0x42; SHARE_KEY_LEN];
+    probe::take();
+    let key = SecretBox32::try_from(bytes).unwrap();
+    assert_eq!(probe::take(), 1);
+    assert_eq!(key.as_slice(), &[0x42; SHARE_KEY_LEN]);
+    drop(key);
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
+fn secret_box_try_from_vec_wipes_oversized_allocation_test() {
+    let mut bytes = vec![0x42; SHARE_KEY_LEN * 2];
+    bytes.truncate(SHARE_KEY_LEN);
+    probe::take();
+    let key = SecretBox32::try_from(bytes).unwrap();
+    assert_eq!(probe::take(), 1);
+    assert_eq!(key.as_slice(), &[0x42; SHARE_KEY_LEN]);
+    drop(key);
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
+fn secret_vec_from_slice_copies_test() {
+    let mut source = [0x42; SHARE_KEY_LEN];
+    let first = SecretVec::from_slice(&source);
+    let second = SecretVec::from(source.as_slice());
+    zeroize(&mut source);
+    assert_eq!(first.as_slice(), &[0x42; SHARE_KEY_LEN]);
+    assert!(first == second);
+    probe::take();
+    drop((first, second));
+    assert_eq!(probe::take(), 2);
+}
+
+#[test]
+fn secret_direct_copies_wipe_on_drop_test() {
+    let key = SecretBox32::new([0x42; SHARE_KEY_LEN]);
+    let first: SecretVec = key.to_vec();
+    let second: SecretVec = first.to_vec();
+    assert_eq!(first.as_slice(), key.as_slice());
+    assert!(first == second);
+    probe::take();
+    drop((first, second));
+    assert_eq!(probe::take(), 2);
+}
+
+#[test]
+fn secret_to_owned_preserves_secret_types_test() {
+    let key = SecretBox32::new([0x42; SHARE_KEY_LEN]);
+    let bytes = key.to_vec();
+    let key_copy: SecretBox32 = key.to_owned();
+    let bytes_copy: SecretVec = bytes.to_owned();
+    assert!(key_copy == key);
+    assert!(bytes_copy == bytes);
+    probe::take();
+    drop((key_copy, bytes_copy));
+    assert_eq!(probe::take(), 2);
 }
 
 #[test]
