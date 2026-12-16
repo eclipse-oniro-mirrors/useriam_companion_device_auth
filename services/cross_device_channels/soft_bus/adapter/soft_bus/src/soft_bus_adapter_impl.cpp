@@ -202,7 +202,7 @@ std::optional<SocketId> SoftBusAdapterImpl::CreateClientSocket(const std::string
     ScopeGuard guard([socketId]() { ::Shutdown(socketId); });
 
     QosTV clientQos[] = {
-        { .qos = QOS_TYPE_MIN_BW, .value = SoftBusQos::MIN_BW },
+        { .qos = QOS_TYPE_MIN_BW, .value = SoftBusQos::BIND_MIN_BW },
         { .qos = QOS_TYPE_MAX_LATENCY, .value = SoftBusQos::MAX_LATENCY },
         { .qos = QOS_TYPE_MIN_LATENCY, .value = SoftBusQos::MIN_LATENCY },
     };
