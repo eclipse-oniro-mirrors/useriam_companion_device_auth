@@ -1208,6 +1208,95 @@ HWTEST_F(DeviceStatusManagerTest, SetSubscribeMode_WidenAfterNarrowResyncsReadde
     EXPECT_TRUE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isSyncInProgress);
 }
 
+// A channel may declare that its online events carry no user action (syncOnOnline=false):
+// a background-demand sync must then wait for the first business call or a foreground demand.
+HWTEST_F(DeviceStatusManagerTest, DeviceOnlineSync_BackgroundDeferredWhenChannelDeclinesSyncOnOnline, TestSize.Level1)
+{
+    auto ctx = SetupTestContext();
+
+    auto physicalStatus = MakePhysicalStatus("device-online-deferred", ChannelId::SOFTBUS, "Device");
+    physicalStatus.syncOnOnline = false;
+    auto deviceKey = MakeDeviceKey(physicalStatus.physicalDeviceKey);
+    auto subscription =
+        ctx.manager->SubscribeDeviceStatus(deviceKey, SyncDemand::BACKGROUND, [](const std::vector<DeviceStatus> &) {});
+
+    ON_CALL(*ctx.mockChannel, GetAllPhysicalDevices())
+        .WillByDefault(Return(std::vector<PhysicalDeviceStatus> { physicalStatus }));
+
+    EXPECT_CALL(ctx.guard->GetRequestFactory(), CreateHostSyncDeviceStatusRequest(_, _, _, _, _)).Times(0);
+    EXPECT_CALL(ctx.guard->GetRequestManager(), Start).Times(0);
+
+    ctx.manager->ReconcileDevices(DeviceReconcilePolicy::CHANGED_ONLY);
+
+    // The device is still adopted (visible to subscribers), just not synced eagerly.
+    ASSERT_EQ(1u, ctx.manager->deviceStatusMap_.count(physicalStatus.physicalDeviceKey));
+    EXPECT_FALSE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isSyncInProgress);
+}
+
+HWTEST_F(DeviceStatusManagerTest, DeviceOnlineSync_EnsureDeviceSyncedWakesDeferredBackgroundSync, TestSize.Level1)
+{
+    auto ctx = SetupTestContext();
+
+    auto physicalStatus = MakePhysicalStatus("device-online-deferred-wake", ChannelId::SOFTBUS, "Device");
+    physicalStatus.syncOnOnline = false;
+    auto deviceKey = MakeDeviceKey(physicalStatus.physicalDeviceKey);
+    auto subscription = ctx.manager->SubscribeDeviceStatus(deviceKey, SyncDemand::BACKGROUND, nullptr);
+
+    ON_CALL(*ctx.mockChannel, GetAllPhysicalDevices())
+        .WillByDefault(Return(std::vector<PhysicalDeviceStatus> { physicalStatus }));
+    ctx.manager->ReconcileDevices(DeviceReconcilePolicy::CHANGED_ONLY);
+    ASSERT_EQ(1u, ctx.manager->deviceStatusMap_.count(physicalStatus.physicalDeviceKey));
+    ASSERT_FALSE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isSyncInProgress);
+
+    SyncTriggerReason capturedReason = SyncTriggerReason::BACKOFF_RETRY;
+    EXPECT_CALL(ctx.guard->GetRequestFactory(), CreateHostSyncDeviceStatusRequest(_, _, _, _, _))
+        .WillOnce(
+            Invoke([&capturedReason](const UserKey &hostUserKey, const DeviceKey &key, ConnectionMode connectionMode,
+                       SyncTriggerReason triggerReason, SyncDeviceStatusCallback &&callback) {
+                (void)callback;
+                capturedReason = triggerReason;
+                return std::make_shared<HostSyncDeviceStatusRequest>(hostUserKey, key, connectionMode, triggerReason,
+                    SyncDeviceStatusCallback {});
+            }));
+    EXPECT_CALL(ctx.guard->GetRequestManager(), Start).WillOnce(Return(true));
+
+    ctx.manager->EnsureDeviceSynced(physicalStatus.physicalDeviceKey, [](ResultCode) {});
+
+    EXPECT_EQ(SyncTriggerReason::BRING_ONLINE, capturedReason);
+    EXPECT_TRUE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isSyncInProgress);
+}
+
+// Foreground demand (all-devices mode) still syncs eagerly on online, the channel policy only
+// ever defers the background tier.
+HWTEST_F(DeviceStatusManagerTest, DeviceOnlineSync_ForegroundDemandOverridesDeferredChannelPolicy, TestSize.Level1)
+{
+    auto ctx = SetupTestContext();
+    ctx.manager->currentMode_ = SUBSCRIBE_MODE_ALL_DEVICES;
+
+    auto physicalStatus = MakePhysicalStatus("device-online-foreground", ChannelId::SOFTBUS, "Device");
+    physicalStatus.syncOnOnline = false;
+
+    ON_CALL(*ctx.mockChannel, GetAllPhysicalDevices())
+        .WillByDefault(Return(std::vector<PhysicalDeviceStatus> { physicalStatus }));
+
+    SyncTriggerReason capturedReason = SyncTriggerReason::BACKOFF_RETRY;
+    EXPECT_CALL(ctx.guard->GetRequestFactory(), CreateHostSyncDeviceStatusRequest(_, _, _, _, _))
+        .WillOnce(
+            Invoke([&capturedReason](const UserKey &hostUserKey, const DeviceKey &key, ConnectionMode connectionMode,
+                       SyncTriggerReason triggerReason, SyncDeviceStatusCallback &&callback) {
+                (void)callback;
+                capturedReason = triggerReason;
+                return std::make_shared<HostSyncDeviceStatusRequest>(hostUserKey, key, connectionMode, triggerReason,
+                    SyncDeviceStatusCallback {});
+            }));
+    EXPECT_CALL(ctx.guard->GetRequestManager(), Start).WillOnce(Return(true));
+
+    ctx.manager->ReconcileDevices(DeviceReconcilePolicy::CHANGED_ONLY);
+
+    EXPECT_EQ(SyncTriggerReason::DEVICE_ONLINE, capturedReason);
+    EXPECT_TRUE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isSyncInProgress);
+}
+
 HWTEST_F(DeviceStatusManagerTest, ResolveSyncDemandLevel_PerDeviceSubscriptionsAreIndependent, TestSize.Level1)
 {
     auto ctx = SetupTestContext();

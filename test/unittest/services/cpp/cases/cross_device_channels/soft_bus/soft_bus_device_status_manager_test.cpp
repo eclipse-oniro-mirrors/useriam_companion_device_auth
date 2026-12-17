@@ -522,6 +522,9 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_002, TestSize.Level
 
     auto devices = manager->GetAllPhysicalDevices();
     EXPECT_EQ(devices.size(), keptNum); // only peers reporting an OpenHarmony- os version prefix are kept
+    for (const auto &device : devices) {
+        EXPECT_FALSE(device.syncOnOnline); // softbus online events defer the background sync tier
+    }
 
     ClearFakeNodeBasicInfos();
 }

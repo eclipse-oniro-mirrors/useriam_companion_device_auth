@@ -724,6 +724,9 @@ bool DeviceStatusManager::AddOrUpdateDevices(
                 status.channelId);
             if (policy == DeviceReconcilePolicy::REEVALUATE_ALL) {
                 AttachOrStartDeviceSync(key, SyncTriggerReason::EXTERNAL_REFRESH);
+            } else if (!status.syncOnOnline && ResolveSyncDemandLevel(key) == SyncDemandLevel::BACKGROUND) {
+                IAM_LOGI("background sync deferred on device online (channel policy): %{public}s",
+                    GET_MASKED_STR_CSTR(key.deviceId));
             } else {
                 AttachOrStartDeviceSync(key, SyncTriggerReason::DEVICE_ONLINE);
             }

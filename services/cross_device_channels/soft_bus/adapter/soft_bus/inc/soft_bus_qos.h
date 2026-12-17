@@ -23,7 +23,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 namespace SoftBusQos {
-constexpr int32_t MIN_BW = 1024 * 1024;
+constexpr int32_t MIN_BW = 100 * 1024;
 constexpr int32_t MAX_LATENCY = 30 * 1000;
 constexpr int32_t MIN_LATENCY = 100;
 constexpr int32_t MAX_WAIT_TIMEOUT = 30 * 1000;

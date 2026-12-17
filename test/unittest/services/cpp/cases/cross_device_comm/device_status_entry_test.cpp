@@ -391,6 +391,20 @@ HWTEST_F(DeviceStatusEntryTest, OnSyncFailure_SchedulesRetry, TestSize.Level0)
     EXPECT_EQ(*retryCount, 1);
 }
 
+// Repeated failures such as softbus bind failures must stop retrying after the retry budget is exhausted.
+HWTEST_F(DeviceStatusEntryTest, OnSyncFailure_StopsAfterMaxRetryCount, TestSize.Level0)
+{
+    auto retryCount = std::make_shared<int>(0);
+    DeviceStatusEntry entry(physicalStatus_, [retryCount]() { (*retryCount)++; });
+
+    for (int i = 0; i < 12; ++i) {
+        entry.OnSyncFailure();
+        RelativeTimer::GetInstance().ExecuteAll();
+    }
+
+    EXPECT_EQ(*retryCount, 3);
+}
+
 // OnSyncAbort terminates the retry process and clears backoff state: a retry
 // that was already pending must not fire after the abort.
 HWTEST_F(DeviceStatusEntryTest, OnSyncAbort_CancelsPendingRetry, TestSize.Level0)

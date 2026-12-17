@@ -475,9 +475,9 @@ HWTEST_F(DeviceResyncSchedulerTest, FirstFailure_ArmsRetryThatRefiresResync, Tes
 }
 
 // Renamed from ScheduleDeviceResyncRetry_Exhaustion (that method was deleted). Verifies the
-// new HandleResyncComplete contract: with the device online, failures 1..5 retain the
-// entry (each OnFailure arms a retry), and the 6th failure (failureCount 6 > maxRetryCount
-// 5) exhausts and erases it.
+// new HandleResyncComplete contract: with the device online, failures 1..3 retain the
+// entry (each OnFailure arms a retry), and the 4th failure (failureCount 4 > maxRetryCount
+// 3) exhausts and erases it.
 HWTEST_F(DeviceResyncSchedulerTest, HandleResyncComplete_ExhaustedAfterMaxRetries, TestSize.Level0)
 {
     MockGuard guard;
@@ -495,8 +495,6 @@ HWTEST_F(DeviceResyncSchedulerTest, HandleResyncComplete_ExhaustedAfterMaxRetrie
     MarkDeviceOnline(*manager, key);
 
     scheduler->EnsureRetryEntry(key, "test");
-    scheduler->HandleResyncComplete(key, 0, ResultCode::GENERAL_ERROR);
-    scheduler->HandleResyncComplete(key, 0, ResultCode::GENERAL_ERROR);
     scheduler->HandleResyncComplete(key, 0, ResultCode::GENERAL_ERROR);
     scheduler->HandleResyncComplete(key, 0, ResultCode::GENERAL_ERROR);
     scheduler->HandleResyncComplete(key, 0, ResultCode::GENERAL_ERROR);
@@ -816,8 +814,8 @@ HWTEST_F(DeviceResyncSchedulerTest, ResyncAllPhysicalDevices_CoversAllDevices, T
 }
 
 // T2/T3: end-to-end retry chain. A failing fake request drives the full backoff loop:
-// 1 initial attempt + 5 retries = 6 factory calls, then the 6th failure exhausts the
-// backoff (failureCount 6 > maxRetryCount 5), the entry is erased and no 7th attempt is
+// 1 initial attempt + 3 retries = 4 factory calls, then the 4th failure exhausts the
+// backoff (failureCount 4 > maxRetryCount 3), the entry is erased and no 5th attempt is
 // made.
 HWTEST_F(DeviceResyncSchedulerTest, RetryChainStopsAfterMaxRetries, TestSize.Level0)
 {
@@ -852,19 +850,19 @@ HWTEST_F(DeviceResyncSchedulerTest, RetryChainStopsAfterMaxRetries, TestSize.Lev
     ASSERT_EQ(*factoryCallCount, 1);
     ASSERT_EQ(scheduler->scheduledResyncs_.count(key), 1u);
 
-    // Five retry cycles: fail -> HandleResyncComplete arms backoff -> fire timer ->
+    // Three retry cycles: fail -> HandleResyncComplete arms backoff -> fire timer ->
     // ResyncOneDevice launches a new request.
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 3; ++i) {
         ASSERT_TRUE(lastCallback->has_value());
         lastCallback->value()(ResultCode::GENERAL_ERROR);
         TaskRunnerManager::GetInstance().ExecuteAll();
         EXPECT_EQ(scheduler->scheduledResyncs_.count(key), 1u);
         RelativeTimer::GetInstance().ExecuteAll();
     }
-    EXPECT_EQ(*factoryCallCount, 6);
+    EXPECT_EQ(*factoryCallCount, 4);
     EXPECT_EQ(scheduler->scheduledResyncs_.count(key), 1u);
 
-    // The 6th failure exhausts the backoff: entry erased, no further retry armed.
+    // The 4th failure exhausts the backoff: entry erased, no further retry armed.
     ASSERT_TRUE(lastCallback->has_value());
     lastCallback->value()(ResultCode::GENERAL_ERROR);
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -873,7 +871,7 @@ HWTEST_F(DeviceResyncSchedulerTest, RetryChainStopsAfterMaxRetries, TestSize.Lev
     // Nothing left to fire: factory call count must not grow.
     RelativeTimer::GetInstance().ExecuteAll();
     TaskRunnerManager::GetInstance().ExecuteAll();
-    EXPECT_EQ(*factoryCallCount, 6);
+    EXPECT_EQ(*factoryCallCount, 4);
 }
 
 // T5: two devices maintain independent backoff entries. Exhausting one does not affect
@@ -908,9 +906,7 @@ HWTEST_F(DeviceResyncSchedulerTest, MultipleDevicesHaveIndependentBackoff, TestS
     EXPECT_EQ(scheduler->scheduledResyncs_.count(keyA), 1u);
     EXPECT_EQ(scheduler->scheduledResyncs_.count(keyB), 1u);
 
-    // Five more failures on A exhaust only A (failureCount 6 > maxRetryCount 5).
-    scheduler->HandleResyncComplete(keyA, 0, ResultCode::GENERAL_ERROR);
-    scheduler->HandleResyncComplete(keyA, 0, ResultCode::GENERAL_ERROR);
+    // Three more failures on A exhaust only A (failureCount 4 > maxRetryCount 3).
     scheduler->HandleResyncComplete(keyA, 0, ResultCode::GENERAL_ERROR);
     scheduler->HandleResyncComplete(keyA, 0, ResultCode::GENERAL_ERROR);
     scheduler->HandleResyncComplete(keyA, 0, ResultCode::GENERAL_ERROR);

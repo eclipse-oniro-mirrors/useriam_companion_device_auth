@@ -31,7 +31,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 namespace {
-constexpr uint32_t RESYNC_MAX_RETRY_COUNT = 5;
+constexpr uint32_t RESYNC_MAX_RETRY_COUNT = 3;
 constexpr uint32_t RESYNC_RETRY_BASE_DELAY_MS = 16000;
 constexpr uint32_t RESYNC_RETRY_MAX_DELAY_MS = 16000;
 } // namespace
