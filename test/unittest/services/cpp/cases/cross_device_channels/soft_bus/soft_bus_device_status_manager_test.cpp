@@ -360,7 +360,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, IsDeviceTypeIdSupport_001, TestSize.Lev
     auto manager = SoftBusDeviceStatusManager::Create();
     ASSERT_NE(manager, nullptr);
 
-    EXPECT_FALSE(manager->IsDeviceTypeIdSupport(DistributedHardware::DmDeviceType::DEVICE_TYPE_PHONE));
+    EXPECT_TRUE(manager->IsDeviceTypeIdSupport(DistributedHardware::DmDeviceType::DEVICE_TYPE_PHONE));
     EXPECT_TRUE(manager->IsDeviceTypeIdSupport(DistributedHardware::DmDeviceType::DEVICE_TYPE_PAD));
     EXPECT_TRUE(manager->IsDeviceTypeIdSupport(DistributedHardware::DmDeviceType::DEVICE_TYPE_2IN1));
     EXPECT_TRUE(manager->IsDeviceTypeIdSupport(DistributedHardware::DmDeviceType::DEVICE_TYPE_PC));
@@ -505,7 +505,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_002, TestSize.Level
     std::vector<DistributedHardware::DmDeviceInfo> trustedDevices(networkIds.size());
     std::vector<NodeBasicInfo> nodes(networkIds.size());
     for (size_t i = 0; i < networkIds.size(); ++i) {
-        trustedDevices[i].deviceTypeId = static_cast<int32_t>(DistributedHardware::DmDeviceType::DEVICE_TYPE_PAD);
+        trustedDevices[i].deviceTypeId = static_cast<int32_t>(DistributedHardware::DmDeviceType::DEVICE_TYPE_PHONE);
         strcpy_s(trustedDevices[i].networkId, sizeof(trustedDevices[i].networkId), networkIds[i].c_str());
         strcpy_s(nodes[i].networkId, sizeof(nodes[i].networkId), networkIds[i].c_str());
         strcpy_s(nodes[i].osVersion, sizeof(nodes[i].osVersion), osVersions[i].c_str());
@@ -538,7 +538,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_003, TestSize.Level
     ASSERT_NE(manager, nullptr);
 
     std::vector<DistributedHardware::DmDeviceInfo> trustedDevices(1);
-    trustedDevices[0].deviceTypeId = static_cast<int32_t>(DistributedHardware::DmDeviceType::DEVICE_TYPE_PAD);
+    trustedDevices[0].deviceTypeId = static_cast<int32_t>(DistributedHardware::DmDeviceType::DEVICE_TYPE_PHONE);
     strcpy_s(trustedDevices[0].networkId, sizeof(trustedDevices[0].networkId), "network-below");
     auto &dmAdapter = guard.GetSoftBusDeviceManagerAdapter();
     ON_CALL(dmAdapter, QueryTrustedDevices(_)).WillByDefault(DoAll(SetArgReferee<0>(trustedDevices), Return(true)));
