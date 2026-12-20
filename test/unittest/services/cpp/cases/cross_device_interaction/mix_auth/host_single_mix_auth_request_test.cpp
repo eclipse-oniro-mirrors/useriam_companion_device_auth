@@ -624,7 +624,7 @@ HWTEST_F(HostSingleMixAuthRequestTest, ShouldCancelOnNewRequest_001, TestSize.Le
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_MIX_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -636,7 +636,7 @@ HWTEST_F(HostSingleMixAuthRequestTest, ShouldCancelOnNewRequest_002, TestSize.Le
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_SINGLE_MIX_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -648,7 +648,7 @@ HWTEST_F(HostSingleMixAuthRequestTest, ShouldCancelOnNewRequest_003, TestSize.Le
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

@@ -30,6 +30,8 @@ namespace CompanionDeviceAuth {
 
 class CallbackDeathRecipient : public IRemoteObject::DeathRecipient, public NoCopyable {
 public:
+    // Thread contract: the registered DeathCallback is invoked on the resident thread —
+    // OnRemoteDied posts it there, so callers must NOT wrap it in another PostTaskOnResident.
     using DeathCallback = std::function<void()>;
 
     static std::unique_ptr<Subscription> Register(const sptr<IRemoteObject> &remoteObj, DeathCallback &&callback);

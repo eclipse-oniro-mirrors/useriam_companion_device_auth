@@ -47,9 +47,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<CompanionObtainTokenReq
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<CompanionObtainTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -111,12 +110,11 @@ static void FuzzHandlePreObtainTokenReply(std::shared_ptr<CompanionObtainTokenRe
     request->HandlePreObtainTokenReply(reply);
 }
 
-static void FuzzCompanionBeginObtainToken(std::shared_ptr<CompanionObtainTokenRequest> &request,
-    FuzzedDataProvider &fuzzData)
+static void FuzzSendObtainToken(std::shared_ptr<CompanionObtainTokenRequest> &request, FuzzedDataProvider &fuzzData)
 {
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> preObtainTokenReplySecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)request->CompanionBeginObtainToken(extraInfo);
+    (void)request->SendObtainToken(preObtainTokenReplySecMessage);
 }
 
 static void FuzzSendObtainTokenRequest(std::shared_ptr<CompanionObtainTokenRequest> &request,
@@ -140,8 +138,8 @@ static void FuzzCompanionEndObtainToken(std::shared_ptr<CompanionObtainTokenRequ
 {
     (void)fuzzData;
     ObtainTokenReply obtainTokenReply = {};
-    obtainTokenReply.result = fuzzData.ConsumeIntegral<int32_t>();
-    obtainTokenReply.extraInfo =
+    obtainTokenReply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegral<int32_t>());
+    obtainTokenReply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     (void)request->CompanionEndObtainToken(obtainTokenReply);
 }
@@ -158,7 +156,7 @@ static const CompanionObtainTokenRequestFuzzFunction g_fuzzFuncs[] = {
     FuzzGetPeerInfo,
     FuzzSendPreObtainTokenRequest,
     FuzzHandlePreObtainTokenReply,
-    FuzzCompanionBeginObtainToken,
+    FuzzSendObtainToken,
     FuzzSendObtainTokenRequest,
     FuzzHandleObtainTokenReply,
     FuzzCompanionEndObtainToken,
@@ -170,11 +168,11 @@ void FuzzCompanionObtainTokenRequest(FuzzedDataProvider &fuzzData)
 {
     DeviceKey hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     uint32_t lockStateAuthTypeValue = fuzzData.ConsumeIntegral<uint32_t>();
-    std::vector<uint8_t> fwkUnlockMsg =
+    std::vector<uint8_t> fwkUnlockMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     auto obtainTokenRequest =
-        std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+        std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMessage);
     if (!obtainTokenRequest) {
         return;
     }

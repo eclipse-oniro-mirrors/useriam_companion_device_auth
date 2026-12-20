@@ -110,6 +110,7 @@ private:
     void OnDataShareReady();
     void OnActiveUserChanged(std::optional<int32_t> newUserId);
     void EnsureObservers();
+    void RefreshRegisteredCaches();
     void RefreshCache(SettingState &state);
     void NotifyAll();
     void NotifySubscribers(SettingState &state);
@@ -117,9 +118,9 @@ private:
     void Unsubscribe(SettingKey key, SubscribeId subId);
 
     Uri BuildKeyUri(std::optional<int32_t> userId, const std::string &key) const;
-    std::string QuerySettingsString(DataShare::DataShareHelper &helper, std::optional<int32_t> userId,
+    std::optional<std::string> QuerySettingsString(DataShare::DataShareHelper &helper, std::optional<int32_t> userId,
         const std::string &key) const;
-    std::string QueryValue(std::optional<int32_t> userId, const std::string &key);
+    std::optional<std::string> QueryValue(std::optional<int32_t> userId, const std::string &key);
     bool RegisterOneObserver(SettingState &state);
     void UnregisterOneObserver(SettingState &state);
 

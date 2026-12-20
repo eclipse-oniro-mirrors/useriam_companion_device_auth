@@ -46,7 +46,7 @@ HostObtainTokenRequest::HostObtainTokenRequest(const std::string &connectionName
     eventCollector_.SetCompanionDeviceKey(companionDeviceKey);
 }
 
-bool HostObtainTokenRequest::ParsePreObtainTokenRequest(ErrorGuard &errorGuard)
+bool HostObtainTokenRequest::ValidatePreObtainTokenRequest(ErrorGuard &errorGuard)
 {
     auto localProfile = GetCrossDeviceCommManager().GetLocalDeviceProfile();
     if (!HasCapability(localProfile.hostCapabilities, Capability::OBTAIN_TOKEN)) {
@@ -63,8 +63,7 @@ bool HostObtainTokenRequest::ParsePreObtainTokenRequest(ErrorGuard &errorGuard)
     const auto &preRequest = *preRequestOpt;
 
     hostUserKey_ = preRequest.hostUserKey;
-    companionUserKey_ =
-        UserKey { preRequest.companionDeviceKey.deviceUserId, preRequest.companionDeviceKey.deviceSubProfileId };
+    companionUserKey_ = preRequest.companionDeviceKey.AsUserKey();
     if (preRequest.companionDeviceKey != PeerDeviceKey()) {
         IAM_LOGE("%{public}s companion device key mismatch", GetDescription());
         return false;
@@ -81,9 +80,13 @@ bool HostObtainTokenRequest::ParsePreObtainTokenRequest(ErrorGuard &errorGuard)
         return false;
     }
 
-    if (!EnsureCompanionAuthMaintainActive(preRequest.companionDeviceKey, errorGuard)) {
-        return false;
-    }
+    bool subscribeAuthMaintainRet = BaseRequest::CheckAndSubscribeAuthMaintainActive(preRequest.companionDeviceKey,
+        SyncDemand::BACKGROUND, [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            self->HandlePeerDeviceStatusChanged(deviceStatusList);
+        });
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), subscribeAuthMaintainRet, false);
     templateId_ = companionStatus->templateId;
     desc_.SetTemplateId(companionStatus->templateId);
     desc_.SetDeviceId(preRequest.companionDeviceKey);
@@ -107,8 +110,8 @@ bool HostObtainTokenRequest::OnStart(ErrorGuard &errorGuard)
         errorGuard.UpdateErrorCode(ResultCode::LOCKED);
         return false;
     }
-    if (!ParsePreObtainTokenRequest(errorGuard)) {
-        IAM_LOGE("%{public}s ParsePreObtainTokenRequest failed", GetDescription());
+    if (!ValidatePreObtainTokenRequest(errorGuard)) {
+        IAM_LOGE("%{public}s ValidatePreObtainTokenRequest failed", GetDescription());
         return false;
     }
 
@@ -118,9 +121,9 @@ bool HostObtainTokenRequest::OnStart(ErrorGuard &errorGuard)
         return false;
     }
 
-    std::vector<uint8_t> preObtainTokenReply;
-    if (!ProcessPreObtainToken(preObtainTokenReply)) {
-        IAM_LOGE("%{public}s HostProcessPreObtainToken failed", GetDescription());
+    std::vector<uint8_t> preObtainTokenReplySecMessage;
+    if (!ProcessPreObtainToken(preObtainTokenReplySecMessage)) {
+        IAM_LOGE("%{public}s HostPreObtainToken failed", GetDescription());
         return false;
     }
 
@@ -134,7 +137,7 @@ bool HostObtainTokenRequest::OnStart(ErrorGuard &errorGuard)
         return false;
     }
 
-    SendPreObtainTokenReply(ResultCode::SUCCESS, preObtainTokenReply);
+    SendPreObtainTokenReply(ResultCode::SUCCESS, preObtainTokenReplySecMessage);
     eventCollector_.EnterWait(HostObtainTokenStages::WAIT_OBTAIN_TOKEN);
     errorGuard.Cancel();
     return true;
@@ -179,46 +182,35 @@ bool HostObtainTokenRequest::SubscribeCancellationEvents()
     return true;
 }
 
-bool HostObtainTokenRequest::ProcessPreObtainToken(std::vector<uint8_t> &preObtainTokenReply)
+bool HostObtainTokenRequest::ProcessPreObtainToken(std::vector<uint8_t> &preObtainTokenReplySecMessage)
 {
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), templateId_.has_value(), false);
-    HostProcessPreObtainTokenInput input = {};
+    HostPreObtainTokenInput input = {};
     input.requestId = GetRequestId();
     input.templateId = *templateId_;
     input.secureProtocolId = secureProtocolId_;
 
-    HostProcessPreObtainTokenOutput output = {};
-    ResultCode ret = GetSecurityAgent().HostProcessPreObtainToken(input, output);
+    HostPreObtainTokenOutput output = {};
+    ResultCode ret = GetSecurityAgent().HostPreObtainToken(input, output);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s HostProcessPreObtainToken failed ret=%{public}d", GetDescription(), ret);
+        IAM_LOGE("%{public}s HostPreObtainToken failed ret=%{public}d", GetDescription(), ret);
         return false;
     }
-    preObtainTokenReply = output.preObtainTokenReply;
+    preObtainTokenReplySecMessage = output.secMessage;
     needCancelObtainToken_ = true;
     return true;
 }
 
-void HostObtainTokenRequest::SendPreObtainTokenReply(ResultCode result, const std::vector<uint8_t> &preObtainTokenReply)
+void HostObtainTokenRequest::SendPreObtainTokenReply(ResultCode result,
+    const std::vector<uint8_t> &preObtainTokenReplySecMessage)
 {
     ENSURE_OR_RETURN_DESC(GetDescription(), currentReply_ != nullptr);
     Attributes reply = {};
     PreObtainTokenReply preReply = {};
     preReply.result = result;
-    preReply.extraInfo = preObtainTokenReply;
+    preReply.secMessage = preObtainTokenReplySecMessage;
     EncodePreObtainTokenReply(preReply, reply);
 
-    currentReply_(reply);
-    currentReply_ = nullptr;
-}
-
-void HostObtainTokenRequest::SendErrorReply(ResultCode result)
-{
-    if (currentReply_ == nullptr) {
-        IAM_LOGI("%{public}s reply already sent", GetDescription());
-        return;
-    }
-    Attributes reply;
-    reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
     currentReply_(reply);
     currentReply_ = nullptr;
 }
@@ -239,7 +231,7 @@ void HostObtainTokenRequest::HandleObtainTokenMessage(const Attributes &request,
     auto obtainTokenRequestOpt = DecodeObtainTokenRequest(request);
     if (!obtainTokenRequestOpt.has_value()) {
         IAM_LOGE("%{public}s DecodeObtainTokenRequest failed", GetDescription());
-        errorGuard.UpdateErrorCode(ResultCode::INVALID_PARAMETERS);
+        errorGuard.UpdateErrorCode(ResultCode::GENERAL_ERROR);
         return;
     }
     const auto &obtainTokenRequest = *obtainTokenRequestOpt;
@@ -250,8 +242,8 @@ void HostObtainTokenRequest::HandleObtainTokenMessage(const Attributes &request,
         return;
     }
 
-    std::vector<uint8_t> obtainTokenReply = {};
-    ResultCode ret = HandleHostProcessObtainToken(obtainTokenRequest, obtainTokenReply);
+    std::vector<uint8_t> obtainTokenReplySecMessage = {};
+    ResultCode ret = HandleHostProcessObtainToken(obtainTokenRequest, obtainTokenReplySecMessage);
     if (ret != ResultCode::SUCCESS) {
         errorGuard.UpdateErrorCode(ret);
         return;
@@ -259,7 +251,7 @@ void HostObtainTokenRequest::HandleObtainTokenMessage(const Attributes &request,
 
     ObtainTokenReply replyBody = {};
     replyBody.result = ResultCode::SUCCESS;
-    replyBody.extraInfo = obtainTokenReply;
+    replyBody.secMessage = obtainTokenReplySecMessage;
     Attributes reply = {};
     EncodeObtainTokenReply(replyBody, reply);
 
@@ -283,8 +275,7 @@ ResultCode HostObtainTokenRequest::ValidateObtainTokenRequest(const ObtainTokenR
     }
     const auto &peerKey = PeerDeviceKey();
     const auto &companionKey = obtainTokenRequest.companionDeviceKey;
-    if (peerKey.deviceUserId != companionKey.deviceUserId || peerKey.idType != companionKey.idType ||
-        peerKey.deviceId != companionKey.deviceId || peerKey.deviceSubProfileId != companionKey.deviceSubProfileId) {
+    if (peerKey != companionKey) {
         IAM_LOGE("%{public}s device key mismatch", GetDescription());
         return ResultCode::INVALID_PARAMETERS;
     }
@@ -292,37 +283,37 @@ ResultCode HostObtainTokenRequest::ValidateObtainTokenRequest(const ObtainTokenR
 }
 
 HostProcessObtainTokenInput HostObtainTokenRequest::BuildHostProcessObtainTokenInput(
-    const std::vector<uint8_t> &obtainTokenRequest, Atl atl)
+    const std::vector<uint8_t> &obtainTokenRequestSecMessage, Atl atl)
 {
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), templateId_.has_value(), HostProcessObtainTokenInput {});
     HostProcessObtainTokenInput input = {};
     input.requestId = GetRequestId();
     input.templateId = *templateId_;
     input.secureProtocolId = secureProtocolId_;
-    input.obtainTokenRequest = obtainTokenRequest;
+    input.secMessage = obtainTokenRequestSecMessage;
     input.atl = atl;
     return input;
 }
 
 bool HostObtainTokenRequest::ProcessHostProcessObtainTokenOutput(const HostProcessObtainTokenOutput &output,
-    std::vector<uint8_t> &obtainTokenReply)
+    std::vector<uint8_t> &obtainTokenReplySecMessage)
 {
     eventCollector_.SetAtl(output.atl);
-    obtainTokenReply = output.obtainTokenReply;
+    obtainTokenReplySecMessage = output.secMessage;
     IAM_LOGI("%{public}s HostProcessObtainToken completed atl=%{public}d", GetDescription(), output.atl);
 
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), templateId_.has_value(), false);
-    bool setTokenAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, output.atl);
-    if (!setTokenAtlRet) {
+    bool setTokenAuthAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, output.atl);
+    if (!setTokenAuthAtlRet) {
         IAM_LOGE("%{public}s SetCompanionTokenAuthAtl failed", GetDescription());
     }
-    return setTokenAtlRet;
+    return setTokenAuthAtlRet;
 }
 
 ResultCode HostObtainTokenRequest::HandleHostProcessObtainToken(const ObtainTokenRequest &request,
-    std::vector<uint8_t> &obtainTokenReply)
+    std::vector<uint8_t> &obtainTokenReplySecMessage)
 {
-    HostProcessObtainTokenInput input = BuildHostProcessObtainTokenInput(request.extraInfo, request.atl);
+    HostProcessObtainTokenInput input = BuildHostProcessObtainTokenInput(request.secMessage, request.atl);
 
     HostProcessObtainTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().HostProcessObtainToken(input, output);
@@ -330,9 +321,9 @@ ResultCode HostObtainTokenRequest::HandleHostProcessObtainToken(const ObtainToke
         IAM_LOGE("%{public}s HostProcessObtainToken failed ret=%{public}d", GetDescription(), ret);
         return ret;
     }
-
     needCancelObtainToken_ = false;
-    if (!ProcessHostProcessObtainTokenOutput(output, obtainTokenReply)) {
+
+    if (!ProcessHostProcessObtainTokenOutput(output, obtainTokenReplySecMessage)) {
         return ResultCode::GENERAL_ERROR;
     }
     return ResultCode::SUCCESS;
@@ -344,17 +335,16 @@ void HostObtainTokenRequest::CompleteWithError(ResultCode result)
         return;
     }
     IAM_LOGI("%{public}s: obtain token request failed, result=%{public}d", GetDescription(), result);
-    SendErrorReply(result);
+    NotifyFailure(result, currentReply_, "obtain token failed before completion");
     if (needCancelObtainToken_) {
-        HostCancelObtainTokenInput input = { GetRequestId() };
-        ResultCode cancelRet = GetSecurityAgent().HostCancelObtainToken(input);
+        CancelRequestInput input = { GetRequestId() };
+        ResultCode cancelRet = GetSecurityAgent().CancelRequest(input);
         if (cancelRet != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s HostCancelObtainToken failed ret=%{public}d", GetDescription(), cancelRet);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), cancelRet);
         }
         needCancelObtainToken_ = false;
     }
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void HostObtainTokenRequest::CompleteWithSuccess()
@@ -364,8 +354,7 @@ void HostObtainTokenRequest::CompleteWithSuccess()
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
     needCancelObtainToken_ = false;
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 std::weak_ptr<InboundRequest> HostObtainTokenRequest::GetWeakPtr()
@@ -378,8 +367,7 @@ uint32_t HostObtainTokenRequest::GetMaxConcurrency() const
     return 10; // Spec: max 10 concurrent HostObtainTokenRequest
 }
 
-bool HostObtainTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostObtainTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new HostAddCompanionRequest preempts HostObtainTokenRequest
     if (newRequest.GetRequestType() == RequestType::HOST_ADD_COMPANION_REQUEST) {
@@ -388,58 +376,31 @@ bool HostObtainTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest
     }
 
     // Spec: new HostObtainTokenRequest to same device preempts existing one
-    if (newRequest.GetRequestType() == RequestType::HOST_OBTAIN_TOKEN_REQUEST) {
-        auto currentPeerDevice = GetPeerDeviceKey();
-        auto newPeerDevice = newRequest.GetPeerDeviceKey();
-        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
-            currentPeerDevice.value() == newPeerDevice.value()) {
-            IAM_LOGI("%{public}s: preempted by new HostObtainToken to same device", GetDescription());
-            return true;
-        }
+    if (newRequest.GetRequestType() == RequestType::HOST_OBTAIN_TOKEN_REQUEST && IsSamePeerDevice(newRequest)) {
+        IAM_LOGI("%{public}s: preempted by new HostObtainToken to same device", GetDescription());
+        return true;
     }
 
     return false;
 }
 
-bool HostObtainTokenRequest::EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard)
-{
-    auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(deviceKey);
-    if (!deviceStatus.has_value()) {
-        IAM_LOGE("%{public}s failed to get device status", GetDescription());
-        return false;
-    }
-    if (!deviceStatus->isAuthMaintainActive.value_or(true) && deviceStatus->deviceType != DeviceType::CAR) {
-        IAM_LOGE("%{public}s device not in auth maintain active state", GetDescription());
-        return false;
-    }
-    deviceStatusSubscription_ = GetCrossDeviceCommManager().SubscribeDeviceStatus(deviceKey, SyncDemand::BACKGROUND,
-        [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
-            auto self = weakSelf.lock();
-            ENSURE_OR_RETURN(self != nullptr);
-            self->HandlePeerDeviceStatusChanged(deviceStatusList);
-        });
-    if (deviceStatusSubscription_ == nullptr) {
-        IAM_LOGE("%{public}s failed to subscribe device status", GetDescription());
-        return false;
-    }
-    return true;
-}
-
 void HostObtainTokenRequest::HandlePeerDeviceStatusChanged(const std::vector<DeviceStatus> &deviceStatusList)
 {
     LogTraceGuard guard;
+    if (IsFinished()) {
+        IAM_LOGI("%{public}s already cancelled/completed, skip late device-status callback", GetDescription());
+        return;
+    }
     const auto &peerDeviceKey = PeerDeviceKey();
     for (const auto &status : deviceStatusList) {
         if (status.deviceKey != peerDeviceKey) {
             continue;
         }
-        if (!status.isAuthMaintainActive.value_or(true) && status.deviceType != DeviceType::CAR) {
+        if (!status.isAuthMaintainActive.value_or(true)) {
             IAM_LOGE("%{public}s companion device left auth maintain state", GetDescription());
-            // companion may already hold PreObtainTokenReply(SUCCESS) and be waiting for OBTAIN_TOKEN; a bare
-            // CompleteWithError sends nothing to the companion (InboundRequest does not own the connection), so it
-            // would hang until the 60s timeout. Cancel() emits REQUEST_ABORTED (the companion's OutboundRequest
-            // subscribes to it during OpenConnection) so the companion can abort promptly. Symmetric to the
-            // CompanionIssueTokenRequest::HandleAuthMaintainActiveChanged fix.
+            // companion may already hold PreObtainTokenReply(SUCCESS) and be waiting for OBTAIN_TOKEN; Cancel() marks
+            // the request cancelled (late OBTAIN_TOKEN is then dropped) and emits REQUEST_ABORTED so the companion
+            // can abort promptly. Symmetric to CompanionIssueTokenRequest::HandleAuthMaintainActiveChanged.
             Cancel(ResultCode::GENERAL_ERROR);
         }
         return;
@@ -449,7 +410,6 @@ void HostObtainTokenRequest::HandlePeerDeviceStatusChanged(const std::vector<Dev
 void HostObtainTokenRequest::Destroy()
 {
     obtainTokenSubscription_.reset();
-    deviceStatusSubscription_.reset();
     lockEventSubscription_.reset();
     activeUserSubscription_.reset();
     InboundRequest::Destroy();

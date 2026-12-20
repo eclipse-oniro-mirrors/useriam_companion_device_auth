@@ -70,9 +70,9 @@ bool CompanionIssueTokenRequest::OnStart(ErrorGuard &errorGuard)
         return false;
     }
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool preIssueRet = CompanionPreIssueToken(preIssueTokenReply);
-    if (!preIssueRet) {
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool preIssueTokenRet = CompanionPreIssueToken(preIssueTokenReplySecMessage);
+    if (!preIssueTokenRet) {
         IAM_LOGE("%{public}s CompanionPreIssueToken failed", GetDescription());
         return false;
     }
@@ -90,23 +90,23 @@ bool CompanionIssueTokenRequest::OnStart(ErrorGuard &errorGuard)
         return false;
     }
 
-    SendPreIssueTokenReply(ResultCode::SUCCESS, preIssueTokenReply);
+    SendPreIssueTokenReply(ResultCode::SUCCESS, preIssueTokenReplySecMessage);
     eventCollector_.EnterWait(CompanionIssueTokenStages::WAIT_ISSUE_TOKEN);
     errorGuard.Cancel();
     return true;
 }
 
-bool CompanionIssueTokenRequest::CompanionPreIssueToken(std::vector<uint8_t> &preIssueTokenReply)
+bool CompanionIssueTokenRequest::CompanionPreIssueToken(std::vector<uint8_t> &preIssueTokenReplySecMessage)
 {
     IAM_LOGI("%{public}s start", GetDescription());
-    auto preIssueRequestOpt = DecodePreIssueTokenRequest(request_);
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), preIssueRequestOpt.has_value(), false);
-    const auto &preIssueRequest = *preIssueRequestOpt;
-    if (preIssueRequest.hostDeviceKey != PeerDeviceKey()) {
+    auto preIssueTokenRequestOpt = DecodePreIssueTokenRequest(request_);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), preIssueTokenRequestOpt.has_value(), false);
+    const auto &preIssueTokenRequest = *preIssueTokenRequestOpt;
+    if (preIssueTokenRequest.hostDeviceKey != PeerDeviceKey()) {
         IAM_LOGE("%{public}s host device key mismatch", GetDescription());
         return false;
     }
-    companionUserKey_ = preIssueRequest.companionUserKey;
+    companionUserKey_ = preIssueTokenRequest.companionUserKey;
 
     auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), false);
@@ -114,7 +114,7 @@ bool CompanionIssueTokenRequest::CompanionPreIssueToken(std::vector<uint8_t> &pr
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), companionUserKey_.subProfileId == localDeviceKey->deviceSubProfileId,
         false);
 
-    preIssueTokenRequest_ = preIssueRequest.extraInfo;
+    preIssueTokenRequestSecMessage_ = preIssueTokenRequest.secMessage;
 
     eventCollector_.SetHostDeviceKey(PeerDeviceKey());
     eventCollector_.SetCompanionUserKey(companionUserKey_);
@@ -130,8 +130,8 @@ bool CompanionIssueTokenRequest::CompanionPreIssueToken(std::vector<uint8_t> &pr
     desc_.SetBindingId(bindingId_);
     eventCollector_.SetBindingId(bindingId_);
 
-    return SecurityAgentPreIssueToken(preIssueRequest.bindingSignatureProof.value_or(BindingSignatureProof {}),
-        preIssueTokenReply);
+    return CallCompanionPreIssueToken(preIssueTokenRequest.bindingSignatureProof.value_or(BindingSignatureProof {}),
+        preIssueTokenReplySecMessage);
 }
 
 SecureProtocolId CompanionIssueTokenRequest::QuerySecureProtocolId()
@@ -149,8 +149,8 @@ std::optional<BindingId> CompanionIssueTokenRequest::QueryBindingIdFromHostBindi
     return hostBindingStatus->bindingId;
 }
 
-bool CompanionIssueTokenRequest::SecurityAgentPreIssueToken(const BindingSignatureProof &bindingSignatureProof,
-    std::vector<uint8_t> &preIssueTokenReply)
+bool CompanionIssueTokenRequest::CallCompanionPreIssueToken(const BindingSignatureProof &bindingSignatureProof,
+    std::vector<uint8_t> &preIssueTokenReplySecMessage)
 {
     auto input = BuildCompanionPreIssueTokenInput(bindingSignatureProof);
     CompanionPreIssueTokenOutput output = {};
@@ -160,7 +160,7 @@ bool CompanionIssueTokenRequest::SecurityAgentPreIssueToken(const BindingSignatu
         return false;
     }
     needCancelIssueToken_ = true;
-    preIssueTokenReply = output.preIssueTokenReply;
+    preIssueTokenReplySecMessage = output.secMessage;
     return true;
 }
 
@@ -171,32 +171,20 @@ CompanionPreIssueTokenInput CompanionIssueTokenRequest::BuildCompanionPreIssueTo
     input.requestId = GetRequestId();
     input.bindingId = bindingId_;
     input.secureProtocolId = secureProtocolId_;
-    input.preIssueTokenRequest = preIssueTokenRequest_;
+    input.secMessage = preIssueTokenRequestSecMessage_;
     input.bindingSignatureProof = bindingSignatureProof;
     return input;
 }
 
 void CompanionIssueTokenRequest::SendPreIssueTokenReply(ResultCode result,
-    const std::vector<uint8_t> &preIssueTokenReply)
+    const std::vector<uint8_t> &preIssueTokenReplySecMessage)
 {
     ENSURE_OR_RETURN_DESC(GetDescription(), currentReply_ != nullptr);
 
     Attributes reply = {};
-    PreIssueTokenReply replyMsg = { .result = result, .extraInfo = preIssueTokenReply };
+    PreIssueTokenReply replyMsg = { .result = result, .secMessage = preIssueTokenReplySecMessage };
     EncodePreIssueTokenReply(replyMsg, reply);
 
-    currentReply_(reply);
-    currentReply_ = nullptr;
-}
-
-void CompanionIssueTokenRequest::SendErrorReply(ResultCode result)
-{
-    if (currentReply_ == nullptr) {
-        IAM_LOGI("%{public}s reply already sent", GetDescription());
-        return;
-    }
-    Attributes reply;
-    reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
     currentReply_(reply);
     currentReply_ = nullptr;
 }
@@ -218,16 +206,17 @@ void CompanionIssueTokenRequest::HandleIssueTokenMessage(const Attributes &reque
     ENSURE_OR_RETURN_DESC(GetDescription(), issueRequestOpt.has_value());
     const auto &issueRequest = *issueRequestOpt;
 
-    std::vector<uint8_t> issueTokenReply;
-    ResultCode ret = SecurityAgentCompanionIssueToken(
-        issueRequest.bindingSignatureProof.value_or(BindingSignatureProof {}), issueRequest.extraInfo, issueTokenReply);
+    std::vector<uint8_t> issueTokenReplySecMessage;
+    ResultCode ret =
+        CallCompanionProcessIssueToken(issueRequest.bindingSignatureProof.value_or(BindingSignatureProof {}),
+            issueRequest.secMessage, issueTokenReplySecMessage);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s SecurityAgentCompanionIssueToken failed", GetDescription());
+        IAM_LOGE("%{public}s CallCompanionProcessIssueToken failed", GetDescription());
         errorGuard.UpdateErrorCode(ret);
         return;
     }
 
-    IssueTokenReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = issueTokenReply };
+    IssueTokenReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = issueTokenReplySecMessage };
     Attributes reply;
     EncodeIssueTokenReply(replyMsg, reply);
     ENSURE_OR_RETURN_DESC(GetDescription(), currentReply_ != nullptr);
@@ -237,15 +226,15 @@ void CompanionIssueTokenRequest::HandleIssueTokenMessage(const Attributes &reque
     CompleteWithSuccess();
 }
 
-ResultCode CompanionIssueTokenRequest::SecurityAgentCompanionIssueToken(
-    const BindingSignatureProof &bindingSignatureProof, const std::vector<uint8_t> &issueTokenRequest,
-    std::vector<uint8_t> &issueTokenReply)
+ResultCode CompanionIssueTokenRequest::CallCompanionProcessIssueToken(
+    const BindingSignatureProof &bindingSignatureProof, const std::vector<uint8_t> &issueTokenRequestSecMessage,
+    std::vector<uint8_t> &issueTokenReplySecMessage)
 {
     IAM_LOGI("%{public}s start", GetDescription());
     CompanionProcessIssueTokenInput input = { .requestId = GetRequestId(),
         .bindingId = bindingId_,
         .secureProtocolId = secureProtocolId_,
-        .issueTokenRequest = issueTokenRequest,
+        .secMessage = issueTokenRequestSecMessage,
         .bindingSignatureProof = bindingSignatureProof };
 
     CompanionProcessIssueTokenOutput output = {};
@@ -254,14 +243,15 @@ ResultCode CompanionIssueTokenRequest::SecurityAgentCompanionIssueToken(
         IAM_LOGE("%{public}s CompanionProcessIssueToken failed ret=%{public}d", GetDescription(), ret);
         return ret;
     }
+    needCancelIssueToken_ = false;
 
     eventCollector_.SetAtl(output.atl);
-    issueTokenReply.swap(output.issueTokenReply);
+    issueTokenReplySecMessage.swap(output.secMessage);
     bool setTokenValidRet = GetHostBindingManager().SetHostBindingTokenValid(bindingId_, true);
     if (!setTokenValidRet) {
         IAM_LOGE("%{public}s SetHostBindingTokenValid failed", GetDescription());
+        return ResultCode::GENERAL_ERROR;
     }
-    needCancelIssueToken_ = false;
     return ResultCode::SUCCESS;
 }
 
@@ -276,18 +266,17 @@ void CompanionIssueTokenRequest::CompleteWithError(ResultCode result)
         return;
     }
     IAM_LOGI("%{public}s: issue token request failed, result=%{public}d", GetDescription(), result);
-    SendErrorReply(result);
+    NotifyFailure(result, currentReply_, "issue token failed before completion");
     localDeviceStatusSubscription_.reset();
     if (needCancelIssueToken_) {
-        CompanionCancelIssueTokenInput input = { GetRequestId() };
-        ResultCode ret = GetSecurityAgent().CompanionCancelIssueToken(input);
+        CancelRequestInput input = { GetRequestId() };
+        ResultCode ret = GetSecurityAgent().CancelRequest(input);
         if (ret != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s CompanionCancelIssueToken failed ret=%{public}d", GetDescription(), ret);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), ret);
         }
         needCancelIssueToken_ = false;
     }
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void CompanionIssueTokenRequest::CompleteWithSuccess()
@@ -297,8 +286,7 @@ void CompanionIssueTokenRequest::CompleteWithSuccess()
     }
     IAM_LOGI("%{public}s: issue token request completed successfully", GetDescription());
     localDeviceStatusSubscription_.reset();
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t CompanionIssueTokenRequest::GetMaxConcurrency() const
@@ -306,12 +294,10 @@ uint32_t CompanionIssueTokenRequest::GetMaxConcurrency() const
     return 10; // Spec: max 10 concurrent CompanionIssueTokenRequest
 }
 
-bool CompanionIssueTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool CompanionIssueTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new CompanionIssueTokenRequest to same device preempts existing one
-    if (newRequest.GetRequestType() == RequestType::COMPANION_ISSUE_TOKEN_REQUEST &&
-        GetPeerDeviceKey() == newRequest.GetPeerDeviceKey()) {
+    if (newRequest.GetRequestType() == RequestType::COMPANION_ISSUE_TOKEN_REQUEST && IsSamePeerDevice(newRequest)) {
         IAM_LOGI("%{public}s: preempted by new CompanionIssueToken to same device", GetDescription());
         return true;
     }
@@ -326,9 +312,8 @@ void CompanionIssueTokenRequest::HandleAuthMaintainActiveChanged(bool isActive)
         return;
     }
     IAM_LOGE("%{public}s local auth maintain inactive, cancel request", GetDescription());
-    // host may already hold PreIssueTokenReply(SUCCESS) and be waiting for ISSUE_TOKEN; CompleteWithError alone
-    // sends nothing to the host, so it would hang until timeout. Cancel() emits REQUEST_ABORTED (the host's
-    // OutboundRequest subscribes to it during OpenConnection) so the host can abort promptly.
+    // host may already hold PreIssueTokenReply(SUCCESS) and be waiting for ISSUE_TOKEN; Cancel() marks the request
+    // cancelled (late ISSUE_TOKEN is then dropped) and emits REQUEST_ABORTED so the host can abort promptly.
     Cancel(ResultCode::GENERAL_ERROR);
 }
 

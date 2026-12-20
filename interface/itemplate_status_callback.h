@@ -14,11 +14,9 @@
  */
 
 /**
- * @file template_status_callback.h
+ * @file itemplate_status_callback.h
  *
  * @brief Callback invoked when template statuses change.
- * @since todo
- * @version todo
  */
 
 #ifndef ITEMPLATE_STATUS_CALLBACK_H

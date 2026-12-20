@@ -50,11 +50,10 @@ static void FuzzGetTemplateId(std::shared_ptr<ContinuousAuthSubscription> &subsc
     (void)templateId;
 }
 
-static void FuzzGetWeakPtr(std::shared_ptr<ContinuousAuthSubscription> &subscription, FuzzedDataProvider &fuzzData)
+static void FuzzSetDeathHandler(std::shared_ptr<ContinuousAuthSubscription> &subscription, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    auto weakPtr = subscription->GetWeakPtr();
-    (void)weakPtr;
+    subscription->SetDeathHandler([](const sptr<IIpcContinuousAuthStatusCallback> &callback) { (void)callback; });
 }
 
 static void FuzzOnCallbackAdded(std::shared_ptr<ContinuousAuthSubscription> &subscription, FuzzedDataProvider &fuzzData)
@@ -110,10 +109,12 @@ static void FuzzHandleCompanionStatusChange(std::shared_ptr<ContinuousAuthSubscr
     subscription->HandleCompanionStatusChange(companionStatusList);
 }
 
-static void FuzzOnCallbackRemoteDied(std::shared_ptr<ContinuousAuthSubscription> &subscription,
-    FuzzedDataProvider &fuzzData)
+static void FuzzDeathHandler(std::shared_ptr<ContinuousAuthSubscription> &subscription, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
+    if (!subscription->deathHandler_) {
+        return;
+    }
     class FakeCallback : public IIpcContinuousAuthStatusCallback {
     public:
         ErrCode OnContinuousAuthStatusChange(const IpcContinuousAuthStatus &authStatus) override
@@ -127,18 +128,18 @@ static void FuzzOnCallbackRemoteDied(std::shared_ptr<ContinuousAuthSubscription>
         }
     };
     sptr<FakeCallback> callback = new FakeCallback();
-    subscription->OnCallbackRemoteDied(callback);
+    subscription->deathHandler_(callback);
 }
 
 static const ContinuousAuthSubscriptionFuzzFunction g_fuzzFuncs[] = {
     FuzzGetUserId,
     FuzzGetTemplateId,
-    FuzzGetWeakPtr,
+    FuzzSetDeathHandler,
     FuzzOnCallbackAdded,
     FuzzInitialize,
     FuzzNotifyAuthStatus,
     FuzzHandleCompanionStatusChange,
-    FuzzOnCallbackRemoteDied,
+    FuzzDeathHandler,
 };
 
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(ContinuousAuthSubscriptionFuzzFunction);

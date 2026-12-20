@@ -21,7 +21,6 @@
 #include <optional>
 #include <vector>
 
-#include "cda_scope_guard.h"
 #include "companion_manager.h"
 #include "host_binding_signature_challenge_requester.h"
 #include "outbound_request.h"
@@ -50,7 +49,7 @@ public:
 
     // Implement preemption interfaces
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     void OnConnected() override;
@@ -61,19 +60,19 @@ private:
     void CompleteWithSuccess(const SyncDeviceStatus &syncDeviceStatus);
 
     void BeginCompanionCheck();
-    std::shared_ptr<Attributes> ComposeSyncDeviceStatusRequest(const std::vector<uint8_t> &salt, uint64_t challenge);
-    void SendSyncDeviceStatusRequest(const std::shared_ptr<Attributes> &request,
-        std::optional<ProtocolId> selectedProtocolId, const std::optional<SignedSyncPayload> &payload = std::nullopt);
+    SyncDeviceStatusRequest ComposeSyncDeviceStatusRequest(const std::vector<uint8_t> &salt, uint64_t challenge);
+    void SendSyncDeviceStatusRequest(SyncDeviceStatusRequest request, std::optional<ProtocolId> selectedProtocolId,
+        const std::optional<SignedSyncPayload> &payload = std::nullopt);
     void HandleBindingSignatureChallengeResult(ResultCode resultCode,
-        const BindingSignatureChallengeResult &challengeResult, const std::shared_ptr<Attributes> &request);
+        const BindingSignatureChallengeResult &challengeResult, const SyncDeviceStatusRequest &request);
     void SignAndSendSyncRequest(const BindingSignatureChallengeResult &challengeResult, const CompanionStatus &matched,
-        const std::shared_ptr<Attributes> &request);
-    void HandleSyncDeviceStatusReply(const Attributes &reply, const std::shared_ptr<Attributes> &request);
+        const SyncDeviceStatusRequest &request);
+    void HandleSyncDeviceStatusReply(const Attributes &reply);
     void HandlePeerFailureReply(const SyncDeviceStatusReply &replyData, ErrorGuard &errorGuard);
     bool EndCompanionCheck(const SyncDeviceStatusReply &reply, const std::optional<CompanionStatus> &companionStatus,
         std::vector<Capability> &outCapabilities);
     std::optional<CompanionStatus> QueryCompanionStatus(const UserKey &companionUserKey) const;
-    void InvalidateCompanion(const std::optional<UserKey> &companionUserKey);
+    void InvalidateCompanion(const std::optional<UserKey> &companionUserKey, ResultCode peerResult);
     ResultCode HostEndCompanionCheck(TemplateId templateId, const SyncDeviceStatusReply &reply,
         HostEndCompanionCheckOutput &output);
     SyncDeviceStatusRequest BuildSyncDeviceStatusRequest(const LocalDeviceProfile &localProfile,
@@ -87,12 +86,13 @@ private:
     ProtocolId ComputeFreshBindingProtocolId(const std::vector<ProtocolId> &companionSupportedProtocolIdList) const;
     void UpdateCompanionUserIdAndSubProfileId(const UserKey &companionUserKey);
     void InvokeCallback(ResultCode result, const SyncDeviceStatus &syncDeviceStatus);
+    void CancelCompanionCheckIfNeeded();
 
     UserKey hostUserKey_;
-    std::unique_ptr<ScopeGuard> cancelCompanionCheckGuard_;
+    bool needCancelCompanionCheck_ = false;
     DeviceKey companionDeviceKey_;
     SyncDeviceStatusCallback callback_;
-    std::vector<ProtocolId> sentProtocolIdList_;
+    std::vector<ProtocolId> hostProtocolIdList_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

@@ -72,17 +72,17 @@ void HostBindingManagerImpl::OnActiveUserKeyChanged(const UserKey &activeUserKey
     IAM_LOGI("active user key changed from userId %{public}d subProfileId %{public}d to userId %{public}d "
              "subProfileId %{public}d",
         activeUserKey_.userId, activeUserKey_.subProfileId, activeUserKey.userId, activeUserKey.subProfileId);
-    bindings_.clear();
+    hostBindings_.clear();
     activeUserKey_ = activeUserKey;
 
     if (activeUserKey_.userId == INVALID_USER_ID) {
         return;
     }
 
-    ReloadBindingsForSubProfile(activeUserKey_);
+    ReloadHostBindingsForSubProfile(activeUserKey_);
 }
 
-void HostBindingManagerImpl::ReloadBindingsForSubProfile(const UserKey &activeUserKey)
+void HostBindingManagerImpl::ReloadHostBindingsForSubProfile(const UserKey &activeUserKey)
 {
     CompanionGetPersistedHostBindingStatusInput input { activeUserKey };
     CompanionGetPersistedHostBindingStatusOutput output {};
@@ -93,55 +93,55 @@ void HostBindingManagerImpl::ReloadBindingsForSubProfile(const UserKey &activeUs
     }
 
     for (const auto &persistedStatus : output.hostBindingStatusList) {
-        auto binding = HostBinding::Create(persistedStatus);
-        if (binding == nullptr) {
+        auto hostBinding = HostBinding::Create(persistedStatus);
+        if (hostBinding == nullptr) {
             IAM_LOGE("failed to create binding id %{public}s",
                 GET_MASKED_NUM_STRING(persistedStatus.bindingId).c_str());
             continue;
         }
 
-        ret = AddBindingInternal(binding);
+        ret = AddHostBindingInternal(hostBinding);
         if (ret != ResultCode::SUCCESS) {
             IAM_LOGE("failed to add binding id %{public}s, ret %{public}d",
                 GET_MASKED_NUM_STRING(persistedStatus.bindingId).c_str(), ret);
         }
     }
-    IAM_LOGI("reloaded %{public}zu bindings for user %{public}d, subProfileId=%{public}d", bindings_.size(),
+    IAM_LOGI("reloaded %{public}zu bindings for user %{public}d, subProfileId=%{public}d", hostBindings_.size(),
         activeUserKey.userId, activeUserKey.subProfileId);
 }
 
 std::optional<HostBindingStatus> HostBindingManagerImpl::GetHostBindingStatus(BindingId bindingId)
 {
-    auto binding = FindBindingById(bindingId);
-    if (binding == nullptr) {
+    auto hostBinding = FindHostBindingById(bindingId);
+    if (hostBinding == nullptr) {
         IAM_LOGI("binding id %{public}s not found", GET_MASKED_NUM_STRING(bindingId).c_str());
         return std::nullopt;
     }
 
-    return binding->GetStatus();
+    return hostBinding->GetStatus();
 }
 
 std::optional<HostBindingStatus> HostBindingManagerImpl::GetHostBindingStatus(const UserKey &companionUserKey,
     const DeviceKey &hostDeviceKey)
 {
-    auto binding = FindBindingByDeviceUser(companionUserKey, hostDeviceKey);
-    if (binding == nullptr) {
+    auto hostBinding = FindHostBindingByDeviceUser(companionUserKey, hostDeviceKey);
+    if (hostBinding == nullptr) {
         IAM_LOGI("binding not found for device-user combination, companionUserId %{public}d, hostDeviceKey %{public}s",
             companionUserKey.userId, hostDeviceKey.GetDesc().c_str());
         return std::nullopt;
     }
 
-    return binding->GetStatus();
+    return hostBinding->GetStatus();
 }
 
 std::vector<HostBindingStatus> HostBindingManagerImpl::GetAllHostBindingStatus()
 {
     std::vector<HostBindingStatus> result;
-    result.reserve(bindings_.size());
+    result.reserve(hostBindings_.size());
 
-    for (const auto &binding : bindings_) {
-        if (binding != nullptr) {
-            result.push_back(binding->GetStatus());
+    for (const auto &hostBinding : hostBindings_) {
+        if (hostBinding != nullptr) {
+            result.push_back(hostBinding->GetStatus());
         }
     }
 
@@ -149,94 +149,81 @@ std::vector<HostBindingStatus> HostBindingManagerImpl::GetAllHostBindingStatus()
     return result;
 }
 
-ResultCode HostBindingManagerImpl::BeginAddHostBinding(const BeginAddHostBindingInput &in,
-    BeginAddHostBindingOutput &out)
+ResultCode HostBindingManagerImpl::BeginAddHostBinding(const BeginAddHostBindingInput &input,
+    BeginAddHostBindingOutput &output)
 {
-    IAM_LOGI("begin add host binding, request id 0x%{public}08X", in.requestId);
+    IAM_LOGI("begin add host binding, request id 0x%{public}08X", input.requestId);
 
-    ENSURE_OR_RETURN_VAL(in.companionUserKey.userId != INVALID_USER_ID, ResultCode::GENERAL_ERROR);
-    ENSURE_OR_RETURN_VAL(in.companionUserKey == activeUserKey_, ResultCode::GENERAL_ERROR);
+    ENSURE_OR_RETURN_VAL(input.companionUserKey.userId != INVALID_USER_ID, ResultCode::GENERAL_ERROR);
+    ENSURE_OR_RETURN_VAL(input.companionUserKey == activeUserKey_, ResultCode::GENERAL_ERROR);
 
-    CompanionBeginAddHostBindingInput input { .requestId = in.requestId,
-        .secureProtocolId = in.secureProtocolId,
-        .addHostBindingRequest = in.addHostBindingRequest };
+    CompanionBeginAddHostBindingInput secInput { .requestId = input.requestId,
+        .secureProtocolId = input.secureProtocolId,
+        .secMessage = input.secMessage };
 
-    CompanionBeginAddHostBindingOutput output {};
-    ResultCode ret = BeginAddHostBindingWithSecurityAgent(input, output);
+    CompanionBeginAddHostBindingOutput secOutput {};
+    ResultCode ret = GetSecurityAgent().CompanionBeginAddHostBinding(secInput, secOutput);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("security agent failed to begin add host binding, ret %{public}d", ret);
         return ret;
     }
 
-    if (output.addHostBindingReply.empty() || output.hostBindingStatus.bindingId == 0) {
+    if (secOutput.secMessage.empty() || secOutput.hostBindingStatus.bindingId == 0) {
         IAM_LOGE("invalid add request output");
         return ResultCode::GENERAL_ERROR;
     }
 
-    if (output.replacedBindingId.has_value()) {
-        uint32_t replacedId = output.replacedBindingId.value();
+    if (secOutput.replacedBindingId.has_value()) {
+        uint32_t replacedId = secOutput.replacedBindingId.value();
         IAM_LOGI("replacing binding %{public}s", GET_MASKED_NUM_STRING(replacedId).c_str());
-        ResultCode removeRet = RemoveBindingInternal(replacedId);
+        ResultCode removeRet = RemoveHostBindingInternal(replacedId);
         if (removeRet != ResultCode::SUCCESS) {
             IAM_LOGE("failed to remove replaced binding %{public}s, ret %{public}d",
                 GET_MASKED_NUM_STRING(replacedId).c_str(), removeRet);
         }
     }
 
-    auto binding = HostBinding::Create(output.hostBindingStatus);
-    if (binding == nullptr) {
+    auto hostBinding = HostBinding::Create(secOutput.hostBindingStatus);
+    if (hostBinding == nullptr) {
         IAM_LOGE("failed to create HostBinding for %{public}s",
-            GET_MASKED_NUM_STRING(output.hostBindingStatus.bindingId).c_str());
+            GET_MASKED_NUM_STRING(secOutput.hostBindingStatus.bindingId).c_str());
         return ResultCode::GENERAL_ERROR;
     }
 
-    ret = AddBindingInternal(binding);
+    ret = AddHostBindingInternal(hostBinding);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("failed to add binding %{public}s, ret %{public}d",
-            GET_MASKED_NUM_STRING(binding->GetBindingId()).c_str(), ret);
+            GET_MASKED_NUM_STRING(hostBinding->GetBindingId()).c_str(), ret);
         return ret;
     }
 
-    out.addHostBindingReply.swap(output.addHostBindingReply);
-    out.bindingId = output.hostBindingStatus.bindingId;
+    output.secMessage.swap(secOutput.secMessage);
+    output.bindingId = secOutput.hostBindingStatus.bindingId;
 
-    IAM_LOGI("begin add host binding success, request id 0x%{public}08X, binding id %{public}s", in.requestId,
-        GET_MASKED_NUM_STRING(out.bindingId).c_str());
+    IAM_LOGI("begin add host binding success, request id 0x%{public}08X, binding id %{public}s", input.requestId,
+        GET_MASKED_NUM_STRING(output.bindingId).c_str());
     return ResultCode::SUCCESS;
 }
 
-CompanionEndAddHostBindingInput HostBindingManagerImpl::BuildCompanionEndAddHostBindingInput(
-    const EndAddHostBindingInput &input)
-{
-    return CompanionEndAddHostBindingInput { .requestId = input.requestId,
-        .resultCode = input.resultCode,
-        .tokenData = input.tokenData };
-}
-
-void HostBindingManagerImpl::FillEndAddHostBindingOutput(const CompanionEndAddHostBindingOutput &ffiOutput,
-    EndAddHostBindingOutput &output)
-{
-    output.atl = ffiOutput.atl;
-    output.esl = ffiOutput.esl;
-}
-
 ResultCode HostBindingManagerImpl::EndAddHostBinding(const EndAddHostBindingInput &input,
-    EndAddHostBindingOutput &output)
+    CompanionEndAddHostBindingOutput &output)
 {
     IAM_LOGI("end add host binding, request id 0x%{public}08X, result %{public}d", input.requestId, input.resultCode);
 
-    auto ffiInput = BuildCompanionEndAddHostBindingInput(input);
-    CompanionEndAddHostBindingOutput ffiOutput {};
+    CompanionEndAddHostBindingInput secInput { .requestId = input.requestId,
+        .resultCode = input.resultCode,
+        .secMessage = input.secMessage };
+    CompanionEndAddHostBindingOutput secOutput {};
     // Rust end() only distributes tokens and never deletes the binding, so skip
-    // RemoveBindingInternal here to keep C++ and Rust state consistent.
+    // RemoveHostBindingInternal here to keep C++ and Rust state consistent.
     // Binding cleanup is handled by RemoveHostBinding or BeginAddHostBinding replacement.
-    ResultCode ret = GetSecurityAgent().CompanionEndAddHostBinding(ffiInput, ffiOutput);
+    ResultCode ret = GetSecurityAgent().CompanionEndAddHostBinding(secInput, secOutput);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("security agent failed to end add host binding, ret %{public}d", ret);
         return ret;
     }
 
-    FillEndAddHostBindingOutput(ffiOutput, output);
+    output = std::move(secOutput);
 
     if (input.resultCode != ResultCode::SUCCESS) {
         return input.resultCode;
@@ -244,9 +231,9 @@ ResultCode HostBindingManagerImpl::EndAddHostBinding(const EndAddHostBindingInpu
     SetHostBindingTokenValid(input.bindingId, true);
 
     // Token data received and stored in the binding by SecurityAgent
-    if (!input.tokenData.empty()) {
+    if (!input.secMessage.empty()) {
         IAM_LOGI("end add host binding received token data, binding id %{public}s, token size %{public}zu",
-            GET_MASKED_NUM_STRING(input.bindingId).c_str(), input.tokenData.size());
+            GET_MASKED_NUM_STRING(input.bindingId).c_str(), input.secMessage.size());
     }
 
     IAM_LOGI("end add host binding success, binding id %{public}s", GET_MASKED_NUM_STRING(input.bindingId).c_str());
@@ -255,7 +242,7 @@ ResultCode HostBindingManagerImpl::EndAddHostBinding(const EndAddHostBindingInpu
 
 ResultCode HostBindingManagerImpl::RemoveHostBinding(const UserKey &companionUserKey, const DeviceKey &hostDeviceKey)
 {
-    auto persistedId = FindPersistedBindingId(companionUserKey, hostDeviceKey);
+    auto persistedId = FindPersistedHostBindingId(companionUserKey, hostDeviceKey);
     if (!persistedId.has_value()) {
         IAM_LOGE("binding not found for user %{public}d", companionUserKey.userId);
         return ResultCode::GENERAL_ERROR;
@@ -269,27 +256,12 @@ ResultCode HostBindingManagerImpl::RemoveHostBinding(const UserKey &companionUse
         return ret;
     }
 
-    RemoveBindingInternal(*persistedId);
+    RemoveHostBindingInternal(*persistedId);
     IAM_LOGI("remove host binding success, id %{public}s", GET_MASKED_NUM_STRING(*persistedId).c_str());
     return ResultCode::SUCCESS;
 }
 
-ResultCode HostBindingManagerImpl::RemoveHostBindingById(BindingId bindingId)
-{
-    CompanionRemoveHostBindingInput input { bindingId };
-    ResultCode ret = GetSecurityAgent().CompanionRemoveHostBinding(input);
-    if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("security agent failed to remove host binding %{public}s, ret %{public}d",
-            GET_MASKED_NUM_STRING(bindingId).c_str(), ret);
-        return ret;
-    }
-
-    RemoveBindingInternal(bindingId);
-    IAM_LOGI("remove host binding by id success, id %{public}s", GET_MASKED_NUM_STRING(bindingId).c_str());
-    return ResultCode::SUCCESS;
-}
-
-std::optional<BindingId> HostBindingManagerImpl::FindPersistedBindingId(const UserKey &companionUserKey,
+std::optional<BindingId> HostBindingManagerImpl::FindPersistedHostBindingId(const UserKey &companionUserKey,
     const DeviceKey &hostDeviceKey)
 {
     CompanionGetPersistedHostBindingStatusInput input { companionUserKey };
@@ -309,72 +281,69 @@ std::optional<BindingId> HostBindingManagerImpl::FindPersistedBindingId(const Us
     return std::nullopt;
 }
 
-std::shared_ptr<HostBinding> HostBindingManagerImpl::FindBindingById(BindingId bindingId)
+std::shared_ptr<HostBinding> HostBindingManagerImpl::FindHostBindingById(BindingId bindingId)
 {
-    auto it =
-        std::find_if(bindings_.begin(), bindings_.end(), [bindingId](const std::shared_ptr<HostBinding> &binding) {
-            return binding != nullptr && binding->GetBindingId() == bindingId;
+    auto it = std::find_if(hostBindings_.begin(), hostBindings_.end(),
+        [bindingId](const std::shared_ptr<HostBinding> &hostBinding) {
+            return hostBinding != nullptr && hostBinding->GetBindingId() == bindingId;
         });
 
-    return (it != bindings_.end()) ? *it : nullptr;
+    return (it != hostBindings_.end()) ? *it : nullptr;
 }
 
-std::shared_ptr<HostBinding> HostBindingManagerImpl::FindBindingByDeviceUser(const UserKey &userKey,
+std::shared_ptr<HostBinding> HostBindingManagerImpl::FindHostBindingByDeviceUser(const UserKey &userKey,
     const DeviceKey &deviceKey)
 {
-    auto it = std::find_if(bindings_.begin(), bindings_.end(),
-        [userKey, &deviceKey](const std::shared_ptr<HostBinding> &binding) {
-            ENSURE_OR_RETURN_VAL(binding != nullptr, false);
-            const auto &key = binding->GetHostDeviceKey();
-            return binding->GetCompanionUserKey() == userKey && key == deviceKey;
+    auto it = std::find_if(hostBindings_.begin(), hostBindings_.end(),
+        [userKey, &deviceKey](const std::shared_ptr<HostBinding> &hostBinding) {
+            ENSURE_OR_RETURN_VAL(hostBinding != nullptr, false);
+            const auto &key = hostBinding->GetHostDeviceKey();
+            return hostBinding->GetCompanionUserKey() == userKey && key == deviceKey;
         });
 
-    return (it != bindings_.end()) ? *it : nullptr;
+    return (it != hostBindings_.end()) ? *it : nullptr;
 }
 
-ResultCode HostBindingManagerImpl::BeginAddHostBindingWithSecurityAgent(const CompanionBeginAddHostBindingInput &input,
-    CompanionBeginAddHostBindingOutput &output)
+ResultCode HostBindingManagerImpl::AddHostBindingInternal(const std::shared_ptr<HostBinding> &hostBinding)
 {
-    return GetSecurityAgent().CompanionBeginAddHostBinding(input, output);
-}
+    ENSURE_OR_RETURN_VAL(hostBinding != nullptr, ResultCode::GENERAL_ERROR);
 
-ResultCode HostBindingManagerImpl::AddBindingInternal(const std::shared_ptr<HostBinding> &binding)
-{
-    ENSURE_OR_RETURN_VAL(binding != nullptr, ResultCode::GENERAL_ERROR);
+    BindingId bindingId = hostBinding->GetBindingId();
+    const UserKey &userKey = hostBinding->GetCompanionUserKey();
+    const DeviceKey &deviceKey = hostBinding->GetHostDeviceKey();
 
-    BindingId bindingId = binding->GetBindingId();
-    const UserKey &userKey = binding->GetCompanionUserKey();
-    const DeviceKey &deviceKey = binding->GetHostDeviceKey();
-
-    if (FindBindingById(bindingId) != nullptr) {
+    if (FindHostBindingById(bindingId) != nullptr) {
         IAM_LOGE("binding id %{public}s already exists", GET_MASKED_NUM_STRING(bindingId).c_str());
         return ResultCode::GENERAL_ERROR;
     }
 
-    auto duplicatedBinding = FindBindingByDeviceUser(userKey, deviceKey);
-    if (duplicatedBinding != nullptr) {
+    auto duplicatedHostBinding = FindHostBindingByDeviceUser(userKey, deviceKey);
+    if (duplicatedHostBinding != nullptr) {
         IAM_LOGI("user %{public}d already bound, replace %{public}s -> %{public}s", userKey.userId,
-            GET_MASKED_NUM_STRING(duplicatedBinding->GetBindingId()).c_str(), GET_MASKED_NUM_STRING(bindingId).c_str());
-        RemoveBindingInternal(duplicatedBinding->GetBindingId());
+            GET_MASKED_NUM_STRING(duplicatedHostBinding->GetBindingId()).c_str(),
+            GET_MASKED_NUM_STRING(bindingId).c_str());
+        RemoveHostBindingInternal(duplicatedHostBinding->GetBindingId());
     }
 
-    bindings_.push_back(binding);
+    hostBindings_.push_back(hostBinding);
 
     IAM_LOGI("added binding id %{public}s, hostDeviceKey %{public}s, companion user %{public}d",
         GET_MASKED_NUM_STRING(bindingId).c_str(), deviceKey.GetDesc().c_str(), userKey.userId);
     return ResultCode::SUCCESS;
 }
 
-ResultCode HostBindingManagerImpl::RemoveBindingInternal(BindingId bindingId)
+ResultCode HostBindingManagerImpl::RemoveHostBindingInternal(BindingId bindingId)
 {
-    auto it = std::find_if(bindings_.begin(), bindings_.end(),
-        [bindingId](const std::shared_ptr<HostBinding> &binding) { return binding->GetBindingId() == bindingId; });
-    if (it == bindings_.end()) {
+    auto it = std::find_if(hostBindings_.begin(), hostBindings_.end(),
+        [bindingId](const std::shared_ptr<HostBinding> &hostBinding) {
+            return hostBinding != nullptr && hostBinding->GetBindingId() == bindingId;
+        });
+    if (it == hostBindings_.end()) {
         IAM_LOGI("binding id %{public}s not found", GET_MASKED_NUM_STRING(bindingId).c_str());
         return ResultCode::GENERAL_ERROR;
     }
 
-    bindings_.erase(it);
+    hostBindings_.erase(it);
 
     IAM_LOGI("removed binding id %{public}s", GET_MASKED_NUM_STRING(bindingId).c_str());
     return ResultCode::SUCCESS;
@@ -382,13 +351,13 @@ ResultCode HostBindingManagerImpl::RemoveBindingInternal(BindingId bindingId)
 
 bool HostBindingManagerImpl::SetHostBindingTokenValid(BindingId bindingId, bool isTokenValid)
 {
-    auto binding = FindBindingById(bindingId);
-    if (binding == nullptr) {
+    auto hostBinding = FindHostBindingById(bindingId);
+    if (hostBinding == nullptr) {
         IAM_LOGE("binding not found for binding id %{public}s", GET_MASKED_NUM_STRING(bindingId).c_str());
         return false;
     }
 
-    binding->SetTokenValid(isTokenValid, "unknown");
+    hostBinding->SetTokenValid(isTokenValid, "unknown");
 
     IAM_LOGI("set host binding token valid success, binding id %{public}s, isTokenValid %{public}d",
         GET_MASKED_NUM_STRING(bindingId).c_str(), isTokenValid);
@@ -396,7 +365,7 @@ bool HostBindingManagerImpl::SetHostBindingTokenValid(BindingId bindingId, bool 
 }
 
 void HostBindingManagerImpl::StartObtainTokenRequests(const UserKey &activeUserKey, uint32_t lockStateAuthTypeValue,
-    const std::vector<uint8_t> &fwkUnlockMsg)
+    const std::vector<uint8_t> &fwkUnlockMessage)
 {
     IAM_LOGI("start, userId=%{public}d, subProfileId=%{public}d", activeUserKey.userId, activeUserKey.subProfileId);
 
@@ -413,23 +382,23 @@ void HostBindingManagerImpl::StartObtainTokenRequests(const UserKey &activeUserK
         return;
     }
 
-    for (const auto &binding : bindings_) {
-        ENSURE_OR_CONTINUE(binding != nullptr);
+    for (const auto &hostBinding : hostBindings_) {
+        ENSURE_OR_CONTINUE(hostBinding != nullptr);
 
-        if (binding->IsBindingSignatureRequired()) {
+        if (hostBinding->IsBindingSignatureRequired()) {
             IAM_LOGI("binding %{public}s carries a binding signature key, obtain token not support",
-                GET_MASKED_NUM_STRING(binding->GetBindingId()).c_str());
+                GET_MASKED_NUM_STRING(hostBinding->GetBindingId()).c_str());
             continue;
         }
 
-        BindingId bindingId = binding->GetBindingId();
-        const DeviceKey &hostDeviceKey = binding->GetHostDeviceKey();
+        BindingId bindingId = hostBinding->GetBindingId();
+        const DeviceKey &hostDeviceKey = hostBinding->GetHostDeviceKey();
         IAM_LOGI("binding %{public}s creating CompanionObtainTokenRequest for host device idType=%{public}d, "
                  "userId=%{public}d",
             GET_MASKED_NUM_STRING(bindingId).c_str(), static_cast<int32_t>(hostDeviceKey.idType),
             hostDeviceKey.deviceUserId);
-        auto request =
-            GetRequestFactory().CreateCompanionObtainTokenRequest(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+        auto request = GetRequestFactory().CreateCompanionObtainTokenRequest(hostDeviceKey, lockStateAuthTypeValue,
+            fwkUnlockMessage);
         ENSURE_OR_CONTINUE(request != nullptr);
 
         bool result = GetRequestManager().Start(request);
@@ -455,12 +424,12 @@ void HostBindingManagerImpl::RevokeTokens(UserId userId, const std::string &reas
         return;
     }
 
-    IAM_LOGI("Found %{public}zu host bindings in total", bindings_.size());
+    IAM_LOGI("Found %{public}zu host bindings in total", hostBindings_.size());
 
     std::string actualReason = reason.empty() ? "property freeze" : reason;
-    for (const auto &binding : bindings_) {
-        ENSURE_OR_CONTINUE(binding != nullptr);
-        binding->SetTokenValid(false, actualReason);
+    for (const auto &hostBinding : hostBindings_) {
+        ENSURE_OR_CONTINUE(hostBinding != nullptr);
+        hostBinding->SetTokenValid(false, actualReason);
     }
 
     IAM_LOGI("end");

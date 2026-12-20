@@ -48,7 +48,7 @@ HostDelegateAuthRequest::HostDelegateAuthRequest(const AuthRequestParams &params
     FwkResultCallback &&requestCallback)
     : OutboundRequest(RequestType::HOST_DELEGATE_AUTH_REQUEST, ConnectionMode::FOREGROUND, params.scheduleId,
           DEFAULT_REQUEST_TIMEOUT_MS),
-      fwkMsg_(params.fwkMsg),
+      fwkMessage_(params.fwkMessage),
       hostUserKey_ { params.hostUserKey },
       requestCallback_(std::move(requestCallback)),
       selectContext_(params.selectContext),
@@ -105,7 +105,7 @@ void HostDelegateAuthRequest::OnConnected()
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
-    HostBeginDelegateAuth();
+    SendStartDelegateAuth();
 }
 
 bool HostDelegateAuthRequest::InitDelegateResultSubscription()
@@ -127,7 +127,7 @@ bool HostDelegateAuthRequest::InitDelegateResultSubscription()
     return true;
 }
 
-void HostDelegateAuthRequest::HostBeginDelegateAuth()
+void HostDelegateAuthRequest::SendStartDelegateAuth()
 {
     ErrorGuard errorGuard([this](ResultCode resultCode) { CompleteWithError(resultCode); });
 
@@ -137,7 +137,7 @@ void HostDelegateAuthRequest::HostBeginDelegateAuth()
     }
 
     ENSURE_OR_RETURN_DESC(GetDescription(), templateId_.has_value());
-    HostBeginDelegateAuthInput input = { GetRequestId(), GetScheduleId(), *templateId_, fwkMsg_ };
+    HostBeginDelegateAuthInput input = { GetRequestId(), GetScheduleId(), *templateId_, fwkMessage_ };
     HostBeginDelegateAuthOutput output = {};
     ResultCode ret = GetSecurityAgent().HostBeginDelegateAuth(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -149,12 +149,8 @@ void HostDelegateAuthRequest::HostBeginDelegateAuth()
     needCancelDelegateAuth_ = true;
     auto startRequestOpt = BuildStartDelegateAuthRequest(output);
     ENSURE_OR_RETURN_DESC(GetDescription(), startRequestOpt.has_value());
-    Attributes request = {};
-    EncodeStartDelegateAuthRequest(*startRequestOpt, request);
-    eventCollector_.EnterWait(HostDelegateAuthStages::WAIT_DELEGATE_AUTH_REPLY);
-
-    bool sendRet = SendMessage(MessageType::START_DELEGATE_AUTH, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &message) {
+    bool sendRet = SendRequest(MessageType::START_DELEGATE_AUTH, HostDelegateAuthStages::WAIT_DELEGATE_AUTH_REPLY,
+        *startRequestOpt, &EncodeStartDelegateAuthRequest, [weakSelf = weak_from_this()](const Attributes &message) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandleStartDelegateAuthReply(message);
@@ -183,9 +179,8 @@ std::optional<StartDelegateAuthRequest> HostDelegateAuthRequest::BuildStartDeleg
         authTypes.push_back(static_cast<int32_t>(type));
     }
     return StartDelegateAuthRequest { .hostDeviceKey = hostDeviceKey,
-        .companionUserKey = UserKey { peerDeviceKey->deviceUserId, peerDeviceKey->deviceSubProfileId },
-        .extraInfo = output.startDelegateAuthRequest,
-        .selectContext = selectContext_,
+        .companionUserKey = peerDeviceKey->AsUserKey(),
+        .secMessage = output.secMessage,
         .remoteTokenId = GetRemoteTokenId(*peerDeviceKey),
         .authTypes = authTypes,
         .navigationButtonText = widgetAuthParam_.navigationButtonText };
@@ -215,13 +210,13 @@ void HostDelegateAuthRequest::HandleStartDelegateAuthReply(const Attributes &mes
     errorGuard.Cancel();
 }
 
-ResultCode HostDelegateAuthRequest::SecurityAgentEndDelegateAuth(const std::vector<uint8_t> &delegateAuthResult,
-    HostEndDelegateAuthOutput &output)
+ResultCode HostDelegateAuthRequest::CallHostEndDelegateAuth(
+    const std::vector<uint8_t> &sendDelegateAuthResultRequestSecMessage, HostEndDelegateAuthOutput &output)
 {
     HostEndDelegateAuthInput input = {};
     input.requestId = GetRequestId();
     input.secureProtocolId = secureProtocolId_;
-    input.delegateAuthResult = delegateAuthResult;
+    input.secMessage = sendDelegateAuthResultRequestSecMessage;
     ResultCode ret = GetSecurityAgent().HostEndDelegateAuth(input, output);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s HostEndDelegateAuth failed ret=%{public}d", GetDescription(), ret);
@@ -231,29 +226,29 @@ ResultCode HostDelegateAuthRequest::SecurityAgentEndDelegateAuth(const std::vect
 }
 
 ResultCode HostDelegateAuthRequest::HandleSendDelegateAuthResult(const Attributes &request,
-    std::vector<uint8_t> &outFwkMsg)
+    std::vector<uint8_t> &outFwkResultMessage)
 {
     IAM_LOGI("%{public}s start", GetDescription());
 
     auto resultMsgOpt = DecodeSendDelegateAuthResultRequest(request);
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), resultMsgOpt.has_value(), ResultCode::GENERAL_ERROR);
     const auto &resultMsg = *resultMsgOpt;
-    HostEndDelegateAuthOutput output = {};
-    ResultCode endRet = SecurityAgentEndDelegateAuth(resultMsg.extraInfo, output);
-    if (endRet != ResultCode::SUCCESS) {
-        return endRet;
-    }
     if (resultMsg.result != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s delegate auth failed result=%{public}d", GetDescription(),
             static_cast<int32_t>(resultMsg.result));
         return resultMsg.result;
     }
+    HostEndDelegateAuthOutput output = {};
+    ResultCode endRet = CallHostEndDelegateAuth(resultMsg.secMessage, output);
+    if (endRet != ResultCode::SUCCESS) {
+        return endRet;
+    }
+    needCancelDelegateAuth_ = false;
     IAM_LOGI("%{public}s delegate auth success authType=%{public}d atl=%{public}d", GetDescription(), output.authType,
         output.atl);
     eventCollector_.SetSuccessAuthType(static_cast<int32_t>(output.authType));
     eventCollector_.SetAtl(output.atl);
-    outFwkMsg = output.fwkMsg;
-    needCancelDelegateAuth_ = false;
+    outFwkResultMessage = output.fwkResultMessage;
     return ResultCode::SUCCESS;
 }
 
@@ -270,24 +265,24 @@ void HostDelegateAuthRequest::HandleSendDelegateAuthResultMessage(const Attribut
     }
     ErrorGuard errorGuard([this, &onMessageReply](ResultCode code) {
         Attributes reply;
-        reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(code));
+        EncodeSendDelegateAuthResultReply(SendDelegateAuthResultReply { .result = code }, reply);
         onMessageReply(reply);
         CompleteWithError(code);
     });
 
-    std::vector<uint8_t> fwkMsg;
-    ResultCode result = HandleSendDelegateAuthResult(request, fwkMsg);
+    std::vector<uint8_t> fwkResultMessage;
+    ResultCode result = HandleSendDelegateAuthResult(request, fwkResultMessage);
     if (result != ResultCode::SUCCESS) {
         errorGuard.UpdateErrorCode(result);
         return;
     }
 
     Attributes reply = {};
-    reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(ResultCode::SUCCESS));
+    EncodeSendDelegateAuthResultReply(SendDelegateAuthResultReply { .result = ResultCode::SUCCESS }, reply);
     onMessageReply(reply);
 
     errorGuard.Cancel();
-    CompleteWithSuccess(fwkMsg);
+    CompleteWithSuccess(fwkResultMessage);
 }
 
 std::weak_ptr<OutboundRequest> HostDelegateAuthRequest::GetWeakPtr()
@@ -340,19 +335,9 @@ std::optional<uint32_t> HostDelegateAuthRequest::GetRemoteTokenId(const DeviceKe
     return std::nullopt;
 }
 
-void HostDelegateAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkMsg)
+void HostDelegateAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)
 {
-    if (requestCallback_ == nullptr) {
-        IAM_LOGI("%{public}s callback already sent", GetDescription());
-        return;
-    }
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
-        [cb = std::move(requestCallback_), result, msg = fwkMsg]() mutable {
-            if (cb) {
-                cb(result, msg);
-            }
-        });
-    requestCallback_ = nullptr;
+    BaseRequest::InvokeCallback(result, fwkResultMessage, requestCallback_);
 }
 
 void HostDelegateAuthRequest::CompleteWithError(ResultCode result)
@@ -363,27 +348,25 @@ void HostDelegateAuthRequest::CompleteWithError(ResultCode result)
     IAM_LOGI("%{public}s: delegate auth request failed, result=%{public}d", GetDescription(), result);
     InvokeCallback(result, {});
     if (needCancelDelegateAuth_) {
-        HostCancelDelegateAuthInput input = { GetRequestId() };
-        ResultCode ret = GetSecurityAgent().HostCancelDelegateAuth(input);
+        CancelRequestInput input = { GetRequestId() };
+        ResultCode ret = GetSecurityAgent().CancelRequest(input);
         if (ret != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s HostCancelDelegateAuth failed ret=%{public}d", GetDescription(), ret);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), ret);
         }
         needCancelDelegateAuth_ = false;
     }
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
-void HostDelegateAuthRequest::CompleteWithSuccess(const std::vector<uint8_t> &fwkMsg)
+void HostDelegateAuthRequest::CompleteWithSuccess(const std::vector<uint8_t> &fwkResultMessage)
 {
     if (!AcquireCompletion()) {
         return;
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
     needCancelDelegateAuth_ = false;
-    InvokeCallback(ResultCode::SUCCESS, fwkMsg);
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    InvokeCallback(ResultCode::SUCCESS, fwkResultMessage);
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t HostDelegateAuthRequest::GetMaxConcurrency() const
@@ -391,8 +374,7 @@ uint32_t HostDelegateAuthRequest::GetMaxConcurrency() const
     return 1; // Spec: max 1 concurrent HostDelegateAuthRequest, must specify device
 }
 
-bool HostDelegateAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostDelegateAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new HostAddCompanionRequest preempts HostDelegateAuthRequest
     if (newRequest.GetRequestType() == RequestType::HOST_ADD_COMPANION_REQUEST) {
@@ -401,14 +383,9 @@ bool HostDelegateAuthRequest::ShouldCancelOnNewRequest(const IRequest &newReques
     }
 
     // Spec: new HostDelegateAuthRequest to same device preempts existing one
-    if (newRequest.GetRequestType() == RequestType::HOST_DELEGATE_AUTH_REQUEST) {
-        auto currentPeerDevice = GetPeerDeviceKey();
-        auto newPeerDevice = newRequest.GetPeerDeviceKey();
-        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
-            currentPeerDevice.value() == newPeerDevice.value()) {
-            IAM_LOGI("%{public}s: preempted by new HostDelegateAuth to same device", GetDescription());
-            return true;
-        }
+    if (newRequest.GetRequestType() == RequestType::HOST_DELEGATE_AUTH_REQUEST && IsSamePeerDevice(newRequest)) {
+        IAM_LOGI("%{public}s: preempted by new HostDelegateAuth to same device", GetDescription());
+        return true;
     }
 
     return false;

@@ -80,7 +80,7 @@ static void FuzzOp5(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvider
     (void)fuzzData;
     // Test CloseConnection
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    channel->CloseConnection(connectionName, "fuzz test");
+    channel->CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "fuzz test"));
 }
 
 static void FuzzOp6(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvider &fuzzData)
@@ -116,7 +116,7 @@ static void FuzzOp9(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvider
     // Test OnRemoteDisconnect
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
     std::string reason = GenerateFuzzString(fuzzData, FUZZ_REASON_LENGTH);
-    channel->OnRemoteDisconnect(connectionName, reason);
+    channel->OnRemoteDisconnect(connectionName, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzOp10(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvider &fuzzData)
@@ -163,7 +163,7 @@ static void FuzzOp14(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvide
     (void)fuzzData;
     // Test SubscribeConnectionStatus
     auto subscription = channel->SubscribeConnectionStatus(
-        [](const std::string &connectionName, ConnectionStatus status, const std::string &reason) {
+        [](const std::string &connectionName, ConnectionStatus status, const ConnReason &reason) {
             // Callback - intentionally does nothing
             (void)connectionName;
             (void)status;
@@ -196,19 +196,8 @@ static void FuzzOp16(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvide
     // Subscription will be automatically cleaned up
 }
 
-static void FuzzOp17(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvider &fuzzData)
-{
-    (void)fuzzData;
-    // Test ConvertToConnectionStatus (inline function from cross_device_common.h)
-    (void)channel; // Unused in this test
-    bool isConnected = fuzzData.ConsumeBool();
-    std::string reason = GenerateFuzzString(fuzzData, FUZZ_REASON_LENGTH);
-    ConnectionStatus status = ConvertToConnectionStatus(isConnected, reason);
-    (void)status;
-}
-
 static const SoftBusChannelFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
-    FuzzOp7, FuzzOp8, FuzzOp9, FuzzOp10, FuzzOp11, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16, FuzzOp17 };
+    FuzzOp7, FuzzOp8, FuzzOp9, FuzzOp10, FuzzOp11, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16 };
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(SoftBusChannelFuzzFunction);
 
 void FuzzSoftBusChannel(FuzzedDataProvider &fuzzData)

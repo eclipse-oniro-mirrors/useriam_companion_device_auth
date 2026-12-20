@@ -102,7 +102,7 @@
 | 组件 | 策略 | 理由 |
 |------|------|------|
 | ITimeKeeper | **Fake** | `GetSystemTimeMs()` / `GetSteadyTimeMs()` 需可控时间。提供 `TestAdvanceSystemTime(ms)` |
-| IUserKeyManager | **Fake** | `GetUnlockedActiveUserkey()` + `SubscribeUnlockedActiveUserKey(callback)`。Fake 提供 `TestSetActiveUser()` 自动更新状态并通告订阅者 |
+| IUserKeyManager | **Fake** | `GetUnlockedActiveUserKey()` + `SubscribeUnlockedActiveUserKey(callback)`。Fake 提供 `TestSetActiveUser()` 自动更新状态并通告订阅者 |
 | ISystemParamManager | **Fake** | `Get/Set/WatchParam` 有状态联动。Set 自动触发 Watcher |
 | IIdmAdapter | **Fake** | `GetUserTemplates()` 有状态查询 + `SubscribeUserTemplateChange()` 回调订阅。Fake 提供 `TestSimulateTemplateChange()` |
 | ISaManagerAdapter | **Fake** | `SubscribeSystemAbility()` 捕获 listener stub。Fake 提供 `TestSimulateSaOnline/Offline()` |
@@ -123,7 +123,7 @@
 
 | 组件 | 替身位置 | 策略 | 理由 |
 |------|---------|------|------|
-| TaskRunnerManager | `test/fake/self/task_runner_manager.cpp` | **编译期 Fake** | `PostTask*` 队列收集 + `ExecuteAll()`/`EnsureAllTaskExecuted()` 同步排空。`RunningOnDefaultTaskRunner()` 永远返回 true |
+| TaskRunnerManager | `test/fake/self/task_runner_manager.cpp` | **编译期 Fake** | `PostTask*` 队列收集 + `ExecuteAll()`/`EnsureAllTaskExecuted()` 同步排空。`RunningOnResidentThread()` 恒返回 true |
 | RelativeTimer | `test/fake/self/relative_timer.cpp` | **编译期 Fake** | `Register`/`PostTask` 队列收集，每个定时器存储绝对截止时间（注册时刻 `timeProvider()` + ms）。时间源通过 `SetTimeProvider()` 链接到 MockTimeKeeper 的 `GetSteadyTimeMs()`。`EnsureAllTaskExecuted()` 仅触发已过期定时器（`当前时间 >= 截止时间`） |
 
 **关键说明**：RelativeTimer Fake 的时间源由 ModuleTestGuard 在初始化时通过 `SetTimeProvider()` 链接到 MockTimeKeeper。定时器在 `EnsureAllTaskExecuted()` 时仅当 MockTimeKeeper 的 steady time 超过其截止时间才触发。测试需在调用 `DrainAllTasks()` 前通过 `guard.GetTimeKeeper().AdvanceSteadyTime()` 推进足够时间来触发超时定时器。
@@ -420,7 +420,7 @@ guard.InjectRawMessage(connName, sent)
   → FakeChannel.TestSimulateIncomingMessage()
   → 消息路由::HandleRawMessage()
     → 伴随同步处理器::HandleIncomingMessage
-      → FakeUserKeyManager::GetUnlockedActiveUserkey() 返回预设值
+      → FakeUserKeyManager::GetUnlockedActiveUserKey() 返回预设值
       → EncodeSyncDeviceStatusReply
     → onReply → 消息路由::SendReply
       → FakeChannel::SendMessage() → 捕获伴随的回复
@@ -474,7 +474,7 @@ sptr<MockAvailableDeviceStatusCallback> callback =
 
 ### 11.4 消息路由额外属性
 
-伴随侧处理请求时，消息路由会自动从连接信息中提取远端设备 key，注入到 payload 中（`ATTR_CDA_SA_SRC_IDENTIFIER`）。但某些处理器（如伴随同步处理器）还需要 `ATTR_CDA_SA_HOST_DEVICE_KEY`，这需要在构造请求 raw message 时手动编码：
+伴随侧处理请求时，消息路由会自动从连接信息中提取远端设备 key，注入到 payload 中（`ATTR_CDA_SA_SRC_IDENTIFIER`）。但某些处理器（如伴随同步处理器）还需要主机用户的 key（`ATTR_CDA_SA_HOST_USER_ID` 与 `ATTR_CDA_SA_HOST_SUB_PROFILE_ID`），这需要在构造请求 raw message 时手动编码：
 
 ```cpp
 EncodeHostDeviceKey(request.hostDeviceKey, requestPayload);
@@ -631,7 +631,7 @@ HWTEST_F(XxxModuleTest, ScenarioE2E_001, TestSize.Level0)
 | `auth_module_test.cpp` | HostIssueTokenPreIssueFailedE2E_003 | 主机令牌颁发 PreIssue 失败 |
 | `auth_module_test.cpp` | CompanionObtainTokenFullE2E_001 | 伴随侧获取令牌 2 轮 |
 | `auth_module_test.cpp` | HostProcessObtainTokenE2E_002 | 主机处理获取令牌 2 轮 |
-| `auth_module_test.cpp` | HostProcessPreObtainTokenFailedE2E_003 | 主机 PreObtainToken 失败 |
+| `auth_module_test.cpp` | HostPreObtainTokenFailedE2E_003 | 主机 PreObtainToken 失败 |
 | `auth_module_test.cpp` | HostRemoveCompanionFullE2E_001 | 主机删除绑定完整流程 |
 | `auth_module_test.cpp` | CompanionRemoveHostBindingE2E_002 | 伴随侧删除绑定成功 |
 | `auth_module_test.cpp` | CompanionRemoveHostBindingFailedE2E_003 | 伴随侧删除绑定失败 |
@@ -647,8 +647,8 @@ HWTEST_F(XxxModuleTest, ScenarioE2E_001, TestSize.Level0)
 | `auth_module_test.cpp` | HostTokenAuthPreemptedE2E_001 | 请求抢占 — 新 TokenAuth 取消旧请求 → 旧回调 CANCELED |
 | `auth_module_test.cpp` | CompanionDelegateAuthFullFlowE2E_001 | 伴随侧 DelegateAuth 完整流程 — Begin + End 两轮 + 回调验证 |
 | `auth_module_test.cpp` | UserSwitchCancelsRequestE2E_001 | 用户切换 → 不取消活跃请求（请求保持等待状态，最终由超时机制处理） |
-| `auth_module_test.cpp` | HostTokenAuthCallbackExtraInfoVerifiedE2E_001 | 结果校验增强 — TokenAuth 回调 extraInfo 等于 HostEndTokenAuth 输出的 fwkMsg |
-| `auth_module_test.cpp` | HostDelegateAuthCallbackExtraInfoVerifiedE2E_001 | 结果校验增强 — DelegateAuth 回调 extraInfo 等于 HostEndDelegateAuth 输出的 fwkMsg |
+| `auth_module_test.cpp` | HostTokenAuthCallbackExtraInfoVerifiedE2E_001 | 结果校验增强 — TokenAuth 回调 extraInfo 等于 HostEndTokenAuth 输出的 fwkResultMessage |
+| `auth_module_test.cpp` | HostDelegateAuthCallbackExtraInfoVerifiedE2E_001 | 结果校验增强 — DelegateAuth 回调 extraInfo 等于 HostEndDelegateAuth 输出的 fwkResultMessage |
 | `timeout_module_test.cpp` | SyncDeviceStatusTimeoutE2E_001 | OutboundRequest 超时 — SyncDeviceStatus 推进时间 >60s → 回调 TIMEOUT |
 | `timeout_module_test.cpp` | TokenAuthTimeoutE2E_001 | OutboundRequest 超时 — TokenAuth 推进时间 >60s → 回调 TIMEOUT |
 | `timeout_module_test.cpp` | DelegateAuthTimeoutE2E_001 | OutboundRequest 超时 — DelegateAuth 推进时间 >60s → 回调 TIMEOUT |

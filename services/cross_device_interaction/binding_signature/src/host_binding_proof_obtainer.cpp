@@ -113,13 +113,13 @@ void HostBindingProofObtainer::HandleChallengeResolved(TemplateId templateId,
         return;
     }
 
-    HostBindingSignInput input = {};
+    HostGetBindingSignatureInput input = {};
     input.templateId = templateId;
     input.challenge = challengeResult.challenge;
-    HostBindingSignOutput output = {};
-    ResultCode ret = GetSecurityAgent().HostBindingSign(input, output);
+    HostGetBindingSignatureOutput output = {};
+    ResultCode ret = GetSecurityAgent().HostGetBindingSignature(input, output);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("HostBindingSign failed ret:%{public}d", static_cast<int32_t>(ret));
+        IAM_LOGE("HostGetBindingSignature failed ret:%{public}d", static_cast<int32_t>(ret));
         errorGuard.UpdateErrorCode(ret);
         return;
     }

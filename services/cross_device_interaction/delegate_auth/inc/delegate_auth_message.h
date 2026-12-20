@@ -31,8 +31,7 @@ namespace CompanionDeviceAuth {
 struct StartDelegateAuthRequest {
     DeviceKey hostDeviceKey {};
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
-    std::optional<std::vector<uint8_t>> selectContext;
+    std::vector<uint8_t> secMessage;
     std::optional<uint32_t> remoteTokenId;
     std::vector<int32_t> authTypes;
     std::string navigationButtonText;
@@ -47,7 +46,7 @@ struct StartDelegateAuthReply {
 // Companion -> Host
 struct SendDelegateAuthResultRequest {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Host -> Companion

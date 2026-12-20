@@ -259,7 +259,7 @@ HWTEST_F(SoftBusChannelTest, SubscribeConnectionStatus_001, TestSize.Level0)
 
     bool callbackInvoked = false;
     auto subscription = channel->SubscribeConnectionStatus(
-        [&callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { callbackInvoked = true; });
+        [&callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { callbackInvoked = true; });
 
     EXPECT_NE(subscription, nullptr);
 }
@@ -273,7 +273,7 @@ HWTEST_F(SoftBusChannelTest, SubscribeConnectionStatus_002, TestSize.Level0)
 
     bool callbackInvoked = false;
     auto subscription = channel->SubscribeConnectionStatus(
-        [&callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { callbackInvoked = true; });
+        [&callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { callbackInvoked = true; });
 
     EXPECT_EQ(subscription, nullptr);
 }
@@ -457,7 +457,7 @@ HWTEST_F(SoftBusChannelTest, CloseConnection_001, TestSize.Level0)
     auto channel = CreateChannel();
     ASSERT_NE(channel, nullptr);
 
-    channel->CloseConnection("test-connection", "test");
+    channel->CloseConnection("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 }
 
 HWTEST_F(SoftBusChannelTest, CloseConnection_002, TestSize.Level0)
@@ -467,7 +467,7 @@ HWTEST_F(SoftBusChannelTest, CloseConnection_002, TestSize.Level0)
 
     channel->connectionManager_ = nullptr;
 
-    channel->CloseConnection("test-connection", "test");
+    channel->CloseConnection("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 }
 
 HWTEST_F(SoftBusChannelTest, CheckOperationIntent_001, TestSize.Level0)
@@ -494,7 +494,7 @@ HWTEST_F(SoftBusChannelTest, CheckOperationIntent_002, TestSize.Level0)
     deviceKey.deviceId = "test-device";
     deviceKey.deviceUserId = 100;
 
-    EXPECT_CALL(mockMiscManager_, GetDeviceDeviceSelectResult(_, _, _)).WillOnce(Return(false));
+    EXPECT_CALL(mockMiscManager_, GetDeviceSelectResult(_, _, _)).WillOnce(Return(false));
 
     auto resultInvoked = std::make_shared<bool>(false);
     bool result =
@@ -513,7 +513,7 @@ HWTEST_F(SoftBusChannelTest, CheckOperationIntent_003, TestSize.Level0)
     deviceKey.deviceId = "test-device";
     deviceKey.deviceUserId = 100;
 
-    EXPECT_CALL(mockMiscManager_, GetDeviceDeviceSelectResult(_, _, _))
+    EXPECT_CALL(mockMiscManager_, GetDeviceSelectResult(_, _, _))
         .WillOnce(Invoke([&deviceKey](uint32_t, SelectPurpose, DeviceSelectResultHandler &&callback) {
             std::vector<DeviceKey> selected = { deviceKey };
             callback(selected, std::nullopt);
@@ -543,7 +543,7 @@ HWTEST_F(SoftBusChannelTest, CheckOperationIntent_004, TestSize.Level0)
     deviceKey.deviceId = "test-device";
     deviceKey.deviceUserId = 100;
 
-    EXPECT_CALL(mockMiscManager_, GetDeviceDeviceSelectResult(_, _, _))
+    EXPECT_CALL(mockMiscManager_, GetDeviceSelectResult(_, _, _))
         .WillOnce(Invoke([](uint32_t, SelectPurpose, DeviceSelectResultHandler &&callback) {
             std::vector<DeviceKey> selected;
             callback(selected, std::nullopt);
@@ -578,7 +578,7 @@ HWTEST_F(SoftBusChannelTest, CheckOperationIntent_005, TestSize.Level0)
     otherDevice.deviceId = "other-device";
     otherDevice.deviceUserId = 200;
 
-    EXPECT_CALL(mockMiscManager_, GetDeviceDeviceSelectResult(_, _, _))
+    EXPECT_CALL(mockMiscManager_, GetDeviceSelectResult(_, _, _))
         .WillOnce(Invoke([&otherDevice](uint32_t, SelectPurpose, DeviceSelectResultHandler &&callback) {
             std::vector<DeviceKey> selected = { otherDevice };
             callback(selected, std::nullopt);
@@ -603,7 +603,7 @@ HWTEST_F(SoftBusChannelTest, OnRemoteDisconnect_001, TestSize.Level0)
     auto channel = CreateChannel();
     ASSERT_NE(channel, nullptr);
 
-    channel->OnRemoteDisconnect("test-connection", "test-reason");
+    channel->OnRemoteDisconnect("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test-reason"));
 }
 
 HWTEST_F(SoftBusChannelTest, OnRemoteDisconnect_002, TestSize.Level0)
@@ -613,7 +613,7 @@ HWTEST_F(SoftBusChannelTest, OnRemoteDisconnect_002, TestSize.Level0)
 
     channel->connectionManager_ = nullptr;
 
-    channel->OnRemoteDisconnect("test-connection", "test-reason");
+    channel->OnRemoteDisconnect("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test-reason"));
 }
 
 } // namespace

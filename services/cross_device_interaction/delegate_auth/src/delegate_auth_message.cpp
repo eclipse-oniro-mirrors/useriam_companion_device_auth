@@ -30,7 +30,7 @@ void EncodeStartDelegateAuthRequest(const StartDelegateAuthRequest &request, Att
 {
     EncodeHostDeviceKey(request.hostDeviceKey, attributes);
     EncodeCompanionUserKey(request.companionUserKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
     if (request.remoteTokenId.has_value()) {
         attributes.SetUint32Value(Attributes::ATTR_CDA_SA_REMOTE_TOKEN_ID, request.remoteTokenId.value());
     }
@@ -49,8 +49,8 @@ std::optional<StartDelegateAuthRequest> DecodeStartDelegateAuthRequest(const Att
     auto companionUserKeyOpt = DecodeCompanionUserKey(attributes);
     ENSURE_OR_RETURN_VAL(companionUserKeyOpt.has_value(), std::nullopt);
     request.companionUserKey = *companionUserKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     uint32_t remoteTokenId = 0;
     if (attributes.GetUint32Value(Attributes::ATTR_CDA_SA_REMOTE_TOKEN_ID, remoteTokenId)) {
         request.remoteTokenId = remoteTokenId;
@@ -88,7 +88,7 @@ std::optional<StartDelegateAuthReply> DecodeStartDelegateAuthReply(const Attribu
 void EncodeSendDelegateAuthResultRequest(const SendDelegateAuthResultRequest &request, Attributes &attributes)
 {
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(request.result));
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<SendDelegateAuthResultRequest> DecodeSendDelegateAuthResultRequest(const Attributes &attributes)
@@ -101,8 +101,8 @@ std::optional<SendDelegateAuthResultRequest> DecodeSendDelegateAuthResultRequest
     if (request.result != ResultCode::SUCCESS) {
         return request;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return request;
 }
 

@@ -25,12 +25,13 @@
 
 #include "adapter_manager.h"
 #include "add_companion_message.h"
+#include "business_id_util.h"
 #include "cda_json_helper.h"
 #include "common_defines.h"
 #include "common_message.h"
+#include "companion_device_auth_ffi_util.h"
 #include "companion_icon_store.h"
 #include "companion_manager.h"
-#include "enum_converter.h"
 #include "error_guard.h"
 #include "fwk_common.h"
 #include "misc_manager.h"
@@ -45,11 +46,11 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
-HostAddCompanionRequest::HostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg,
+HostAddCompanionRequest::HostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage,
     uint32_t tokenId, const std::string &additionalInfo, FwkResultCallback &&requestCallback)
     : OutboundRequest(RequestType::HOST_ADD_COMPANION_REQUEST, ConnectionMode::FOREGROUND, scheduleId,
           DEFAULT_REQUEST_TIMEOUT_MS),
-      fwkMsg_(fwkMsg),
+      fwkMessage_(fwkMessage),
       tokenId_(tokenId),
       additionalInfo_(additionalInfo),
       requestCallback_(std::move(requestCallback))
@@ -78,7 +79,9 @@ void HostAddCompanionRequest::ParseAdditionalInfo()
     }
 
     std::vector<BusinessId> parsedIds = ParseBusinessIdsFromJson(*it);
-    ValidateAndFilterBusinessIds(parsedIds);
+    // Validation needs the peer's announced support set, which only exists after device selection;
+    // the parsed ids are filtered in HandleDeviceSelectResult before they are written after add companion.
+    enabledBusinessIdsFromAdditionalInfo_ = std::move(parsedIds);
 }
 
 std::vector<BusinessId> HostAddCompanionRequest::ParseBusinessIdsFromJson(const nlohmann::json &businessIdsArray)
@@ -92,33 +95,23 @@ std::vector<BusinessId> HostAddCompanionRequest::ParseBusinessIdsFromJson(const 
     return parsedIds;
 }
 
-void HostAddCompanionRequest::ValidateAndFilterBusinessIds(const std::vector<BusinessId> &parsedIds)
+void HostAddCompanionRequest::ValidateAndFilterBusinessIds(const DeviceStatus &deviceStatus)
 {
-    auto deviceKey = GetPeerDeviceKey();
-    if (!deviceKey.has_value()) {
-        IAM_LOGW("%{public}s peer device key not available yet, keeping all parsed business IDs", GetDescription());
-        enabledBusinessIdsFromAdditionalInfo_ = parsedIds;
+    if (enabledBusinessIdsFromAdditionalInfo_.empty()) {
         return;
     }
 
-    auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(*deviceKey);
-    if (!deviceStatus.has_value()) {
-        IAM_LOGW("%{public}s failed to get device status, keeping all parsed business IDs", GetDescription());
-        enabledBusinessIdsFromAdditionalInfo_ = parsedIds;
-        return;
-    }
-
-    const auto &supportedIds = deviceStatus->supportedBusinessIds;
-    for (const auto &id : parsedIds) {
-        if (std::find(supportedIds.begin(), supportedIds.end(), id) != supportedIds.end()) {
-            enabledBusinessIdsFromAdditionalInfo_.push_back(id);
-            IAM_LOGI("%{public}s enabled business id: %{public}d is valid", GetDescription(), static_cast<int32_t>(id));
-        } else {
+    auto localProfile = GetCrossDeviceCommManager().GetLocalDeviceProfile();
+    std::vector<BusinessId> validIds = FilterEnabledBusinessIds(enabledBusinessIdsFromAdditionalInfo_,
+        localProfile.hostSupportedBusinessIds, deviceStatus.supportedBusinessIds);
+    for (const auto &id : enabledBusinessIdsFromAdditionalInfo_) {
+        if (std::find(validIds.begin(), validIds.end(), id) == validIds.end()) {
             IAM_LOGE("%{public}s enabled business id: %{public}d is not supported, skipping", GetDescription(),
                 static_cast<int32_t>(id));
         }
     }
 
+    enabledBusinessIdsFromAdditionalInfo_ = std::move(validIds);
     std::vector<int32_t> businessIdValues;
     for (const auto &id : enabledBusinessIdsFromAdditionalInfo_) {
         businessIdValues.push_back(static_cast<int32_t>(id));
@@ -131,7 +124,7 @@ bool HostAddCompanionRequest::OnStart([[maybe_unused]] ErrorGuard &errorGuard)
 {
     GetCompanionManager().ReconcileWithSecurityAgent();
 
-    bool selectorSet = GetMiscManager().GetDeviceDeviceSelectResult(tokenId_, SelectPurpose::SELECT_ADD_DEVICE,
+    bool selectorSet = GetMiscManager().GetDeviceSelectResult(tokenId_, SelectPurpose::SELECT_ADD_DEVICE,
         [weakSelf = weak_from_this()](const std::vector<DeviceKey> &selectedDevices,
             const std::optional<std::vector<uint8_t>> &selectionContext) {
             auto self = weakSelf.lock();
@@ -189,6 +182,8 @@ void HostAddCompanionRequest::HandleDeviceSelectResult(const std::vector<DeviceK
     ENSURE_OR_RETURN_DESC(GetDescription(), status->freshBindingProtocolId != ProtocolId::INVALID);
     selectedProtocolId_ = status->freshBindingProtocolId;
 
+    ValidateAndFilterBusinessIds(*status);
+
     if (!OpenConnection()) {
         IAM_LOGE("%{public}s OpenConnection failed", GetDescription());
         errorGuard.UpdateErrorCode(ResultCode::COMMUNICATION_ERROR);
@@ -218,23 +213,25 @@ void HostAddCompanionRequest::OnConnected()
     ENSURE_OR_RETURN_DESC(GetDescription(), *secureProtocolIdOpt != SecureProtocolId::INVALID);
     secureProtocolId_ = *secureProtocolIdOpt;
 
-    bool captureRet = ValidateAndSelectProtocol();
-    ENSURE_OR_RETURN_DESC(GetDescription(), captureRet);
+    if (!ValidateSelectedProtocol()) {
+        errorGuard.UpdateErrorCode(ResultCode::PROTOCOL_NEGOTIATION_FAILED);
+        return;
+    }
 
     eventCollector_.SetHostUserKey(UserKey { hostDeviceKey_.deviceUserId, hostDeviceKey_.deviceSubProfileId });
     eventCollector_.SetCompanionDeviceKey(*peerDeviceKeyOpt);
     eventCollector_.SetConnectionName(GetConnectionName());
     eventCollector_.SetScheduleId(GetScheduleId());
 
-    std::vector<uint8_t> initKeyNegotiationRequest;
-    ResultCode ret = SecurityAgentGetInitKeyNegotiationRequest(initKeyNegotiationRequest);
+    std::vector<uint8_t> initKeyNegotiationRequestSecMessage;
+    ResultCode ret = CallHostGetInitKeyNegotiation(initKeyNegotiationRequestSecMessage);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s SecurityAgentGetInitKeyNegotiationRequest failed", GetDescription());
+        IAM_LOGE("%{public}s CallHostGetInitKeyNegotiation failed", GetDescription());
         errorGuard.UpdateErrorCode(ret);
         return;
     }
 
-    ret = SendInitKeyNegotiationRequest(initKeyNegotiationRequest);
+    ret = SendInitKeyNegotiationRequest(initKeyNegotiationRequestSecMessage);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s SendInitKeyNegotiationRequest failed", GetDescription());
         errorGuard.UpdateErrorCode(ret);
@@ -253,7 +250,7 @@ std::optional<SecureProtocolId> HostAddCompanionRequest::QuerySecureProtocolId(c
     return GetCrossDeviceCommManager().HostGetSecureProtocolId(peerDeviceKey);
 }
 
-bool HostAddCompanionRequest::ValidateAndSelectProtocol()
+bool HostAddCompanionRequest::ValidateSelectedProtocol()
 {
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), selectedProtocolId_ != ProtocolId::INVALID, false);
 
@@ -270,33 +267,34 @@ bool HostAddCompanionRequest::ValidateAndSelectProtocol()
     return true;
 }
 
-ResultCode HostAddCompanionRequest::SecurityAgentGetInitKeyNegotiationRequest(
-    std::vector<uint8_t> &initKeyNegotiationRequest)
+ResultCode HostAddCompanionRequest::CallHostGetInitKeyNegotiation(
+    std::vector<uint8_t> &initKeyNegotiationRequestSecMessage)
 {
-    HostGetInitKeyNegotiationRequestInput input = {
+    HostGetInitKeyNegotiationInput input = {
         .requestId = GetRequestId(),
         .secureProtocolId = secureProtocolId_,
         .selectedProtocolId = selectedProtocolId_,
     };
-    HostGetInitKeyNegotiationRequestOutput output = {};
-    ResultCode ret = GetSecurityAgent().HostGetInitKeyNegotiationRequest(input, output);
+    HostGetInitKeyNegotiationOutput output = {};
+    ResultCode ret = GetSecurityAgent().HostGetInitKeyNegotiation(input, output);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s HostGetInitKeyNegotiationRequest failed ret=%{public}d", GetDescription(), ret);
+        IAM_LOGE("%{public}s HostGetInitKeyNegotiation failed ret=%{public}d", GetDescription(), ret);
         return ret;
     }
-    needCancelCompanionAdd_ = true;
-    initKeyNegotiationRequest = std::move(output.initKeyNegotiationRequest);
+    needCancelAddCompanion_ = true;
+    initKeyNegotiationRequestSecMessage = std::move(output.secMessage);
     return ResultCode::SUCCESS;
 }
 
-ResultCode HostAddCompanionRequest::SendInitKeyNegotiationRequest(const std::vector<uint8_t> &initKeyNegotiationRequest)
+ResultCode HostAddCompanionRequest::SendInitKeyNegotiationRequest(
+    const std::vector<uint8_t> &initKeyNegotiationRequestSecMessage)
 {
     InitKeyNegotiationRequest initRequest { .hostDeviceKey = hostDeviceKey_,
         .selectedProtocolId = selectedProtocolId_,
-        .extraInfo = initKeyNegotiationRequest };
+        .secMessage = initKeyNegotiationRequestSecMessage };
     Attributes request = {};
     EncodeInitKeyNegotiationRequest(initRequest, request);
-    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_INIT_KEY_NEG_REPLY);
+    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_INIT_KEY_NEGOTIATION_REPLY);
     bool sendRet = SendMessage(MessageType::INIT_KEY_NEGOTIATION, std::move(request),
         [weakSelf = weak_from_this()](const Attributes &reply) {
             auto self = weakSelf.lock();
@@ -315,14 +313,9 @@ std::weak_ptr<OutboundRequest> HostAddCompanionRequest::GetWeakPtr()
     return weak_from_this();
 }
 
-bool HostAddCompanionRequest::RequireSyncedDevice() const
-{
-    return true;
-}
-
 void HostAddCompanionRequest::HandleInitKeyNegotiationReply(const Attributes &reply)
 {
-    eventCollector_.ExitWait(HostAddCompanionStages::DONE_INIT_KEY_NEG_REPLY);
+    eventCollector_.ExitWait(HostAddCompanionStages::DONE_INIT_KEY_NEGOTIATION_REPLY);
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
     if (IsFinished()) {
@@ -345,18 +338,18 @@ void HostAddCompanionRequest::HandleInitKeyNegotiationReply(const Attributes &re
     auto companionDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC(GetDescription(), companionDeviceKey.has_value());
 
-    std::vector<uint8_t> addHostBindingRequest;
-    bool ret = BeginAddCompanion(initReply, addHostBindingRequest, errorGuard);
+    std::vector<uint8_t> beginAddHostBindingRequestSecMessage;
+    bool ret = BeginAddCompanion(initReply, beginAddHostBindingRequestSecMessage, errorGuard);
     ENSURE_OR_RETURN_DESC(GetDescription(), ret);
     // clang-format off
     BeginAddHostBindingRequest beginRequest = {
         .companionUserKey = UserKey { companionDeviceKey->deviceUserId, companionDeviceKey->deviceSubProfileId },
-        .extraInfo = std::move(addHostBindingRequest)
+        .secMessage = std::move(beginAddHostBindingRequestSecMessage)
     };
     // clang-format on
     Attributes request = {};
     EncodeBeginAddHostBindingRequest(beginRequest, request);
-    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_BEGIN_ADD_BINDING_REPLY);
+    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_BEGIN_ADD_HOST_BINDING_REPLY);
 
     bool sendRet = SendMessage(MessageType::BEGIN_ADD_HOST_BINDING, std::move(request),
         [weakSelf = weak_from_this()](const Attributes &message) {
@@ -372,33 +365,34 @@ void HostAddCompanionRequest::HandleInitKeyNegotiationReply(const Attributes &re
     errorGuard.Cancel();
 }
 
-bool HostAddCompanionRequest::BuildBeginAddCompanionParams(const InitKeyNegotiationReply &reply,
-    BeginAddCompanionParams &params) const
+bool HostAddCompanionRequest::BuildBeginAddCompanionInput(const InitKeyNegotiationReply &reply,
+    HostBeginAddCompanionInput &input) const
 {
     auto companionDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_VAL(companionDeviceKey.has_value(), false);
-    params.requestId = GetRequestId();
-    params.scheduleId = GetScheduleId();
-    params.hostDeviceKey = hostDeviceKey_;
-    params.companionDeviceKey = *companionDeviceKey;
-    params.fwkMsg = fwkMsg_;
-    params.secureProtocolId = secureProtocolId_;
+    input.requestId = GetRequestId();
+    input.scheduleId = GetScheduleId();
+    input.hostDeviceKey = hostDeviceKey_;
+    input.companionDeviceKey = *companionDeviceKey;
+    input.fwkMessage = fwkMessage_;
+    input.secureProtocolId = secureProtocolId_;
     auto localProfile = GetCrossDeviceCommManager().GetLocalDeviceProfile();
-    params.hostCapabilityList = localProfile.hostCapabilities;
-    params.hostProtocolIdList = { selectedProtocolId_ };
+    input.hostCapabilityList = CapabilityConverter::ToUnderlyingVec(localProfile.hostCapabilities);
+    input.hostProtocolIdList = { ProtocolIdConverter::ToUnderlying(selectedProtocolId_) };
     ENSURE_OR_RETURN_VAL(GetCrossDeviceCommManager().GetDeviceStatus(*companionDeviceKey).has_value(), false);
-    params.initKeyNegotiationReply = reply.extraInfo;
+    input.secMessage = reply.secMessage;
     return true;
 }
 
 bool HostAddCompanionRequest::BeginAddCompanion(const InitKeyNegotiationReply &reply,
-    std::vector<uint8_t> &addHostBindingRequest, ErrorGuard &errorGuard)
+    std::vector<uint8_t> &beginAddHostBindingRequestSecMessage, ErrorGuard &errorGuard)
 {
-    BeginAddCompanionParams params;
-    bool buildOk = BuildBeginAddCompanionParams(reply, params);
+    HostBeginAddCompanionInput input;
+    bool buildOk = BuildBeginAddCompanionInput(reply, input);
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), buildOk, false);
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = GetCompanionManager().BeginAddCompanion(params, addHostBindingRequest, selectedAlgorithmsList);
+    ResultCode ret =
+        GetCompanionManager().BeginAddCompanion(input, beginAddHostBindingRequestSecMessage, selectedAlgorithmsList);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s BeginAddCompanion failed ret=%{public}d", GetDescription(), ret);
         errorGuard.UpdateErrorCode(ret);
@@ -410,7 +404,7 @@ bool HostAddCompanionRequest::BeginAddCompanion(const InitKeyNegotiationReply &r
 
 void HostAddCompanionRequest::HandleBeginAddHostBindingReply(const Attributes &reply)
 {
-    eventCollector_.ExitWait(HostAddCompanionStages::DONE_BEGIN_ADD_BINDING_REPLY);
+    eventCollector_.ExitWait(HostAddCompanionStages::DONE_BEGIN_ADD_HOST_BINDING_REPLY);
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
     if (IsFinished()) {
@@ -429,7 +423,7 @@ void HostAddCompanionRequest::HandleBeginAddHostBindingReply(const Attributes &r
         return;
     }
 
-    ResultCode endRet = EndAddCompanion(*beginReplyOpt, addCompanionFwkMsg_);
+    ResultCode endRet = EndAddCompanion(*beginReplyOpt, fwkResultMessage_);
     if (endRet != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s EndAddCompanion failed", GetDescription());
         errorGuard.UpdateErrorCode(endRet);
@@ -455,7 +449,8 @@ std::optional<PersistedCompanionStatus> HostAddCompanionRequest::BuildPersistedC
     }
 
     PersistedCompanionStatus companionStatus = {};
-    companionStatus.hostUserKey.userId = hostDeviceKey_.deviceUserId;
+    // The companion manager compares this key as a whole (sub-profile id included) with the active user key.
+    companionStatus.hostUserKey = hostDeviceKey_.AsUserKey();
     companionStatus.companionDeviceKey = *companionDeviceKey;
     companionStatus.deviceModelInfo = deviceStatus.deviceModelInfo;
     companionStatus.deviceUserName = deviceStatus.deviceUserName;
@@ -468,31 +463,32 @@ std::optional<PersistedCompanionStatus> HostAddCompanionRequest::BuildPersistedC
     return companionStatus;
 }
 
-EndAddCompanionInput HostAddCompanionRequest::BuildEndAddCompanionInput(const PersistedCompanionStatus &companionStatus,
-    const DeviceStatus &deviceStatus, const std::vector<uint8_t> &addHostBindingReply)
+HostEndAddCompanionInput HostAddCompanionRequest::BuildEndAddCompanionInput(
+    const PersistedCompanionStatus &companionStatus, const DeviceStatus &deviceStatus,
+    const std::vector<uint8_t> &beginAddHostBindingReplySecMessage)
 {
-    EndAddCompanionInput input = {};
+    HostEndAddCompanionInput input = {};
     input.requestId = GetRequestId();
     input.companionStatus = companionStatus;
     input.secureProtocolId = secureProtocolId_;
     input.supportedBusinessIds = deviceStatus.supportedBusinessIds;
-    input.addHostBindingReply = addHostBindingReply;
+    input.secMessage = beginAddHostBindingReplySecMessage;
     return input;
 }
 
-void HostAddCompanionRequest::ProcessEndAddCompanionOutput(const EndAddCompanionOutput &output,
-    std::vector<uint8_t> &fwkMsg)
+void HostAddCompanionRequest::ProcessEndAddCompanionOutput(const HostEndAddCompanionOutput &output,
+    std::vector<uint8_t> &fwkResultMessage)
 {
-    needCancelCompanionAdd_ = false;
+    needCancelAddCompanion_ = false;
     auto templateId = output.templateId;
     ENSURE_OR_RETURN_DESC(GetDescription(), templateId != 0);
     templateId_ = templateId;
     desc_.SetTemplateId(templateId);
 
-    fwkMsg = output.fwkMsg;
-    pendingTokenData_ = output.tokenData;
-    tokenAuthAtl_ = output.tokenAtl;
-    enrolledCapabilityList_ = output.enrolledCapabilityList;
+    fwkResultMessage = output.fwkResultMessage;
+    endAddHostBindingRequestSecMessage_ = output.secMessage;
+    tokenAuthAtl_ = output.tokenAuthAtl;
+    enrolledCapabilityList_ = CapabilityConverter::FromUnderlyingVec(output.enrolledCapabilityList);
 
     eventCollector_.SetTemplateIdList({ templateId });
     eventCollector_.SetAtl(output.maxAtl);
@@ -510,7 +506,8 @@ void HostAddCompanionRequest::ProcessEndAddCompanionOutput(const EndAddCompanion
     }
 }
 
-ResultCode HostAddCompanionRequest::EndAddCompanion(const BeginAddHostBindingReply &reply, std::vector<uint8_t> &fwkMsg)
+ResultCode HostAddCompanionRequest::EndAddCompanion(const BeginAddHostBindingReply &reply,
+    std::vector<uint8_t> &fwkResultMessage)
 {
     auto companionDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), companionDeviceKey.has_value(), ResultCode::GENERAL_ERROR);
@@ -521,21 +518,21 @@ ResultCode HostAddCompanionRequest::EndAddCompanion(const BeginAddHostBindingRep
     auto companionStatusOpt = BuildPersistedCompanionStatus(*deviceStatus);
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), companionStatusOpt.has_value(), ResultCode::GENERAL_ERROR);
 
-    EndAddCompanionInput input = BuildEndAddCompanionInput(*companionStatusOpt, *deviceStatus, reply.extraInfo);
-    EndAddCompanionOutput output = {};
+    HostEndAddCompanionInput input = BuildEndAddCompanionInput(*companionStatusOpt, *deviceStatus, reply.secMessage);
+    HostEndAddCompanionOutput output = {};
     ResultCode ret = GetCompanionManager().EndAddCompanion(input, output);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s EndAddCompanion failed ret=%{public}d", GetDescription(), ret);
         return ret;
     }
-    enrollmentSucceeded_ = true;
+    addCompanionSucceeded_ = true;
 
-    ProcessEndAddCompanionOutput(output, fwkMsg);
+    ProcessEndAddCompanionOutput(output, fwkResultMessage);
     if (companionIcon_.has_value()) {
-        // The binding is already persisted; an icon write failure must not flip the enrollment result.
+        // The binding is already persisted; an icon write failure must not flip the add companion result.
         ResultCode saveRet = SaveIcon(hostDeviceKey_.deviceUserId, *companionIcon_);
         if (saveRet != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s SaveIcon failed ret=%{public}d, keep enrollment result", GetDescription(),
+            IAM_LOGE("%{public}s SaveIcon failed ret=%{public}d, keep add companion result", GetDescription(),
                 static_cast<int32_t>(saveRet));
         }
     }
@@ -550,11 +547,12 @@ bool HostAddCompanionRequest::SendEndAddHostBindingRequest(ResultCode result)
     EndAddHostBindingRequest requestMsg = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionDeviceKey->deviceUserId, companionDeviceKey->deviceSubProfileId },
         .result = result,
-        .extraInfo = std::move(pendingTokenData_) }; // Contains encrypted token data (non-empty only when successful)
-    pendingTokenData_.clear();
+        .secMessage = std::move(
+            endAddHostBindingRequestSecMessage_) }; // Contains encrypted token data (non-empty when successful)
+    endAddHostBindingRequestSecMessage_.clear();
     Attributes request = {};
     EncodeEndAddHostBindingRequest(requestMsg, request);
-    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_END_ADD_BINDING_REPLY);
+    eventCollector_.EnterWait(HostAddCompanionStages::WAIT_END_ADD_HOST_BINDING_REPLY);
 
     bool sendRet = SendMessage(MessageType::END_ADD_HOST_BINDING, std::move(request),
         [weakSelf = weak_from_this()](const Attributes &message) {
@@ -571,7 +569,7 @@ bool HostAddCompanionRequest::SendEndAddHostBindingRequest(ResultCode result)
 
 void HostAddCompanionRequest::HandleEndAddHostBindingReply(const Attributes &reply)
 {
-    eventCollector_.ExitWait(HostAddCompanionStages::DONE_END_ADD_BINDING_REPLY);
+    eventCollector_.ExitWait(HostAddCompanionStages::DONE_END_ADD_HOST_BINDING_REPLY);
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
     if (IsFinished()) {
@@ -586,8 +584,8 @@ void HostAddCompanionRequest::HandleEndAddHostBindingReply(const Attributes &rep
     const auto &replyMsg = *replyMsgOpt;
 
     if (replyMsg.result != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s token distribution failed result=%{public}d, but enrollment succeeded", GetDescription(),
-            static_cast<int32_t>(replyMsg.result));
+        IAM_LOGE("%{public}s token distribution failed result=%{public}d, but add companion succeeded",
+            GetDescription(), static_cast<int32_t>(replyMsg.result));
         errorGuard.Cancel();
         CompleteWithSuccess();
         return;
@@ -609,19 +607,9 @@ void HostAddCompanionRequest::HandleEndAddHostBindingReply(const Attributes &rep
     CompleteWithSuccess();
 }
 
-void HostAddCompanionRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo)
+void HostAddCompanionRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)
 {
-    if (requestCallback_ == nullptr) {
-        IAM_LOGI("%{public}s callback already sent", GetDescription());
-        return;
-    }
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
-        [cb = std::move(requestCallback_), result, extra = extraInfo]() mutable {
-            if (cb) {
-                cb(result, extra);
-            }
-        });
-    requestCallback_ = nullptr;
+    BaseRequest::InvokeCallback(result, fwkResultMessage, requestCallback_);
 }
 
 void HostAddCompanionRequest::CompleteWithError(ResultCode result)
@@ -631,27 +619,25 @@ void HostAddCompanionRequest::CompleteWithError(ResultCode result)
     }
     IAM_LOGE("%{public}s complete with error: %{public}d", GetDescription(), result);
 
-    // After enrollment succeeded, token distribution failure is non-critical per spec
-    if (enrollmentSucceeded_) {
-        IAM_LOGI("%{public}s enrollment succeeded, complete with success", GetDescription());
-        InvokeCallback(ResultCode::SUCCESS, addCompanionFwkMsg_);
-        needCancelCompanionAdd_ = false;
-        eventCollector_.Report(ResultCode::SUCCESS);
-        Destroy();
+    // After add companion succeeded, token distribution failure is non-critical per spec
+    if (addCompanionSucceeded_) {
+        IAM_LOGI("%{public}s add companion succeeded, complete with success", GetDescription());
+        InvokeCallback(ResultCode::SUCCESS, fwkResultMessage_);
+        needCancelAddCompanion_ = false;
+        ReportAndDestroy(ResultCode::SUCCESS);
         return;
     }
 
-    if (needCancelCompanionAdd_) {
-        HostCancelAddCompanionInput input { GetRequestId() };
-        ResultCode ret = GetSecurityAgent().HostCancelAddCompanion(input);
+    if (needCancelAddCompanion_) {
+        CancelRequestInput input { GetRequestId() };
+        ResultCode ret = GetSecurityAgent().CancelRequest(input);
         if (ret != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s HostCancelAddCompanion failed ret=%{public}d", GetDescription(), ret);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), ret);
         }
-        needCancelCompanionAdd_ = false;
+        needCancelAddCompanion_ = false;
     }
     InvokeCallback(result, {});
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void HostAddCompanionRequest::CompleteWithSuccess()
@@ -660,10 +646,9 @@ void HostAddCompanionRequest::CompleteWithSuccess()
         return;
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
-    InvokeCallback(ResultCode::SUCCESS, addCompanionFwkMsg_);
-    needCancelCompanionAdd_ = false;
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    InvokeCallback(ResultCode::SUCCESS, fwkResultMessage_);
+    needCancelAddCompanion_ = false;
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t HostAddCompanionRequest::GetMaxConcurrency() const
@@ -671,8 +656,7 @@ uint32_t HostAddCompanionRequest::GetMaxConcurrency() const
     return 1; // Spec: max 1 concurrent HostAddCompanionRequest
 }
 
-bool HostAddCompanionRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostAddCompanionRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new HostAddCompanionRequest preempts existing one
     if (newRequest.GetRequestType() == RequestType::HOST_ADD_COMPANION_REQUEST) {

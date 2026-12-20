@@ -49,7 +49,7 @@ public:
     virtual uint64_t GetNextGlobalId() = 0;
     virtual bool SetDeviceSelectCallback(uint32_t tokenId,
         const sptr<IIpcDeviceSelectCallback> &deviceSelectCallback) = 0;
-    virtual bool GetDeviceDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
+    virtual bool GetDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
         DeviceSelectResultHandler &&resultHandler) = 0;
     virtual void ClearDeviceSelectCallback(uint32_t tokenId) = 0;
     virtual bool SetPasscodePromptCallback(uint32_t tokenId,

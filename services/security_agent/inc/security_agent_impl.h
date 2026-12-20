@@ -34,15 +34,15 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
-class SecurityAgentImpl : public ISecurityAgent {
+class SecurityAgentImpl : public std::enable_shared_from_this<SecurityAgentImpl>, public ISecurityAgent {
 public:
     static std::shared_ptr<ISecurityAgent> Create();
     ~SecurityAgentImpl() override = default;
 
     // Framework interaction
-    ResultCode SetActiveUser(const SetActiveUserInput &input) override;
-    ResultCode HostGetExecutorInfo(HostGetExecutorInfoOutput &output) override;
-    ResultCode HostOnRegisterFinish(const RegisterFinishInput &input) override;
+    ResultCode SyncUserKeys(const SyncUserKeysInput &input) override;
+    ResultCode GetExecutorInfo(GetExecutorInfoOutput &output) override;
+    ResultCode OnRegisterFinish(const OnRegisterFinishInput &input) override;
     ResultCode HostGetPersistedCompanionStatus(const HostGetPersistedCompanionStatusInput &input,
         HostGetPersistedCompanionStatusOutput &output) override;
     ResultCode CompanionGetPersistedHostBindingStatus(const CompanionGetPersistedHostBindingStatusInput &input,
@@ -53,18 +53,16 @@ public:
         HostBeginCompanionCheckOutput &output) override;
     ResultCode HostEndCompanionCheck(const HostEndCompanionCheckInput &input,
         HostEndCompanionCheckOutput &output) override;
-    ResultCode HostCancelCompanionCheck(const HostCancelCompanionCheckInput &input) override;
 
     ResultCode CompanionProcessCheck(const CompanionProcessCheckInput &input,
         CompanionProcessCheckOutput &output) override;
 
     // Add companion device (binding)
-    ResultCode HostGetInitKeyNegotiationRequest(const HostGetInitKeyNegotiationRequestInput &input,
-        HostGetInitKeyNegotiationRequestOutput &output) override;
+    ResultCode HostGetInitKeyNegotiation(const HostGetInitKeyNegotiationInput &input,
+        HostGetInitKeyNegotiationOutput &output) override;
     ResultCode HostBeginAddCompanion(const HostBeginAddCompanionInput &input,
         HostBeginAddCompanionOutput &output) override;
     ResultCode HostEndAddCompanion(const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output) override;
-    ResultCode HostCancelAddCompanion(const HostCancelAddCompanionInput &input) override;
 
     ResultCode CompanionInitKeyNegotiation(const CompanionInitKeyNegotiationInput &input,
         CompanionInitKeyNegotiationOutput &output) override;
@@ -81,36 +79,30 @@ public:
     ResultCode HostBeginDelegateAuth(const HostBeginDelegateAuthInput &input,
         HostBeginDelegateAuthOutput &output) override;
     ResultCode HostEndDelegateAuth(const HostEndDelegateAuthInput &input, HostEndDelegateAuthOutput &output) override;
-    ResultCode HostCancelDelegateAuth(const HostCancelDelegateAuthInput &input) override;
 
-    ResultCode CompanionBeginDelegateAuth(const CompanionDelegateAuthBeginInput &input,
-        CompanionDelegateAuthBeginOutput &output) override;
-    ResultCode CompanionEndDelegateAuth(const CompanionDelegateAuthEndInput &input,
-        CompanionDelegateAuthEndOutput &output) override;
+    ResultCode CompanionBeginDelegateAuth(const CompanionBeginDelegateAuthInput &input,
+        CompanionBeginDelegateAuthOutput &output) override;
+    ResultCode CompanionEndDelegateAuth(const CompanionEndDelegateAuthInput &input,
+        CompanionEndDelegateAuthOutput &output) override;
 
     // Issue token
     ResultCode HostPreIssueToken(const HostPreIssueTokenInput &input, HostPreIssueTokenOutput &output) override;
     ResultCode HostBeginIssueToken(const HostBeginIssueTokenInput &input, HostBeginIssueTokenOutput &output) override;
     ResultCode HostEndIssueToken(const HostEndIssueTokenInput &input, HostEndIssueTokenOutput &output) override;
-    ResultCode HostCancelIssueToken(const HostCancelIssueTokenInput &input) override;
 
     ResultCode CompanionPreIssueToken(const CompanionPreIssueTokenInput &input,
         CompanionPreIssueTokenOutput &output) override;
     ResultCode CompanionProcessIssueToken(const CompanionProcessIssueTokenInput &input,
         CompanionProcessIssueTokenOutput &output) override;
-    ResultCode CompanionCancelIssueToken(const CompanionCancelIssueTokenInput &input) override;
 
     // Obtain token
-    ResultCode HostProcessPreObtainToken(const HostProcessPreObtainTokenInput &input,
-        HostProcessPreObtainTokenOutput &output) override;
+    ResultCode HostPreObtainToken(const HostPreObtainTokenInput &input, HostPreObtainTokenOutput &output) override;
     ResultCode HostProcessObtainToken(const HostProcessObtainTokenInput &input,
         HostProcessObtainTokenOutput &output) override;
-    ResultCode HostCancelObtainToken(const HostCancelObtainTokenInput &input) override;
 
     ResultCode CompanionBeginObtainToken(const CompanionBeginObtainTokenInput &input,
         CompanionBeginObtainTokenOutput &output) override;
     ResultCode CompanionEndObtainToken(const CompanionEndObtainTokenInput &input) override;
-    ResultCode CompanionCancelObtainToken(const CompanionCancelObtainTokenInput &input) override;
 
     // Token auth
     ResultCode HostBeginTokenAuth(const HostBeginTokenAuthInput &input, HostBeginTokenAuthOutput &output) override;
@@ -128,12 +120,17 @@ public:
     ResultCode HostUpdateCompanionStatus(const HostUpdateCompanionStatusInput &input) override;
     ResultCode HostUpdateCompanionEnabledBusinessIds(const HostUpdateCompanionEnabledBusinessIdsInput &input) override;
     ResultCode HostSetCompanionInvalid(const HostSetCompanionInvalidInput &input) override;
-    ResultCode HostBindingSign(const HostBindingSignInput &input, HostBindingSignOutput &output) override;
+    ResultCode HostGetBindingSignature(const HostGetBindingSignatureInput &input,
+        HostGetBindingSignatureOutput &output) override;
     ResultCode CompanionGenerateBindingSignatureChallenge(
         CompanionGenerateBindingSignatureChallengeOutput &output) override;
-    ResultCode CompanionPurgeBindingSignatureChallenge(const std::vector<uint8_t> &challenge) override;
+    ResultCode CompanionPurgeBindingSignatureChallenge(
+        const CompanionPurgeBindingSignatureChallengeInput &input) override;
     ResultCode HostCheckTemplateEnrolled(const HostCheckTemplateEnrolledInput &input,
         HostCheckTemplateEnrolledOutput &output) override;
+
+    // Common request context management
+    ResultCode CancelRequest(const CancelRequestInput &input) override;
 
 private:
     SecurityAgentImpl();

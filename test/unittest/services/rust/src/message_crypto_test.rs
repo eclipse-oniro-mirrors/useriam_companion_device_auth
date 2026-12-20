@@ -13,18 +13,14 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::MessageCryptoTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
-use crate::common::secret::SecretVec;
 use crate::jobs::message_crypto::{
-    compute_mac, decrypt_sec_message, derive_session_key, encrypt_sec_message, generate_key_pair, get_distribute_key,
-    key_agreement,
+    compute_mac, decrypt_sec_message, derive_session_key, encrypt_sec_message, generate_key_pair, key_agreement,
 };
 use crate::log_i;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;
 
 #[test]
@@ -42,46 +38,6 @@ fn decrypt_sec_message_test_iv_len_error() {
     log_i!("decrypt_sec_message_test_iv_len_error start");
 
     let result = decrypt_sec_message(1, &[], &[], &[0u8; AES_GCM_TAG_SIZE], &[]);
-    assert!(result == Err(ErrorCode::GeneralError));
-}
-
-#[test]
-fn get_distribute_key_test_success() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_distribute_key_test_success start");
-
-    let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_distribute_key().returning(|| Ok(SecretVec::from(Vec::new())));
-    MiscManagerRegistry::set(Box::new(mock_misc_manager));
-
-    let local_device_id = "a".repeat(64);
-    let peer_device_id = "b".repeat(64);
-
-    let result = get_distribute_key(&local_device_id, &peer_device_id);
-    assert!(result.is_ok());
-}
-
-#[test]
-fn get_distribute_key_test_local_device_id_try_into_fail() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_distribute_key_test_local_device_id_try_into_fail start");
-
-    let local_device_id = "a".repeat(1);
-    let peer_device_id = "b".repeat(64);
-
-    let result = get_distribute_key(&local_device_id, &peer_device_id);
-    assert!(result == Err(ErrorCode::GeneralError));
-}
-
-#[test]
-fn get_distribute_key_test_peer_device_id_try_into_fail() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_distribute_key_test_peer_device_id_try_into_fail start");
-
-    let local_device_id = "a".repeat(64);
-    let peer_device_id = "b".repeat(1);
-
-    let result = get_distribute_key(&local_device_id, &peer_device_id);
     assert!(result == Err(ErrorCode::GeneralError));
 }
 

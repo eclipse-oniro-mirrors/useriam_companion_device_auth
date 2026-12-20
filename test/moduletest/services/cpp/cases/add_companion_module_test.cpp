@@ -61,16 +61,16 @@ void VerifyEndAddHostBindingFields(const RawMsgInfo &msg, UserId hostUserId,
     EXPECT_EQ(v, hostUserId);
     EXPECT_TRUE(msg.payload.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, v));
     EXPECT_EQ(static_cast<ResultCode>(v), ResultCode::SUCCESS);
-    std::vector<uint8_t> extraInfo;
-    EXPECT_TRUE(msg.payload.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, extraInfo));
-    EXPECT_EQ(extraInfo, expectedTokenData);
+    std::vector<uint8_t> secMessage;
+    EXPECT_TRUE(msg.payload.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, secMessage));
+    EXPECT_EQ(secMessage, expectedTokenData);
 }
 
 // Helper: Setup all three host-side SecurityAgent mocks for full AddCompanion flow
-void SetupHostAddCompanionMocks(ModuleTestGuard &guard, const HostGetInitKeyNegotiationRequestOutput &initOutput,
+void SetupHostAddCompanionMocks(ModuleTestGuard &guard, const HostGetInitKeyNegotiationOutput &initOutput,
     const HostBeginAddCompanionOutput &beginOutput, const HostEndAddCompanionOutput &endOutput)
 {
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initOutput), Return(ResultCode::SUCCESS)));
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
@@ -82,7 +82,7 @@ void SetupHostAddCompanionMocks(ModuleTestGuard &guard, const HostGetInitKeyNego
 struct ReplyParams {
     MessageType msgType;
     ResultCode result = ResultCode::GENERAL_ERROR;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Helper: build + encode + inject reply for a captured outbound message
@@ -93,12 +93,12 @@ void BuildAndInjectReply(ModuleTestGuard &guard, const std::string &connName, co
     if (params.msgType == MessageType::INIT_KEY_NEGOTIATION) {
         InitKeyNegotiationReply r;
         r.result = params.result;
-        r.extraInfo = params.extraInfo;
+        r.secMessage = params.secMessage;
         EncodeInitKeyNegotiationReply(r, payload);
     } else if (params.msgType == MessageType::BEGIN_ADD_HOST_BINDING) {
         BeginAddHostBindingReply r;
         r.result = params.result;
-        r.extraInfo = params.extraInfo;
+        r.secMessage = params.secMessage;
         EncodeBeginAddHostBindingReply(r, payload);
     } else {
         EndAddHostBindingReply r;
@@ -127,7 +127,7 @@ void CaptureVerifyBeginAndReply(ModuleTestGuard &guard, const std::string &connN
     auto beginReq = DecodeBeginAddHostBindingRequest(captured->payload);
     ASSERT_TRUE(beginReq.has_value());
     EXPECT_EQ(beginReq->companionUserKey.userId, expectedUserId);
-    EXPECT_EQ(beginReq->extraInfo, expectedExtraInfo);
+    EXPECT_EQ(beginReq->secMessage, expectedExtraInfo);
     BuildAndInjectReply(guard, connName, *captured, params);
 }
 
@@ -143,34 +143,34 @@ void CaptureVerifyEndAndReply(ModuleTestGuard &guard, const std::string &connNam
 
 // Helper: build a companion-side request payload for message flow
 Attributes BuildInitKeyNegotiationPayload(const std::string &hostDeviceId, UserId hostUserId,
-    const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &secMessage)
 {
     InitKeyNegotiationRequest req;
     req.hostDeviceKey = MakeDeviceKey(hostDeviceId, hostUserId);
-    req.extraInfo = extraInfo;
+    req.secMessage = secMessage;
     Attributes payload;
     EncodeInitKeyNegotiationRequest(req, payload);
     return payload;
 }
 
-Attributes BuildBeginAddHostBindingPayload(UserId companionUserId, const std::vector<uint8_t> &extraInfo)
+Attributes BuildBeginAddHostBindingPayload(UserId companionUserId, const std::vector<uint8_t> &secMessage)
 {
     BeginAddHostBindingRequest req;
     req.companionUserKey.userId = companionUserId;
-    req.extraInfo = extraInfo;
+    req.secMessage = secMessage;
     Attributes payload;
     EncodeBeginAddHostBindingRequest(req, payload);
     return payload;
 }
 
 Attributes BuildEndAddHostBindingPayload(const std::string &hostDeviceId, UserId hostUserId, UserId companionUserId,
-    ResultCode result, const std::vector<uint8_t> &extraInfo)
+    ResultCode result, const std::vector<uint8_t> &secMessage)
 {
     EndAddHostBindingRequest req;
     req.hostDeviceKey = MakeDeviceKey(hostDeviceId, hostUserId);
     req.companionUserKey.userId = companionUserId;
     req.result = result;
-    req.extraInfo = extraInfo;
+    req.secMessage = secMessage;
     Attributes payload;
     EncodeEndAddHostBindingRequest(req, payload);
     return payload;
@@ -186,7 +186,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionInitKeyNegotiationE2E_001,
 
     // Setup Mock: CompanionInitKeyNegotiation returns algorithm list + reply
     CompanionInitKeyNegotiationOutput initOutput;
-    initOutput.initKeyNegotiationReply = { 0x11, 0x22, 0x33, 0x44 };
+    initOutput.secMessage = { 0x11, 0x22, 0x33, 0x44 };
     initOutput.selectedAlgorithms.kaAlgorithm = 2;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initOutput), Return(ResultCode::SUCCESS)));
@@ -197,7 +197,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionInitKeyNegotiationE2E_001,
 
     InitKeyNegotiationRequest request;
     request.hostDeviceKey = MakeDeviceKey("host-test-device-001", 200);
-    request.extraInfo = { 0xAA, 0xBB, 0xCC };
+    request.secMessage = { 0xAA, 0xBB, 0xCC };
     Attributes requestPayload;
     EncodeInitKeyNegotiationRequest(request, requestPayload);
 
@@ -211,7 +211,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionInitKeyNegotiationE2E_001,
     auto replyOpt = DecodeInitKeyNegotiationReply(replyInfo->payload);
     ASSERT_TRUE(replyOpt.has_value()) << "Failed to decode InitKeyNegotiationReply";
     EXPECT_EQ(replyOpt->result, ResultCode::SUCCESS);
-    EXPECT_EQ(replyOpt->extraInfo, initOutput.initKeyNegotiationReply);
+    EXPECT_EQ(replyOpt->secMessage, initOutput.secMessage);
 }
 
 // ============================================================================
@@ -226,13 +226,13 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionFullE2E_001, TestSize.Leve
     const std::string hostDeviceId = "host-test-device-full-001";
 
     CompanionInitKeyNegotiationOutput initOutput;
-    initOutput.initKeyNegotiationReply = { 0x11, 0x22, 0x33, 0x44 };
+    initOutput.secMessage = { 0x11, 0x22, 0x33, 0x44 };
     initOutput.selectedAlgorithms.kaAlgorithm = 1;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initOutput), Return(ResultCode::SUCCESS)));
 
     CompanionBeginAddHostBindingOutput beginOutput;
-    beginOutput.addHostBindingReply = { 0x44, 0x55 };
+    beginOutput.secMessage = { 0x44, 0x55 };
     beginOutput.replacedBindingId = std::nullopt;
     beginOutput.hostBindingStatus.bindingId = 42;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginAddHostBinding(_, _))
@@ -255,7 +255,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionFullE2E_001, TestSize.Leve
     auto initReply = DecodeInitKeyNegotiationReply(r1->payload);
     ASSERT_TRUE(initReply.has_value());
     EXPECT_EQ(initReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(initReply->extraInfo, initOutput.initKeyNegotiationReply);
+    EXPECT_EQ(initReply->secMessage, initOutput.secMessage);
 
     // Round 2: BEGIN_ADD_HOST_BINDING
     auto r2 = CompanionRoundTrip(guard, connName, 2, MessageType::BEGIN_ADD_HOST_BINDING,
@@ -264,7 +264,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionFullE2E_001, TestSize.Leve
     auto beginReply = DecodeBeginAddHostBindingReply(r2->payload);
     ASSERT_TRUE(beginReply.has_value());
     EXPECT_EQ(beginReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(beginReply->extraInfo, beginOutput.addHostBindingReply);
+    EXPECT_EQ(beginReply->secMessage, beginOutput.secMessage);
 
     // Round 3: END_ADD_HOST_BINDING
     auto r3 = CompanionRoundTrip(guard, connName, 3, MessageType::END_ADD_HOST_BINDING,
@@ -289,13 +289,13 @@ HWTEST_F(AddCompanionModuleTest, CompanionDuplicateAddReplacedBindingE2E_001, Te
     const std::string hostDeviceId = "host-test-device-replace-001";
 
     CompanionInitKeyNegotiationOutput initOutput;
-    initOutput.initKeyNegotiationReply = { 0x11, 0x22 };
+    initOutput.secMessage = { 0x11, 0x22 };
     initOutput.selectedAlgorithms.kaAlgorithm = 1;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initOutput), Return(ResultCode::SUCCESS)));
 
     CompanionBeginAddHostBindingOutput beginOutput;
-    beginOutput.addHostBindingReply = { 0x55, 0x66 };
+    beginOutput.secMessage = { 0x55, 0x66 };
     beginOutput.replacedBindingId = EXISTING_BINDING_ID;
     beginOutput.hostBindingStatus.bindingId = 43;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginAddHostBinding(_, _))
@@ -323,7 +323,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionDuplicateAddReplacedBindingE2E_001, Te
     auto beginReply = DecodeBeginAddHostBindingReply(r2->payload);
     ASSERT_TRUE(beginReply.has_value());
     EXPECT_EQ(beginReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(beginReply->extraInfo, beginOutput.addHostBindingReply);
+    EXPECT_EQ(beginReply->secMessage, beginOutput.secMessage);
 
     // Round 3: END_ADD_HOST_BINDING
     auto r3 = CompanionRoundTrip(guard, connName, 3, MessageType::END_ADD_HOST_BINDING,
@@ -350,7 +350,7 @@ HWTEST_F(AddCompanionModuleTest, CompanionAddCompanionInitKeyNegotiationErrorE2E
 
     InitKeyNegotiationRequest request;
     request.hostDeviceKey = MakeDeviceKey("host-test-device-error-001", 200);
-    request.extraInfo = { 0xAA };
+    request.secMessage = { 0xAA };
     Attributes requestPayload;
     EncodeInitKeyNegotiationRequest(request, requestPayload);
 
@@ -376,14 +376,14 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionFullE2E_001, TestSize.Level0)
     guard.SetupHostSideSync(deviceId, HOST_USER_ID);
 
     // Setup all three SecurityAgent mocks
-    HostGetInitKeyNegotiationRequestOutput initReqOutput = { { 0x01, 0x02, 0x03 } };
+    HostGetInitKeyNegotiationOutput initReqOutput = { { 0x01, 0x02, 0x03 } };
     HostBeginAddCompanionOutput beginCompOutput;
-    beginCompOutput.addHostBindingRequest = { 0x04, 0x05, 0x06 };
+    beginCompOutput.secMessage = { 0x04, 0x05, 0x06 };
     beginCompOutput.selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
-    HostEndAddCompanionOutput endCompOutput = { .fwkMsg = { 0x07, 0x08 },
+    HostEndAddCompanionOutput endCompOutput = { .fwkResultMessage = { 0x07, 0x08 },
         .templateId = 12345,
-        .tokenData = { 0x09, 0x0A },
-        .tokenAtl = 3,
+        .secMessage = { 0x09, 0x0A },
+        .tokenAuthAtl = 3,
         .maxAtl = 3,
         .esl = 1 };
     SetupHostAddCompanionMocks(guard, initReqOutput, beginCompOutput, endCompOutput);
@@ -404,17 +404,17 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionFullE2E_001, TestSize.Level0)
         { MessageType::INIT_KEY_NEGOTIATION, ResultCode::SUCCESS, { 0xCC, 0xDD } });
 
     // Round 2: BEGIN_ADD_HOST_BINDING (verify request fields)
-    CaptureVerifyBeginAndReply(guard, connName, HOST_USER_ID, beginCompOutput.addHostBindingRequest,
+    CaptureVerifyBeginAndReply(guard, connName, HOST_USER_ID, beginCompOutput.secMessage,
         { MessageType::BEGIN_ADD_HOST_BINDING, ResultCode::SUCCESS, { 0xEE, 0xFF } });
 
     // Round 3: END_ADD_HOST_BINDING (verify request fields)
-    CaptureVerifyEndAndReply(guard, connName, HOST_USER_ID, endCompOutput.tokenData,
+    CaptureVerifyEndAndReply(guard, connName, HOST_USER_ID, endCompOutput.secMessage,
         { MessageType::END_ADD_HOST_BINDING, ResultCode::SUCCESS });
 
     // Verify callback + companion persistence
     EXPECT_TRUE(cbCapture.invoked);
     EXPECT_EQ(cbCapture.result, ResultCode::SUCCESS);
-    EXPECT_EQ(cbCapture.extraInfo, endCompOutput.fwkMsg);
+    EXPECT_EQ(cbCapture.extraInfo, endCompOutput.fwkResultMessage);
     guard.GetIdmAdapter().TestSimulateTemplateChange(HOST_USER_ID, { endCompOutput.templateId });
     DrainPendingTasks();
     ASSERT_TRUE(
@@ -437,9 +437,9 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionBeginAddCompanionFailedE2E_006,
 
     guard.SetupHostSideSync(deviceId, HOST_USER_ID);
 
-    HostGetInitKeyNegotiationRequestOutput initReqOutput;
-    initReqOutput.initKeyNegotiationRequest = { 0x01, 0x02, 0x03 };
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
+    HostGetInitKeyNegotiationOutput initReqOutput;
+    initReqOutput.secMessage = { 0x01, 0x02, 0x03 };
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initReqOutput), Return(ResultCode::SUCCESS)));
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
@@ -458,7 +458,7 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionBeginAddCompanionFailedE2E_006,
     // Round 1: INIT_KEY_NEGOTIATION — inject reply
     InitKeyNegotiationReply initReply;
     initReply.result = ResultCode::SUCCESS;
-    initReply.extraInfo = { 0xCC, 0xDD };
+    initReply.secMessage = { 0xCC, 0xDD };
     Attributes initReplyPayload;
     EncodeInitKeyNegotiationReply(initReply, initReplyPayload);
     ASSERT_TRUE(guard.CaptureVerifyAndReply(connName, MessageType::INIT_KEY_NEGOTIATION, initReplyPayload));
@@ -486,13 +486,13 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionEndAddCompanionFailedE2E_007, T
 
     guard.SetupHostSideSync(deviceId, HOST_USER_ID);
 
-    HostGetInitKeyNegotiationRequestOutput initReqOutput;
-    initReqOutput.initKeyNegotiationRequest = { 0x01, 0x02, 0x03 };
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
+    HostGetInitKeyNegotiationOutput initReqOutput;
+    initReqOutput.secMessage = { 0x01, 0x02, 0x03 };
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initReqOutput), Return(ResultCode::SUCCESS)));
 
     HostBeginAddCompanionOutput beginCompOutput;
-    beginCompOutput.addHostBindingRequest = { 0x04, 0x05, 0x06 };
+    beginCompOutput.secMessage = { 0x04, 0x05, 0x06 };
     beginCompOutput.selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginCompOutput), Return(ResultCode::SUCCESS)));
@@ -513,7 +513,7 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionEndAddCompanionFailedE2E_007, T
     // Round 1: INIT_KEY_NEGOTIATION
     InitKeyNegotiationReply initReply;
     initReply.result = ResultCode::SUCCESS;
-    initReply.extraInfo = { 0xCC, 0xDD };
+    initReply.secMessage = { 0xCC, 0xDD };
     Attributes initReplyPayload;
     EncodeInitKeyNegotiationReply(initReply, initReplyPayload);
     ASSERT_TRUE(guard.CaptureVerifyAndReply(connName, MessageType::INIT_KEY_NEGOTIATION, initReplyPayload));
@@ -521,7 +521,7 @@ HWTEST_F(AddCompanionModuleTest, HostAddCompanionEndAddCompanionFailedE2E_007, T
     // Round 2: BEGIN_ADD_HOST_BINDING
     BeginAddHostBindingReply beginReply;
     beginReply.result = ResultCode::SUCCESS;
-    beginReply.extraInfo = { 0xEE, 0xFF };
+    beginReply.secMessage = { 0xEE, 0xFF };
     Attributes beginReplyPayload;
     EncodeBeginAddHostBindingReply(beginReply, beginReplyPayload);
     ASSERT_TRUE(guard.CaptureVerifyAndReply(connName, MessageType::BEGIN_ADD_HOST_BINDING, beginReplyPayload));

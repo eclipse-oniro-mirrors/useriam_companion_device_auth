@@ -46,9 +46,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<CompanionRevokeTokenReq
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnConnected(std::shared_ptr<CompanionRevokeTokenRequest> &request, FuzzedDataProvider &fuzzData)

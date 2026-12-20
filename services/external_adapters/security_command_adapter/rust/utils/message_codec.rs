@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::ErrorCode;
+use crate::common::constants::{ErrorCode, ProcessorType};
 
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::misc_manager::MiscManagerRegistry;
@@ -23,6 +23,28 @@ use crate::utils::{Attribute, AttributeKey};
 use crate::Vec;
 use crate::{log_e, p};
 pub(crate) const FILE_ID: u16 = RustFileId::MessageCodec as u16;
+
+impl From<ProcessorType> for AttributeKey {
+    fn from(processor_type: ProcessorType) -> Self {
+        match processor_type {
+            ProcessorType::Default => AttributeKey::AttrMessage,
+        }
+    }
+}
+
+impl TryFrom<AttributeKey> for ProcessorType {
+    type Error = ErrorCode;
+    fn try_from(value: AttributeKey) -> core::result::Result<Self, ErrorCode> {
+        match value {
+            AttributeKey::AttrMessage => Ok(ProcessorType::default()),
+            _ => {
+                log_e!("attribute key: {:?}", value);
+                Err(ErrorCode::BadParam)
+            },
+        }
+    }
+}
+
 pub enum MessageSignParam {
     NoSign,
     Executor,
@@ -85,4 +107,18 @@ impl MessageCodec {
 
         Attribute::try_from_bytes(data_bytes)
     }
+}
+
+pub fn decode_sec_message(message: &[u8], processor_type: ProcessorType) -> Result<Attribute, ErrorCode> {
+    let message_type = AttributeKey::from(processor_type);
+    let attribute = Attribute::try_from_bytes(message).map_err(|e| p!(e))?;
+    let message_data = attribute.get_u8_slice(message_type).map_err(|e| p!(e))?;
+    Attribute::try_from_bytes(message_data).map_err(|e| p!(e))
+}
+
+pub fn encode_sec_message(section: &Attribute, processor_type: ProcessorType) -> Result<Vec<u8>, ErrorCode> {
+    let message_type = AttributeKey::from(processor_type);
+    let mut final_attribute = Attribute::new();
+    final_attribute.set_u8_slice(message_type, &section.to_bytes()?);
+    final_attribute.to_bytes()
 }

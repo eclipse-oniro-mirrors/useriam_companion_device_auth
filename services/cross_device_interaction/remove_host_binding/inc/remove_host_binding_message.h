@@ -29,7 +29,6 @@ namespace CompanionDeviceAuth {
 struct RemoveHostBindingRequest {
     DeviceKey hostDeviceKey {};
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
 };
 
 // Companion -> Host

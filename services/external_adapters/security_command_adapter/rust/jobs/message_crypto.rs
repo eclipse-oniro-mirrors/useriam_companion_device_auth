@@ -17,17 +17,11 @@ use crate::common::constants::{
     AeadAlgoType, KaAlgoType, KdfAlgoType, MacAlgoType, ErrorCode, AES_GCM_AAD, AES_GCM_IV_SIZE, AES_GCM_TAG_SIZE,
 };
 use crate::common::secret::{SecretBox32, SecretVec};
-use crate::common::types::Udid;
 use crate::traits::crypto_engine::AesGcmParam;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::crypto_engine::KeyPair;
 use crate::traits::log_trace::RustFileId;
-use crate::traits::misc_manager::MiscManagerRegistry;
 use crate::{log_e, p, Box, Vec};
-#[cfg(not(any(test, feature = "test-utils")))]
-use alloc::borrow::ToOwned;
-#[cfg(any(test, feature = "test-utils"))]
-use std::borrow::ToOwned;
 pub(crate) const FILE_ID: u16 = RustFileId::MessageCrypto as u16;
 type EncryptedMessage = (Vec<u8>, [u8; AES_GCM_TAG_SIZE], [u8; AES_GCM_IV_SIZE]);
 
@@ -40,7 +34,7 @@ fn init_aes_gcm_param(key: &[u8], iv: [u8; AES_GCM_IV_SIZE]) -> Result<Box<AesGc
 pub fn generate_key_pair(ka_algorithm: u16) -> Result<KeyPair, ErrorCode> {
     match KaAlgoType::try_from(ka_algorithm).map_err(|e| p!(e))? {
         KaAlgoType::X25519 => CryptoEngineRegistry::get().generate_x25519_key_pair(),
-        KaAlgoType::None => Err(ErrorCode::BadParam),
+        KaAlgoType::Invalid => Err(ErrorCode::BadParam),
     }
 }
 
@@ -49,7 +43,7 @@ pub fn key_agreement(ka_algorithm: u16, key_pair: &KeyPair, peer_pub_key: &[u8])
         KaAlgoType::X25519 => {
             CryptoEngineRegistry::get().x25519_ecdh(key_pair, peer_pub_key).and_then(SecretBox32::try_from)
         },
-        KaAlgoType::None => Err(ErrorCode::BadParam),
+        KaAlgoType::Invalid => Err(ErrorCode::BadParam),
     }
 }
 
@@ -125,16 +119,4 @@ pub fn compute_mac(mac_algorithm: u16, hmac_key: &[u8], data: &[u8]) -> Result<V
         MacAlgoType::HmacSha256 => CryptoEngineRegistry::get().hmac_sha256(hmac_key, data),
         MacAlgoType::Invalid => Err(ErrorCode::BadParam),
     }
-}
-
-pub fn get_distribute_key(local_device_id: &str, peer_device_id: &str) -> Result<SecretVec, ErrorCode> {
-    let local_udid: Udid = local_device_id.to_owned().try_into().map_err(|e| {
-        log_e!("Failed to convert device_id to Udid: {:?}", e);
-        ErrorCode::GeneralError
-    })?;
-    let peer_udid: Udid = peer_device_id.to_owned().try_into().map_err(|e| {
-        log_e!("Failed to convert device_id to Udid: {:?}", e);
-        ErrorCode::GeneralError
-    })?;
-    MiscManagerRegistry::get().get_distribute_key(local_udid, peer_udid)
 }

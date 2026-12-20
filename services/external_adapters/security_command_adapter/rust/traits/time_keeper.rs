@@ -22,7 +22,6 @@ pub(crate) const FILE_ID: u16 = RustFileId::TimeKeeper as u16;
 pub trait TimeKeeper {
     fn get_system_time(&self) -> Result<u64, ErrorCode>;
     fn get_rtc_time(&self) -> Result<u64, ErrorCode>;
-    fn get_ree_time(&self) -> Result<u64, ErrorCode>;
 }
 
 pub struct DummyTimeKeeper;
@@ -35,11 +34,6 @@ impl TimeKeeper for DummyTimeKeeper {
 
     fn get_rtc_time(&self) -> Result<u64, ErrorCode> {
         log_e!("get_rtc_time not implemented");
-        Err(ErrorCode::GeneralError)
-    }
-
-    fn get_ree_time(&self) -> Result<u64, ErrorCode> {
-        log_e!("get_ree_time not implemented");
         Err(ErrorCode::GeneralError)
     }
 }

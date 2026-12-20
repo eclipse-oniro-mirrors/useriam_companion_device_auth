@@ -30,7 +30,7 @@ struct IpcDeviceKey {
 };
 
 /**
- * @brief Result key used to identify a companion device.
+ * @brief Result of the device selection returned by the device selection callback.
  */
 struct IpcDeviceSelectResult {
     /** Device keys used to identify a companion device. */

@@ -24,8 +24,6 @@
 
 #include "iam_logger.h"
 
-#include "task_runner_manager.h"
-
 #define LOG_TAG "CDA_SA"
 #define LOG_FILE_ID LOG_FILE_TEMPORARY_TASK_RUNNER
 
@@ -78,11 +76,6 @@ void TemporaryTaskRunner::Suspend()
 {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     isSuspended_ = true;
-}
-
-std::shared_ptr<TaskRunner> TaskRunner::GetDefaultRunner()
-{
-    return TaskRunnerManager::GetInstance().GetTaskRunner(RESIDENT_TASK_RUNNER_NAME);
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

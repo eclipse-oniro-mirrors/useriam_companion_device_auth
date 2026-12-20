@@ -58,7 +58,7 @@ static void FuzzOp2(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDa
     (void)fuzzData;
     // Test CloseConnection
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    manager->CloseConnection(connectionName, "fuzz test");
+    manager->CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "fuzz test"));
 }
 
 static void FuzzOp3(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDataProvider &fuzzData)
@@ -86,8 +86,8 @@ static void FuzzOp5(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDa
     // Test HandleBytes
     int32_t socketId = fuzzData.ConsumeIntegral<int32_t>();
     uint32_t dataLen = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> data = fuzzData.ConsumeBytes<uint8_t>(dataLen);
-    manager->HandleBytes(socketId, data.data(), dataLen);
+    std::vector<uint8_t> message = fuzzData.ConsumeBytes<uint8_t>(dataLen);
+    manager->HandleBytes(socketId, std::move(message));
 }
 
 static void FuzzOp6(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDataProvider &fuzzData)
@@ -115,7 +115,7 @@ static void FuzzOp8(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDa
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
     manager->ReportConnectionEstablished(connectionName);
     std::string reason = GenerateFuzzString(fuzzData, SIZE_128);
-    manager->ReportConnectionClosed(connectionName, reason);
+    manager->ReportConnectionClosed(connectionName, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzOp9(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDataProvider &fuzzData)
@@ -123,7 +123,7 @@ static void FuzzOp9(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedDa
     (void)fuzzData;
     // Test SubscribeConnectionStatus
     auto subscription = manager->SubscribeConnectionStatus(
-        [](const std::string &connectionName, ConnectionStatus status, const std::string &reason) {
+        [](const std::string &connectionName, ConnectionStatus status, const ConnReason &reason) {
             // Callback - intentionally does nothing
             (void)connectionName;
             (void)status;
@@ -185,7 +185,7 @@ static void FuzzOp14(std::shared_ptr<SoftBusConnectionManager> &manager, FuzzedD
     // CloseAllSockets is private, but can be triggered through destructor
     // by calling CloseConnection on all possible connections first
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    manager->CloseConnection(connectionName, reason);
+    manager->CloseConnection(connectionName, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static const SoftBusConnectionManagerFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4,

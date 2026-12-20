@@ -28,7 +28,7 @@
 
 #include "adapter_manager.h"
 #include "binding_signature_message.h"
-#include "enum_converter.h"
+#include "companion_device_auth_ffi_util.h"
 #include "host_sync_device_status_request.h"
 #include "relative_timer.h"
 #include "singleton_manager.h"
@@ -57,11 +57,11 @@ SyncDeviceStatusReply MakeDefaultSyncDeviceStatusReply()
         .result = ResultCode::SUCCESS,
         .companionProofProtocolIdList = { ProtocolId::VERSION_1 },
         .companionCapabilityList = { Capability::TOKEN_AUTH },
-        .businessIdList = { BusinessId::DEFAULT },
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT },
         .secureProtocolId = SecureProtocolId::DEFAULT,
         .companionDeviceKey = COMPANION_DEVICE_KEY,
         .deviceUserName = "test_user_name",
-        .companionCheckResponse = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionSupportedProtocolIdList = { ProtocolId::VERSION_1 },
     };
 }
@@ -91,7 +91,7 @@ Attributes EncodeOldPeerSyncDeviceStatusReply(const SyncDeviceStatusReply &reply
     attributes.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID,
         static_cast<uint16_t>(reply.secureProtocolId));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, reply.deviceUserName);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.companionCheckResponse);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
     return attributes;
 }
 
@@ -198,7 +198,7 @@ public:
         AdapterManager::GetInstance().SetEventManagerAdapter(eventManagerAdapter);
 
         ON_CALL(mockSecurityAgent_, HostBeginCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
-        ON_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).WillByDefault(Return(ResultCode::SUCCESS));
+        ON_CALL(mockSecurityAgent_, CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
         ON_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
         ON_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).WillByDefault(Return(PROFILE));
         ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _)).WillByDefault(Return(true));
@@ -256,11 +256,14 @@ protected:
                     : std::nullopt;
             }));
 
-        ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-            .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
+        // clang-format off
+        ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+            .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
                 output.signature = signature;
                 return ResultCode::SUCCESS;
             }));
+        // clang-format on
 
         // clang-format off
         ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
@@ -352,8 +355,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, OnConnected_001, TestSize.Level0)
     auto request = MakeDefaultRequest(std::move(callback));
 
     EXPECT_CALL(mockSecurityAgent_, HostBeginCompanionCheck(_, _)).WillOnce(Return(ResultCode::SUCCESS));
-    // two reads on the discovery path: request composition and the send itself
-    EXPECT_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).Times(2).WillRepeatedly(Return(PROFILE));
+    // one profile read on the discovery path: the request is composed and encoded at send time
+    EXPECT_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).Times(1).WillRepeatedly(Return(PROFILE));
     EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _)).WillOnce(Return(true));
 
     ASSERT_NO_THROW(request->OnConnected());
@@ -389,8 +392,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, SendSyncDeviceStatusRequest_001, TestS
     };
     auto request = MakeDefaultRequest(std::move(callback));
 
-    // two reads on the discovery path: request composition and the send itself
-    EXPECT_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).Times(2).WillRepeatedly(Return(PROFILE));
+    // one profile read on the discovery path: the request is composed and encoded at send time
+    EXPECT_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).Times(1).WillRepeatedly(Return(PROFILE));
     EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _)).WillOnce(Return(false));
 
     request->BeginCompanionCheck();
@@ -409,7 +412,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_001, TestS
     };
     auto request = MakeDefaultRequest(std::move(callback));
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
-    request->cancelCompanionCheckGuard_ = std::make_unique<ScopeGuard>([]() {});
+    request->needCancelCompanionCheck_ = true;
 
     auto syncDeviceStatusReply = MakeDefaultSyncDeviceStatusReply();
     Attributes reply = MakeReplyAttributes(syncDeviceStatusReply);
@@ -418,8 +421,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_001, TestS
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(companionStatus)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
+    request->HandleSyncDeviceStatusReply(reply);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*successCalled);
@@ -436,8 +439,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_002, TestS
     auto request = MakeDefaultRequest(std::move(callback));
 
     Attributes reply;
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
+    request->HandleSyncDeviceStatusReply(reply);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*errorCalled);
@@ -456,14 +459,14 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_003, TestS
         }
     };
     auto request = MakeDefaultRequest(std::move(callback));
-    request->cancelCompanionCheckGuard_ = std::make_unique<ScopeGuard>([]() {});
+    request->needCancelCompanionCheck_ = true;
 
     auto syncDeviceStatusReply = MakeDefaultSyncDeviceStatusReply();
     syncDeviceStatusReply.result = ResultCode::GENERAL_ERROR;
     Attributes reply = MakeReplyAttributes(syncDeviceStatusReply);
 
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
+    request->HandleSyncDeviceStatusReply(reply);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*errorCalled);
@@ -479,7 +482,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_004, TestS
     };
     auto request = MakeDefaultRequest(std::move(callback));
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
-    request->cancelCompanionCheckGuard_ = std::make_unique<ScopeGuard>([]() {});
+    request->needCancelCompanionCheck_ = true;
 
     auto syncDeviceStatusReply = MakeDefaultSyncDeviceStatusReply();
     Attributes reply = MakeReplyAttributes(syncDeviceStatusReply);
@@ -488,9 +491,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_004, TestS
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(companionStatus)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
-    request->cancelCompanionCheckGuard_ = nullptr;
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
+    request->HandleSyncDeviceStatusReply(reply);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*successCalled);
@@ -502,7 +504,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_001, TestSize.Level0
     auto request = MakeDefaultRequest(std::move(callback));
 
     SyncDeviceStatusReply syncDeviceStatusReply = { .result = ResultCode::GENERAL_ERROR,
-        .businessIdList = { BusinessId::DEFAULT } };
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT } };
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
     std::vector<Capability> authenticatedCapabilities;
@@ -516,7 +518,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_002, TestSize.Level0
     auto request = MakeDefaultRequest(std::move(callback));
 
     SyncDeviceStatusReply syncDeviceStatusReply = { .result = ResultCode::SUCCESS,
-        .businessIdList = { BusinessId::DEFAULT } };
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT } };
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::nullopt));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
@@ -530,9 +532,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_003, TestSize.Level0
     auto callback = [](ResultCode, const SyncDeviceStatus &) {};
     auto request = MakeDefaultRequest(std::move(callback));
 
+    request->needCancelCompanionCheck_ = true;
     SyncDeviceStatusReply syncDeviceStatusReply = { .result = ResultCode::SUCCESS,
-        .businessIdList = { BusinessId::DEFAULT },
-        .companionCheckResponse = { 1, 2, 3 } };
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT },
+        .secMessage = { 1, 2, 3 } };
     syncDeviceStatusReply.companionDeviceKey = COMPANION_DEVICE_KEY;
 
     CompanionStatus companionStatus;
@@ -543,6 +546,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_003, TestSize.Level0
     std::vector<Capability> authenticatedCapabilities;
     request->EndCompanionCheck(syncDeviceStatusReply,
         request->QueryCompanionStatus(syncDeviceStatusReply.companionDeviceKey.AsUserKey()), authenticatedCapabilities);
+    EXPECT_TRUE(request->needCancelCompanionCheck_);
 }
 
 // The enrolled protocol lives in the security agent's DB and is compared there; the check still
@@ -554,8 +558,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_DivergedProtocolEnds
 
     SyncDeviceStatusReply syncDeviceStatusReply = { .result = ResultCode::SUCCESS,
         .companionProofProtocolIdList = { ProtocolId::VERSION_2 },
-        .businessIdList = { BusinessId::DEFAULT },
-        .companionCheckResponse = { 1, 2, 3 } };
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT },
+        .secMessage = { 1, 2, 3 } };
     syncDeviceStatusReply.companionDeviceKey = COMPANION_DEVICE_KEY;
 
     CompanionStatus companionStatus;
@@ -578,7 +582,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_ProoflessReplyInvali
 
     SyncDeviceStatusReply syncDeviceStatusReply = { .result = ResultCode::SUCCESS,
         .companionProofProtocolIdList = { ProtocolId::VERSION_2 },
-        .businessIdList = { BusinessId::DEFAULT } };
+        .companionSupportedBusinessIds = { BusinessId::DEFAULT } };
     syncDeviceStatusReply.companionDeviceKey = COMPANION_DEVICE_KEY;
 
     CompanionStatus companionStatus;
@@ -645,7 +649,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, ValidateReplyParameters_AcceptsSuperse
 {
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto reply = MakeDefaultSyncDeviceStatusReply();
     reply.companionProofProtocolIdList = { ProtocolId::VERSION_2, ProtocolId::VERSION_1 };
     reply.companionSupportedProtocolIdList = { ProtocolId::VERSION_2, ProtocolId::VERSION_1 };
@@ -681,10 +685,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FirstSync_SelectsReplyUserBindingInOne
             return true;
         }));
     EXPECT_CALL(mockSecurityAgent_, HostBeginCompanionCheck(_, _)).Times(1);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     // valid-binding gate scan, then the V1-only shortcut scan; no challenge round follows
-    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(2);
+    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(1);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _))
         .WillOnce(Invoke([&](const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &output) {
@@ -696,12 +700,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FirstSync_SelectsReplyUserBindingInOne
 
     bool succeeded = false;
     std::vector<Capability> receivedCapabilities;
-    uint16_t selectedProtocolId = 0;
+    ProtocolId selectedProtocolId = ProtocolId::INVALID;
     auto request = std::make_shared<HostSyncDeviceStatusRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         unknownKey, CONNECTION_MODE, SyncTriggerReason::EXTERNAL_REFRESH,
         [&](ResultCode result, const SyncDeviceStatus &status) {
             succeeded = result == SUCCESS;
-            receivedCapabilities = status.companionCapabilityList;
+            receivedCapabilities = status.selectedCompanionCapabilityList;
             selectedProtocolId = status.selectedProtocolId;
         });
     ASSERT_NE(request, nullptr);
@@ -710,7 +714,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FirstSync_SelectsReplyUserBindingInOne
     DeliverSyncReply(messageCallback, MakeDefaultSyncDeviceStatusReply());
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(receivedCapabilities, MakeDefaultSyncDeviceStatusReply().companionCapabilityList);
-    EXPECT_EQ(selectedProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_1));
+    EXPECT_EQ(selectedProtocolId, ProtocolId::VERSION_1);
 }
 
 // An unoffered announced version on the plaintext outer list fails the structural pre-filter
@@ -722,7 +726,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_RejectsUno
     ResultCode received = SUCCESS;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
@@ -732,7 +736,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_RejectsUno
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, PROTOCOL_NEGOTIATION_FAILED);
 }
@@ -745,7 +749,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_Capability
     ResultCode received = GENERAL_ERROR;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(CAPABILITY_NEGOTIATION_FAILED));
@@ -753,7 +757,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_Capability
     Attributes reply;
     EncodeSyncDeviceStatusReply(MakeDefaultSyncDeviceStatusReply(), reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, SUCCESS);
 }
@@ -768,10 +772,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_ConsumesAu
     auto request =
         MakeDefaultRequest([&succeeded, &receivedCapabilities](ResultCode result, const SyncDeviceStatus &status) {
             succeeded = result == SUCCESS;
-            receivedCapabilities = status.companionCapabilityList;
+            receivedCapabilities = status.selectedCompanionCapabilityList;
         });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
@@ -786,7 +790,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_ConsumesAu
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(receivedCapabilities, std::vector<Capability> { Capability::TOKEN_AUTH });
@@ -802,21 +806,21 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_FallsBackT
     auto request =
         MakeDefaultRequest([&succeeded, &receivedCapabilities](ResultCode result, const SyncDeviceStatus &status) {
             succeeded = result == SUCCESS;
-            receivedCapabilities = status.companionCapabilityList;
+            receivedCapabilities = status.selectedCompanionCapabilityList;
         });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(bound.templateId, "bound peer returned no proof")).Times(1);
     // A proofless reply never consults the secure layer; the round is accepted but unverifiable.
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     auto message = MakeDefaultSyncDeviceStatusReply();
-    message.companionCheckResponse.clear();
+    message.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(receivedCapabilities, std::vector<Capability> { Capability::TOKEN_AUTH });
@@ -852,7 +856,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerCheckErrorPreservesBindingAndCance
                 callback = std::move(reply);
                 return true;
             }));
-        EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+        EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
         request->OnConnected();
         ASSERT_TRUE(callback);
 
@@ -875,11 +879,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerBindingSignatureRejectionInvalidat
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
     ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
         .WillByDefault(Invoke([&](const std::string &, MessageType msgType, Attributes &, OnMessageReply &&onReply) {
             if (msgType == MessageType::GET_BINDING_SIGNATURE_CHALLENGE) {
@@ -906,7 +911,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerBindingSignatureRejectionInvalidat
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(v2Bound.templateId, "peer rejected binding signature"))
         .Times(1);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
 
     request->OnConnected();
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -915,7 +920,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerBindingSignatureRejectionInvalidat
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(BINDING_SIGNATURE_VERIFY_FAILED));
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, COMPANION_DEVICE_KEY.deviceUserId);
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID, COMPANION_DEVICE_KEY.deviceSubProfileId);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(received, BINDING_SIGNATURE_VERIFY_FAILED);
@@ -930,11 +935,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledRejectionInvalidatesCre
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
     ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
         .WillByDefault(Invoke([&](const std::string &, MessageType msgType, Attributes &, OnMessageReply &&onReply) {
             if (msgType == MessageType::GET_BINDING_SIGNATURE_CHALLENGE) {
@@ -957,10 +963,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledRejectionInvalidatesCre
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _))
         .Times(2)
         .WillRepeatedly(Return(std::make_optional(v2Bound)));
-    EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(v2Bound.templateId, "peer rejected binding signature"))
+    EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(v2Bound.templateId, "peer reported binding not enrolled"))
         .Times(1);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
 
     request->OnConnected();
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -969,7 +975,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledRejectionInvalidatesCre
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(NOT_ENROLLED));
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, COMPANION_DEVICE_KEY.deviceUserId);
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID, COMPANION_DEVICE_KEY.deviceSubProfileId);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(received, NOT_ENROLLED);
@@ -983,11 +989,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledReplyWithoutIdentityKee
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
     ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
         .WillByDefault(Invoke([&](const std::string &, MessageType msgType, Attributes &, OnMessageReply &&onReply) {
             if (msgType == MessageType::GET_BINDING_SIGNATURE_CHALLENGE) {
@@ -1010,14 +1017,14 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledReplyWithoutIdentityKee
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(v2Bound)));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
 
     request->OnConnected();
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _)).Times(0);
     Attributes reply;
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(NOT_ENROLLED));
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(received, NOT_ENROLLED);
@@ -1031,11 +1038,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledReplyWithForeignIdentit
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
     ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
         .WillByDefault(Invoke([&](const std::string &, MessageType msgType, Attributes &, OnMessageReply &&onReply) {
             if (msgType == MessageType::GET_BINDING_SIGNATURE_CHALLENGE) {
@@ -1061,7 +1069,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledReplyWithForeignIdentit
         .WillOnce(Return(std::nullopt));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
 
     request->OnConnected();
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -1070,7 +1078,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerNotEnrolledReplyWithForeignIdentit
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(NOT_ENROLLED));
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, COMPANION_DEVICE_KEY.deviceUserId + 1);
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID, COMPANION_DEVICE_KEY.deviceSubProfileId);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(received, NOT_ENROLLED);
@@ -1096,7 +1104,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, NotEnrolledReplyFailsRoundWithoutRedo,
             syncReplies.push_back(std::move(reply));
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
 
     request->OnConnected();
@@ -1136,7 +1144,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, PeerCheckSecureProtocolErrorPassesThro
             callback = std::move(reply);
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostCancelCompanionCheck(_)).Times(1);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(1);
     request->OnConnected();
     ASSERT_TRUE(callback);
 
@@ -1175,7 +1183,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EndCompanionCheck_EmptyProofNeverConsu
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, "bound peer returned no proof")).Times(1);
     auto reply = MakeDefaultSyncDeviceStatusReply();
-    reply.companionCheckResponse.clear();
+    reply.secMessage.clear();
     std::vector<Capability> authenticatedCapabilities;
     request->EndCompanionCheck(reply, request->QueryCompanionStatus(reply.companionDeviceKey.AsUserKey()),
         authenticatedCapabilities);
@@ -1191,18 +1199,18 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, EmptyProofLearnsUserKeyAndInvalidatesC
     auto request = MakeDefaultRequest(
         [&succeeded](ResultCode result, const SyncDeviceStatus &) { succeeded = result == SUCCESS; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(bound.templateId, "bound peer returned no proof")).Times(1);
     auto message = MakeDefaultSyncDeviceStatusReply();
     message.companionDeviceKey.deviceUserId = CLAIMED_USER_ID;
-    message.companionCheckResponse.clear();
+    message.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(request->companionDeviceKey_.deviceUserId, CLAIMED_USER_ID);
@@ -1220,11 +1228,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnauthenticatedRoundsInvalidateEachRou
     auto sendReply = [](const std::shared_ptr<HostSyncDeviceStatusRequest> &target) {
         auto message = MakeDefaultSyncDeviceStatusReply();
         message.companionDeviceKey.deviceUserId = CLAIMED_USER_ID;
-        message.companionCheckResponse.clear();
+        message.secMessage.clear();
         Attributes reply;
         EncodeSyncDeviceStatusReply(message, reply);
         SetCompanionSrcIdentifier(reply);
-        target->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+        target->HandleSyncDeviceStatusReply(reply);
         TaskRunnerManager::GetInstance().ExecuteAll();
     };
 
@@ -1232,7 +1240,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnauthenticatedRoundsInvalidateEachRou
     auto first = MakeDefaultRequest(
         [&firstSucceeded](ResultCode result, const SyncDeviceStatus &) { firstSucceeded = result == SUCCESS; });
     ASSERT_NE(first, nullptr);
-    first->sentProtocolIdList_ = PROFILE.hostProtocols;
+    first->hostProtocolIdList_ = PROFILE.hostProtocols;
     sendReply(first);
     EXPECT_TRUE(firstSucceeded);
     EXPECT_EQ(first->companionDeviceKey_.deviceUserId, CLAIMED_USER_ID);
@@ -1244,7 +1252,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnauthenticatedRoundsInvalidateEachRou
         washedKey, CONNECTION_MODE, SyncTriggerReason::EXTERNAL_REFRESH,
         [&secondSucceeded](ResultCode result, const SyncDeviceStatus &) { secondSucceeded = result == SUCCESS; });
     ASSERT_NE(second, nullptr);
-    second->sentProtocolIdList_ = PROFILE.hostProtocols;
+    second->hostProtocolIdList_ = PROFILE.hostProtocols;
     sendReply(second);
     EXPECT_TRUE(secondSucceeded);
 }
@@ -1257,32 +1265,33 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UserSwitchUsesReplyBindingAndFullOffer
     UserKey hostUser { HOST_USER_ID, INVALID_SUB_PROFILE_ID };
     auto activeKey = COMPANION_DEVICE_KEY;
     activeKey.deviceUserId = NEXT_USER_ID;
-    auto activeBinding = MakeBoundCompanionStatus();
-    activeBinding.companionDeviceStatus.deviceKey = activeKey;
-    activeBinding.enrolledProtocolId = ProtocolId::VERSION_2;
+    auto activeCompanionStatus = MakeBoundCompanionStatus();
+    activeCompanionStatus.companionDeviceStatus.deviceKey = activeKey;
+    activeCompanionStatus.enrolledProtocolId = ProtocolId::VERSION_2;
     auto profile = PROFILE;
     profile.hostProtocols.push_back(ProtocolId::VERSION_2);
-    MakeStatusesVisible({ activeBinding });
+    MakeStatusesVisible({ activeCompanionStatus });
     ON_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).WillByDefault(Return(profile));
 
     const std::vector<uint8_t> challenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0x5A);
     const std::vector<uint8_t> signature(64, 0xEE);
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
 
     OnMessageReply callback;
     ExpectUserSwitchChallengeAndSync(NEXT_USER_ID, profile, challenge, signature, callback);
     // valid-binding gate scan and V2-only gate scan; identity resolution and the reply binding
     // lookup both go through the keyed GetCompanionStatus
-    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(2);
+    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(1);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(hostUser, activeKey))
-        .WillRepeatedly(Return(std::make_optional(activeBinding)));
+        .WillRepeatedly(Return(std::make_optional(activeCompanionStatus)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _))
         .WillOnce(Invoke([&](const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &output) {
-            EXPECT_EQ(input.templateId, activeBinding.templateId);
+            EXPECT_EQ(input.templateId, activeCompanionStatus.templateId);
             output.companionCapabilityList =
                 CapabilityConverter::ToUnderlyingVec(MakeDefaultSyncDeviceStatusReply().companionCapabilityList);
             return SUCCESS;
@@ -1314,7 +1323,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DiscoveryDoesNotBorrowAnotherHostUsers
         SyncTriggerReason::EXTERNAL_REFRESH,
         [&succeeded](ResultCode result, const SyncDeviceStatus &) { succeeded = result == SUCCESS; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(hostUser, COMPANION_DEVICE_KEY))
         .WillOnce(Return(std::nullopt));
@@ -1324,11 +1333,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DiscoveryDoesNotBorrowAnotherHostUsers
     message.companionProofProtocolIdList.push_back(ProtocolId::VERSION_2);
     message.companionSupportedProtocolIdList = message.companionProofProtocolIdList;
     message.companionCapabilityList.push_back(Capability::DELEGATE_AUTH);
-    message.companionCheckResponse.clear();
+    message.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
 }
@@ -1344,7 +1353,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UserSwitchToUnboundUserAllowsDiscovery
         SyncTriggerReason::EXTERNAL_REFRESH,
         [&succeeded](ResultCode result, const SyncDeviceStatus &) { succeeded = result == SUCCESS; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(hostUser, activeKey)).WillOnce(Return(std::nullopt));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
@@ -1354,11 +1363,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UserSwitchToUnboundUserAllowsDiscovery
     message.companionProofProtocolIdList.push_back(ProtocolId::VERSION_2);
     message.companionSupportedProtocolIdList = message.companionProofProtocolIdList;
     message.companionCapabilityList.push_back(Capability::DELEGATE_AUTH);
-    message.companionCheckResponse.clear();
+    message.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(request->companionDeviceKey_.deviceUserId, NEXT_USER_ID);
@@ -1373,21 +1382,21 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, MissingPeerBindingInvalidatesCredentia
     auto request =
         MakeDefaultRequest([&succeeded, &receivedCapabilities](ResultCode result, const SyncDeviceStatus &status) {
             succeeded = result == SUCCESS;
-            receivedCapabilities = status.companionCapabilityList;
+            receivedCapabilities = status.selectedCompanionCapabilityList;
         });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(bound.templateId, "bound peer returned no proof")).Times(1);
     auto message = MakeDefaultSyncDeviceStatusReply();
     message.companionCapabilityList.push_back(Capability::DELEGATE_AUTH);
-    message.companionCheckResponse.clear();
+    message.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(receivedCapabilities, (std::vector<Capability> { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH }));
@@ -1401,7 +1410,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FailedProofInvalidatesAndRoundStillSuc
     ResultCode received = GENERAL_ERROR;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(GENERAL_ERROR));
@@ -1411,7 +1420,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FailedProofInvalidatesAndRoundStillSuc
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, SUCCESS);
     EXPECT_EQ(request->companionDeviceKey_.deviceUserId, NEXT_USER_ID);
@@ -1431,7 +1440,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, ShouldCancelOnNewRequest_001, TestSize
     auto request = MakeDefaultRequest(std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_SYNC_DEVICE_STATUS_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
 
     EXPECT_FALSE(result);
 }
@@ -1452,7 +1461,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, ValidateReplyParameters_RejectsEmptyIn
 {
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto reply = MakeDefaultSyncDeviceStatusReply();
     reply.companionProofProtocolIdList.clear();
     EXPECT_EQ(request->ValidateReplyParameters(reply), PROTOCOL_NEGOTIATION_FAILED);
@@ -1470,7 +1479,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DivergedListWithUntrustedUserKeyStillI
     ResultCode received = SUCCESS;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(PROTOCOL_NEGOTIATION_FAILED));
@@ -1480,7 +1489,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DivergedListWithUntrustedUserKeyStillI
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, SUCCESS);
     EXPECT_EQ(request->companionDeviceKey_.deviceUserId, CLAIMED_USER_ID);
@@ -1493,7 +1502,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FutureSecureProtocolInvalidatesTemplat
     ResultCode received = GENERAL_ERROR;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(SECURE_PROTOCOL_NOT_SUPPORTED));
@@ -1502,7 +1511,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FutureSecureProtocolInvalidatesTemplat
     EncodeSyncDeviceStatusReply(MakeDefaultSyncDeviceStatusReply(), reply);
     reply.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, 2); // future version
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, SUCCESS);
 }
@@ -1514,7 +1523,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DivergedEnrolledProtocolInvalidatesWit
     ResultCode received = GENERAL_ERROR;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     auto bound = MakeBoundCompanionStatus();
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(bound)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(PROTOCOL_NEGOTIATION_FAILED));
@@ -1522,15 +1531,15 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DivergedEnrolledProtocolInvalidatesWit
     Attributes reply;
     EncodeSyncDeviceStatusReply(MakeDefaultSyncDeviceStatusReply(), reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, SUCCESS);
 }
 
 // V2 companion binding: the outbound SYNC is protected — the resolved-identity challenge round
-// trip and HostBindingSign attach the binding signature attributes to the outgoing message; a
+// trip and HostGetBindingSignature attach the binding signature attributes to the outgoing message; a
 // GENERAL_ERROR resolve (legacy peer on an unknown message) downgrades to an unprotected V1
-// offer without ever reaching HostBindingSign or touching the credentials.
+// offer without ever reaching HostGetBindingSignature or touching the credentials.
 HWTEST_F(HostSyncDeviceStatusRequestTest, SendSyncDeviceStatusRequest_002, TestSize.Level0)
 {
     const std::vector<uint8_t> challenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0x5A);
@@ -1553,9 +1562,9 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, SendSyncDeviceStatusRequest_002, TestS
     EXPECT_EQ(COMPANION_DEVICE_KEY.deviceUserId, sentCompanionUserId);
 
     // dispatched internal-error reply downgrades: the SYNC goes out unprotected with {VERSION_1},
-    // HostBindingSign never runs, no credential is invalidated at challenge time
+    // HostGetBindingSignature never runs, no credential is invalidated at challenge time
     challengeResolveSucceeds = false;
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
 
     OnMessageReply downgradeCallback;
@@ -1606,7 +1615,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DowngradedRoundEmptyProofInvalidatesBu
             messageCallback = std::move(reply);
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(v2Bound)));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(v2Bound.templateId, "bound peer returned no proof")).Times(1);
@@ -1619,7 +1628,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DowngradedRoundEmptyProofInvalidatesBu
     TaskRunnerManager::GetInstance().ExecuteAll();
     ASSERT_TRUE(messageCallback);
     auto replyData = MakeDefaultSyncDeviceStatusReply();
-    replyData.companionCheckResponse.clear();
+    replyData.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
@@ -1652,7 +1661,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, NotEnrolledChallengeReplyInvalidatesV2
             }
             EXPECT_EQ(MessageType::SYNC_DEVICE_STATUS, msgType);
             SyncDeviceStatusReply replyData = MakeDefaultSyncDeviceStatusReply();
-            replyData.companionCheckResponse.clear();
+            replyData.secMessage.clear();
             onReply(MakeReplyAttributes(replyData));
             return true;
         }));
@@ -1661,7 +1670,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, NotEnrolledChallengeReplyInvalidatesV2
     auto request = MakeDefaultRequest(
         [&succeeded](ResultCode result, const SyncDeviceStatus &) { succeeded = result == SUCCESS; });
     ASSERT_NE(request, nullptr);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     // the redo reply names the current user (200): only that credential is invalidated, by the
     // empty-proof rule; the offline user's row is never swept by the challenge answer
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(v2Candidate)));
@@ -1708,7 +1717,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnsupportedChallengeMessageDowngradesT
     ResultCode received = SUCCESS;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
 
     request->BeginCompanionCheck();
@@ -1735,7 +1744,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, LockedChallengeReplyDoesNotInvalidateV
     ResultCode received = SUCCESS;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
 
     request->BeginCompanionCheck();
@@ -1751,11 +1760,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, V2BoundPeerEmptyProofInvalidates, Test
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
 
     OnMessageReply messageCallback;
     ON_CALL(mockCrossDeviceCommManager_, SendMessage(_, _, _, _))
@@ -1782,7 +1792,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, V2BoundPeerEmptyProofInvalidates, Test
     TaskRunnerManager::GetInstance().ExecuteAll();
     ASSERT_TRUE(messageCallback);
     auto replyData = MakeDefaultSyncDeviceStatusReply();
-    replyData.companionCheckResponse.clear();
+    replyData.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
@@ -1799,11 +1809,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, MatchedV2IdentityRestoresFullOffer, Te
     const std::vector<uint8_t> signature(64, 0xEE);
     CompanionStatus v2Bound = MakeV2CompanionStatus();
     MakeStatusesVisible({ v2Bound });
-    ON_CALL(mockSecurityAgent_, HostBindingSign(_, _))
-        .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
-            output.signature = signature;
-            return ResultCode::SUCCESS;
-        }));
+    ON_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _))
+        .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
+                output.signature = signature;
+                return ResultCode::SUCCESS;
+            }));
     auto profile = MakeDualProtocolProfile();
     ON_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).WillByDefault(Return(profile));
 
@@ -1876,7 +1887,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnmatchedChallengeIdentityRestoresFull
 
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
 
     request->BeginCompanionCheck();
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -1929,7 +1940,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, UnmatchedChallengeIdentityWithV1Bindin
 
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
 
     request->BeginCompanionCheck();
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -1959,7 +1970,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, InvalidOnlyBindingSendsDiscoveryRound,
             messageCallback = std::move(reply);
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     // the invalid credential resolves for the reply, but it must never be re-reported
     // (no repeated system fault) and its flag must not flip
@@ -1976,7 +1987,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, InvalidOnlyBindingSendsDiscoveryRound,
     TaskRunnerManager::GetInstance().ExecuteAll();
     ASSERT_TRUE(messageCallback);
     auto replyData = MakeDefaultSyncDeviceStatusReply();
-    replyData.companionCheckResponse.clear();
+    replyData.secMessage.clear();
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
@@ -1993,14 +2004,14 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, MultiHostUserSyncNotHijackedByOtherHos
 {
     constexpr int32_t OTHER_HOST_USER_ID = 101;
     UserKey yHostUser { OTHER_HOST_USER_ID, INVALID_SUB_PROFILE_ID };
-    CompanionStatus xBinding = MakeV2CompanionStatus();
-    CompanionStatus yBinding = {};
-    yBinding.templateId = 2;
-    yBinding.hostUserKey = yHostUser;
-    yBinding.isValid = true;
-    yBinding.enrolledProtocolId = ProtocolId::VERSION_1;
-    yBinding.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    MakeStatusesVisible({ xBinding, yBinding });
+    CompanionStatus xCompanionStatus = MakeV2CompanionStatus();
+    CompanionStatus yCompanionStatus = {};
+    yCompanionStatus.templateId = 2;
+    yCompanionStatus.hostUserKey = yHostUser;
+    yCompanionStatus.isValid = true;
+    yCompanionStatus.enrolledProtocolId = ProtocolId::VERSION_1;
+    yCompanionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
+    MakeStatusesVisible({ xCompanionStatus, yCompanionStatus });
     auto profile = MakeDualProtocolProfile();
     ON_CALL(mockCrossDeviceCommManager_, GetLocalDeviceProfile()).WillByDefault(Return(profile));
 
@@ -2016,11 +2027,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, MultiHostUserSyncNotHijackedByOtherHos
             messageCallback = std::move(reply);
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, HostGetBindingSignature(_, _)).Times(0);
     // host-scoped valid gate and V1-only shortcut; X's V2 candidate is invisible to Y's scans
-    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(2);
+    EXPECT_CALL(mockCompanionManager_, FilterCompanionStatus(_, _, _)).Times(1);
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(yHostUser, _))
-        .WillRepeatedly(Return(std::make_optional(yBinding)));
+        .WillRepeatedly(Return(std::make_optional(yCompanionStatus)));
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _))
         .WillOnce(Invoke([](const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &output) {
             EXPECT_EQ(input.templateId, 2);
@@ -2067,10 +2078,10 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DiscoveryRoundCachesFullAnnouncedCapab
 
     bool succeeded = false;
     std::vector<Capability> receivedCapabilities;
-    uint16_t selectedProtocolId = 0;
+    ProtocolId selectedProtocolId = ProtocolId::INVALID;
     auto request = MakeDefaultRequest([&](ResultCode result, const SyncDeviceStatus &status) {
         succeeded = result == SUCCESS;
-        receivedCapabilities = status.companionCapabilityList;
+        receivedCapabilities = status.selectedCompanionCapabilityList;
         selectedProtocolId = status.selectedProtocolId;
     });
     ASSERT_NE(request, nullptr);
@@ -2087,7 +2098,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, DiscoveryRoundCachesFullAnnouncedCapab
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(succeeded);
     EXPECT_EQ(receivedCapabilities, (std::vector<Capability> { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH }));
-    EXPECT_EQ(selectedProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_1));
+    EXPECT_EQ(selectedProtocolId, ProtocolId::VERSION_1);
 }
 
 // A failed verification invalidates the credential, so the round concludes as a discovery round:
@@ -2100,12 +2111,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_CheckFailu
     auto callback = [&successCalled, &receivedCapabilities](ResultCode result, const SyncDeviceStatus &status) {
         if (result == ResultCode::SUCCESS) {
             *successCalled = true;
-            receivedCapabilities = status.companionCapabilityList;
+            receivedCapabilities = status.selectedCompanionCapabilityList;
         }
     };
     auto request = MakeDefaultRequest(std::move(callback));
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
-    request->cancelCompanionCheckGuard_ = std::make_unique<ScopeGuard>([]() {});
+    request->needCancelCompanionCheck_ = true;
 
     auto syncDeviceStatusReply = MakeDefaultSyncDeviceStatusReply();
     Attributes reply = MakeReplyAttributes(syncDeviceStatusReply);
@@ -2115,8 +2126,8 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_CheckFailu
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(bound.templateId, "sync companion check failed")).Times(1);
 
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
+    request->HandleSyncDeviceStatusReply(reply);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*successCalled);
@@ -2142,32 +2153,32 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, InvalidatedRoundPublishesFreshBindingF
 
     bool succeeded = false;
     std::vector<Capability> receivedCapabilities;
-    uint16_t selectedProtocolId = 0;
-    uint16_t freshBindingProtocolId = 0;
+    ProtocolId selectedProtocolId = ProtocolId::INVALID;
+    ProtocolId freshBindingProtocolId = ProtocolId::INVALID;
     auto request = MakeDefaultRequest([&](ResultCode result, const SyncDeviceStatus &status) {
         succeeded = result == SUCCESS;
-        receivedCapabilities = status.companionCapabilityList;
+        receivedCapabilities = status.selectedCompanionCapabilityList;
         selectedProtocolId = status.selectedProtocolId;
         freshBindingProtocolId = status.freshBindingProtocolId;
     });
     ASSERT_NE(request, nullptr);
     // the failed round ran under a credential-restricted offer
-    request->sentProtocolIdList_ = { ProtocolId::VERSION_1 };
+    request->hostProtocolIdList_ = { ProtocolId::VERSION_1 };
 
     auto replyData = MakeDefaultSyncDeviceStatusReply();
-    replyData.companionCheckResponse.clear();
+    replyData.secMessage.clear();
     replyData.companionCapabilityList = { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH };
     replyData.companionProofProtocolIdList = { ProtocolId::VERSION_2, ProtocolId::VERSION_1 };
     replyData.companionSupportedProtocolIdList = { ProtocolId::VERSION_2, ProtocolId::VERSION_1 };
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(succeeded);
-    EXPECT_EQ(selectedProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_2));
-    EXPECT_EQ(freshBindingProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_2));
+    EXPECT_EQ(selectedProtocolId, ProtocolId::VERSION_2);
+    EXPECT_EQ(freshBindingProtocolId, ProtocolId::VERSION_2);
     EXPECT_EQ(receivedCapabilities, (std::vector<Capability> { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH }));
 }
 
@@ -2194,17 +2205,17 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, AuthenticatedRoundKeepsEnrolledWhileFr
 
     bool succeeded = false;
     std::vector<Capability> receivedCapabilities;
-    uint16_t selectedProtocolId = 0;
-    uint16_t freshBindingProtocolId = 0;
+    ProtocolId selectedProtocolId = ProtocolId::INVALID;
+    ProtocolId freshBindingProtocolId = ProtocolId::INVALID;
     auto request = MakeDefaultRequest([&](ResultCode result, const SyncDeviceStatus &status) {
         succeeded = result == SUCCESS;
-        receivedCapabilities = status.companionCapabilityList;
+        receivedCapabilities = status.selectedCompanionCapabilityList;
         selectedProtocolId = status.selectedProtocolId;
         freshBindingProtocolId = status.freshBindingProtocolId;
     });
     ASSERT_NE(request, nullptr);
     // V1-credential round: the offer was narrowed to {V1} before dispatch
-    request->sentProtocolIdList_ = { ProtocolId::VERSION_1 };
+    request->hostProtocolIdList_ = { ProtocolId::VERSION_1 };
 
     auto replyData = MakeDefaultSyncDeviceStatusReply();
     replyData.companionCapabilityList = { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH };
@@ -2213,12 +2224,12 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, AuthenticatedRoundKeepsEnrolledWhileFr
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(succeeded);
-    EXPECT_EQ(selectedProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_1));
-    EXPECT_EQ(freshBindingProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_2));
+    EXPECT_EQ(selectedProtocolId, ProtocolId::VERSION_1);
+    EXPECT_EQ(freshBindingProtocolId, ProtocolId::VERSION_2);
     // the published protocol view is the peer's complete support set, reported via the event
     EXPECT_NE(request->eventCollector_.GetExtraInfo().find("peerProtocolIdList:[2, 1]"), std::string::npos);
     // the authenticated capability set wins over the announcement for the binding view
@@ -2256,25 +2267,25 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, FreshBindingFloorsAtVersion1WithoutDed
 
     for (const auto &scenario : scenarios) {
         bool succeeded = false;
-        uint16_t selectedProtocolId = 0;
-        uint16_t freshBindingProtocolId = 0;
+        ProtocolId selectedProtocolId = ProtocolId::INVALID;
+        ProtocolId freshBindingProtocolId = ProtocolId::INVALID;
         auto request = MakeDefaultRequest([&](ResultCode result, const SyncDeviceStatus &status) {
             succeeded = result == SUCCESS;
             selectedProtocolId = status.selectedProtocolId;
             freshBindingProtocolId = status.freshBindingProtocolId;
         });
         ASSERT_NE(request, nullptr);
-        request->sentProtocolIdList_ = { ProtocolId::VERSION_1 };
+        request->hostProtocolIdList_ = { ProtocolId::VERSION_1 };
 
         auto replyData = MakeDefaultSyncDeviceStatusReply();
         replyData.companionProofProtocolIdList = scenario.announced;
         Attributes reply = EncodeOldPeerSyncDeviceStatusReply(replyData);
-        request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+        request->HandleSyncDeviceStatusReply(reply);
         TaskRunnerManager::GetInstance().ExecuteAll();
 
         EXPECT_TRUE(succeeded);
-        EXPECT_EQ(selectedProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_1));
-        EXPECT_EQ(freshBindingProtocolId, static_cast<uint16_t>(scenario.expectedFresh));
+        EXPECT_EQ(selectedProtocolId, ProtocolId::VERSION_1);
+        EXPECT_EQ(freshBindingProtocolId, scenario.expectedFresh);
         EXPECT_NE(request->eventCollector_.GetExtraInfo().find(scenario.expectedReported), std::string::npos);
     }
 }
@@ -2287,7 +2298,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, ValidateReplyParameters_ChecksCarriedS
 {
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     // A defaulted support set equals the (already checked non-empty) proof list and passes.
     auto reply = MakeDefaultSyncDeviceStatusReply();
     reply.companionSupportedProtocolIdList = reply.companionProofProtocolIdList;
@@ -2311,7 +2322,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, ValidateReplyParameters_ToleratesUnkno
 {
     auto request = MakeDefaultRequest([](ResultCode, const SyncDeviceStatus &) {});
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
 
     // The proof list narrows to what the host offered; the complete set reaches beyond it.
     auto reply = MakeDefaultSyncDeviceStatusReply();
@@ -2343,13 +2354,13 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_HigherVers
         }));
 
     bool succeeded = false;
-    uint16_t freshBindingProtocolId = 0;
+    ProtocolId freshBindingProtocolId = ProtocolId::INVALID;
     auto request = MakeDefaultRequest([&](ResultCode result, const SyncDeviceStatus &status) {
         succeeded = result == SUCCESS;
         freshBindingProtocolId = status.freshBindingProtocolId;
     });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = { ProtocolId::VERSION_1 };
+    request->hostProtocolIdList_ = { ProtocolId::VERSION_1 };
 
     auto replyData = MakeDefaultSyncDeviceStatusReply();
     replyData.companionProofProtocolIdList = { ProtocolId::VERSION_1 };
@@ -2357,11 +2368,11 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_HigherVers
     Attributes reply;
     EncodeSyncDeviceStatusReply(replyData, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(succeeded);
-    EXPECT_EQ(freshBindingProtocolId, static_cast<uint16_t>(ProtocolId::VERSION_2));
+    EXPECT_EQ(freshBindingProtocolId, ProtocolId::VERSION_2);
     // the value only the peer knows rides along in the reported support set and picks nothing
     EXPECT_NE(request->eventCollector_.GetExtraInfo().find("peerProtocolIdList:[999, 2, 1]"), std::string::npos);
 }
@@ -2374,7 +2385,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_RejectsSup
     ResultCode received = SUCCESS;
     auto request = MakeDefaultRequest([&received](ResultCode result, const SyncDeviceStatus &) { received = result; });
     ASSERT_NE(request, nullptr);
-    request->sentProtocolIdList_ = PROFILE.hostProtocols;
+    request->hostProtocolIdList_ = PROFILE.hostProtocols;
     EXPECT_CALL(mockSecurityAgent_, HostEndCompanionCheck(_, _)).Times(0);
     EXPECT_CALL(mockCompanionManager_, SetTemplateInvalid(_, _)).Times(0);
     auto message = MakeDefaultSyncDeviceStatusReply();
@@ -2382,7 +2393,7 @@ HWTEST_F(HostSyncDeviceStatusRequestTest, HandleSyncDeviceStatusReply_RejectsSup
     Attributes reply;
     EncodeSyncDeviceStatusReply(message, reply);
     SetCompanionSrcIdentifier(reply);
-    request->HandleSyncDeviceStatusReply(reply, std::make_shared<Attributes>());
+    request->HandleSyncDeviceStatusReply(reply);
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_EQ(received, PROTOCOL_NEGOTIATION_FAILED);
 }

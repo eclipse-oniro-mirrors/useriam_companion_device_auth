@@ -44,7 +44,7 @@ void CompanionPreIssueTokenHandler::HandleRequest(const Attributes &request, OnM
 
     ErrorGuard errorGuard([&onMessageReply](ResultCode result) {
         Attributes reply;
-        PreIssueTokenReply replyMsg = { .result = result, .extraInfo = {} };
+        PreIssueTokenReply replyMsg = { .result = result, .secMessage = {} };
         EncodePreIssueTokenReply(replyMsg, reply);
         onMessageReply(reply);
     });

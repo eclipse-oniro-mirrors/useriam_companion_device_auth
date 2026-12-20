@@ -102,14 +102,14 @@ bool DecodePersistedCompanionStatus(const PersistedCompanionStatusFfi &ffi, Pers
     if (!DecodeDataArrayToString(ffi.deviceName, status.deviceName)) {
         return false;
     }
-    if (!DecodeDataArrayToString(ffi.deviceSubProfileIdName, status.deviceSubProfileName)) {
+    if (!DecodeDataArrayToString(ffi.deviceSubProfileName, status.deviceSubProfileName)) {
         return false;
     }
     if (!DecodeDataArrayToString(ffi.iconFileName, status.iconFileName)) {
         return false;
     }
     status.enrolledProtocolId = static_cast<ProtocolId>(ffi.enrolledProtocolId);
-    if (!FfiArrayToVector(ffi.enrolledCapabilityList, status.capabilities)) {
+    if (!FfiArrayToVector(ffi.enrolledCapabilityList, status.enrolledCapabilityList)) {
         IAM_LOGE("failed to decode capability list");
         return false;
     }
@@ -151,12 +151,12 @@ bool EncodePersistedCompanionStatus(const PersistedCompanionStatus &status, Pers
     if (!EncodeStringToDataArray(status.deviceModelInfo, ffi.deviceModelInfo, "device model info") ||
         !EncodeStringToDataArray(status.deviceUserName, ffi.deviceUserName, "device user name") ||
         !EncodeStringToDataArray(status.deviceName, ffi.deviceName, "device name") ||
-        !EncodeStringToDataArray(status.deviceSubProfileName, ffi.deviceSubProfileIdName, "device sub profile name") ||
+        !EncodeStringToDataArray(status.deviceSubProfileName, ffi.deviceSubProfileName, "device sub profile name") ||
         !EncodeStringToDataArray(status.iconFileName, ffi.iconFileName, "icon file name")) {
         return false;
     }
     ffi.enrolledProtocolId = static_cast<uint16_t>(status.enrolledProtocolId);
-    if (!VectorToFfiArray(status.capabilities, ffi.enrolledCapabilityList, "capability list")) {
+    if (!VectorToFfiArray(status.enrolledCapabilityList, ffi.enrolledCapabilityList, "capability list")) {
         return false;
     }
     ffi.maxAuthTrustLevel = status.maxAuthTrustLevel;
@@ -186,21 +186,22 @@ bool DecodePersistedHostBindingStatusList(const HostBindingStatusArrayFfi &ffi,
     return FfiArrayToVectorWithConvert(ffi, list, DecodePersistedHostBindingStatus, "host binding status list");
 }
 
-bool DecodeExecutorInfo(const GetExecutorInfoOutputFfi &ffi, SecureExecutorInfo &info)
+bool DecodeGetExecutorInfoOutput(const GetExecutorInfoOutputFfi &ffi, SecureExecutorInfo &info)
 {
     info.esl = ffi.esl;
     info.maxTemplateAcl = static_cast<uint32_t>(ffi.maxTemplateAcl);
 
-    return DecodeMessageArray(ffi.publicKey, info.publicKey);
+    return DecodeMessageArray(ffi.fwkPublicKey, info.fwkPublicKey);
 }
 
-bool EncodeHostRegisterFinishInput(const RegisterFinishInput &input, HostRegisterFinishInputFfi &ffi)
+bool EncodeOnRegisterFinishInput(const OnRegisterFinishInput &input, OnRegisterFinishInputFfi &ffi)
 {
     if (!VectorToFfiArray(input.templateIdList, ffi.templateIds, "template IDs")) {
         return false;
     }
 
-    if (!EncodeMessageArray(input.fwkPublicKey, ffi.publicKey) || !EncodeMessageArray(input.fwkMsg, ffi.fwkMsg)) {
+    if (!EncodeMessageArray(input.fwkPublicKey, ffi.fwkPublicKey) ||
+        !EncodeMessageArray(input.fwkMessage, ffi.fwkMessage)) {
         return false;
     }
 
@@ -235,7 +236,7 @@ bool EncodeHostEndCompanionCheckInput(const HostEndCompanionCheckInput &input, H
     ffi.templateId = input.templateId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.companionCheckResponse, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostEndCompanionCheckOutput(const HostEndCompanionCheckOutputFfi &ffi, HostEndCompanionCheckOutput &output)
@@ -243,7 +244,7 @@ bool DecodeHostEndCompanionCheckOutput(const HostEndCompanionCheckOutputFfi &ffi
     return FfiArrayToVector(ffi.companionCapabilityList, output.companionCapabilityList);
 }
 
-bool EncodeHostGetInitKeyNegotiationInput(const HostGetInitKeyNegotiationRequestInput &input,
+bool EncodeHostGetInitKeyNegotiationInput(const HostGetInitKeyNegotiationInput &input,
     HostGetInitKeyNegotiationInputFfi &ffi)
 {
     ffi.requestId = input.requestId;
@@ -252,10 +253,10 @@ bool EncodeHostGetInitKeyNegotiationInput(const HostGetInitKeyNegotiationRequest
     return true;
 }
 
-bool DecodeHostInitKeyNegotiationOutput(const HostGetInitKeyNegotiationOutputFfi &ffi,
-    HostGetInitKeyNegotiationRequestOutput &output)
+bool DecodeHostGetInitKeyNegotiationOutput(const HostGetInitKeyNegotiationOutputFfi &ffi,
+    HostGetInitKeyNegotiationOutput &output)
 {
-    if (!DecodeMessageArray(ffi.secMessage, output.initKeyNegotiationRequest)) {
+    if (!DecodeMessageArray(ffi.secMessage, output.secMessage)) {
         return false;
     }
     return true;
@@ -280,8 +281,8 @@ bool EncodeHostBeginAddCompanionInput(const HostBeginAddCompanionInput &input, H
         return false;
     }
 
-    if (!EncodeMessageArray(input.fwkMsg, ffi.fwkMessage) ||
-        !EncodeMessageArray(input.initKeyNegotiationReply, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.fwkMessage, ffi.fwkMessage) ||
+        !EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -290,7 +291,7 @@ bool EncodeHostBeginAddCompanionInput(const HostBeginAddCompanionInput &input, H
 
 bool DecodeHostBeginAddCompanionOutput(const HostBeginAddCompanionOutputFfi &ffi, HostBeginAddCompanionOutput &output)
 {
-    if (!DecodeMessageArray(ffi.secMessage, output.addHostBindingRequest)) {
+    if (!DecodeMessageArray(ffi.secMessage, output.secMessage)) {
         return false;
     }
     if (!DecodeSelectedAlgorithmsArray(ffi.selectedAlgorithms, output.selectedAlgorithmsList)) {
@@ -312,17 +313,18 @@ bool EncodeHostEndAddCompanionInput(const HostEndAddCompanionInput &input, HostE
         return false;
     }
 
-    return EncodeMessageArray(input.addHostBindingReply, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostEndAddCompanionOutput(const HostEndAddCompanionOutputFfi &ffi, HostEndAddCompanionOutput &output)
 {
     output.templateId = ffi.templateId;
-    output.tokenAtl = ffi.tokenAtl;
+    output.tokenAuthAtl = ffi.tokenAuthAtl;
     output.maxAtl = ffi.maxAtl;
     output.esl = ffi.esl;
     output.addedTime = ffi.addedTime;
-    if (!DecodeMessageArray(ffi.fwkMessage, output.fwkMsg) || !DecodeMessageArray(ffi.secMessage, output.tokenData)) {
+    if (!DecodeMessageArray(ffi.fwkResultMessage, output.fwkResultMessage) ||
+        !DecodeMessageArray(ffi.secMessage, output.secMessage)) {
         return false;
     }
 
@@ -334,12 +336,12 @@ bool EncodeHostPreIssueTokenInput(const HostPreIssueTokenInput &input, HostPreIs
     ffi.requestId = input.requestId;
     ffi.templateId = input.templateId;
 
-    return EncodeMessageArray(input.fwkUnlockMsg, ffi.fwkMessage);
+    return EncodeMessageArray(input.fwkUnlockMessage, ffi.fwkUnlockMessage);
 }
 
 bool DecodeHostPreIssueTokenOutput(const HostPreIssueTokenOutputFfi &ffi, HostPreIssueTokenOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.preIssueTokenRequest);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeHostBeginIssueTokenInput(const HostBeginIssueTokenInput &input, HostBeginIssueTokenInputFfi &ffi)
@@ -347,12 +349,12 @@ bool EncodeHostBeginIssueTokenInput(const HostBeginIssueTokenInput &input, HostB
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.preIssueTokenReply, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostBeginIssueTokenOutput(const HostBeginIssueTokenOutputFfi &ffi, HostBeginIssueTokenOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.issueTokenRequest);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeHostEndIssueTokenInput(const HostEndIssueTokenInput &input, HostEndIssueTokenInputFfi &ffi)
@@ -360,7 +362,7 @@ bool EncodeHostEndIssueTokenInput(const HostEndIssueTokenInput &input, HostEndIs
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.issueTokenReply, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostEndIssueTokenOutput(const HostEndIssueTokenOutputFfi &ffi, Atl &atl)
@@ -377,12 +379,12 @@ bool EncodeHostBeginTokenAuthInput(const HostBeginTokenAuthInput &input, HostBeg
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
     ffi.isDeviceSelected = input.isDeviceSelected;
 
-    return EncodeMessageArray(input.fwkMsg, ffi.fwkMessage);
+    return EncodeMessageArray(input.fwkMessage, ffi.fwkMessage);
 }
 
 bool DecodeHostBeginTokenAuthOutput(const HostBeginTokenAuthOutputFfi &ffi, HostBeginTokenAuthOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.tokenAuthRequest);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeHostEndTokenAuthInput(const HostEndTokenAuthInput &input, HostEndTokenAuthInputFfi &ffi)
@@ -391,12 +393,12 @@ bool EncodeHostEndTokenAuthInput(const HostEndTokenAuthInput &input, HostEndToke
     ffi.templateId = input.templateId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.tokenAuthReply, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostEndTokenAuthOutput(const HostEndTokenAuthOutputFfi &ffi, HostEndTokenAuthOutput &output)
 {
-    return DecodeMessageArray(ffi.fwkMessage, output.fwkMsg);
+    return DecodeMessageArray(ffi.fwkResultMessage, output.fwkResultMessage);
 }
 
 bool EncodeHostUpdateCompanionStatusInput(const HostUpdateCompanionStatusInput &input,
@@ -408,7 +410,7 @@ bool EncodeHostUpdateCompanionStatusInput(const HostUpdateCompanionStatusInput &
         !EncodeStringToDataArray(input.companionDeviceName, ffi.deviceName, "companion device name") ||
         !EncodeStringToDataArray(input.companionDeviceUserName, ffi.deviceUserName, "companion device user name") ||
         !VectorToFfiArray(input.supportedBusinessIds, ffi.supportedBusinessIds, "supported business IDs") ||
-        !EncodeStringToDataArray(input.companionDeviceSubProfileName, ffi.deviceSubProfileIdName,
+        !EncodeStringToDataArray(input.companionDeviceSubProfileName, ffi.deviceSubProfileName,
             "companion device sub profile name")) {
         return false;
     }
@@ -421,7 +423,7 @@ bool EncodeHostUpdateCompanionEnabledBusinessIdsInput(const HostUpdateCompanionE
 {
     ffi.templateId = input.templateId;
 
-    return VectorToFfiArray(input.enabledBusinessIds, ffi.businessIds, "enabled business IDs");
+    return VectorToFfiArray(input.enabledBusinessIds, ffi.enabledBusinessIds, "enabled business IDs");
 }
 
 bool EncodeHostSetCompanionInvalidInput(const HostSetCompanionInvalidInput &input, HostSetCompanionInvalidInputFfi &ffi)
@@ -430,13 +432,14 @@ bool EncodeHostSetCompanionInvalidInput(const HostSetCompanionInvalidInput &inpu
     return true;
 }
 
-bool EncodeHostBindingSignInput(const HostBindingSignInput &input, HostBindingSignInputFfi &ffi)
+bool EncodeHostGetBindingSignatureInput(const HostGetBindingSignatureInput &input, HostGetBindingSignatureInputFfi &ffi)
 {
     ffi.templateId = input.templateId;
     return VectorToFfiArray(input.challenge, ffi.challenge, "binding signature challenge");
 }
 
-bool DecodeHostBindingSignOutput(const HostBindingSignOutputFfi &ffi, HostBindingSignOutput &output)
+bool DecodeHostGetBindingSignatureOutput(const HostGetBindingSignatureOutputFfi &ffi,
+    HostGetBindingSignatureOutput &output)
 {
     return FfiArrayToVector(ffi.signature, output.signature);
 }
@@ -482,12 +485,12 @@ bool EncodeHostBeginDelegateAuthInput(const HostBeginDelegateAuthInput &input, H
     ffi.scheduleId = input.scheduleId;
     ffi.templateId = input.templateId;
 
-    return EncodeMessageArray(input.fwkMsg, ffi.fwkMessage);
+    return EncodeMessageArray(input.fwkMessage, ffi.fwkMessage);
 }
 
 bool DecodeHostBeginDelegateAuthOutput(const HostBeginDelegateAuthOutputFfi &ffi, HostBeginDelegateAuthOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.startDelegateAuthRequest);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeHostEndDelegateAuthInput(const HostEndDelegateAuthInput &input, HostEndDelegateAuthInputFfi &ffi)
@@ -495,7 +498,7 @@ bool EncodeHostEndDelegateAuthInput(const HostEndDelegateAuthInput &input, HostE
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.delegateAuthResult, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostEndDelegateAuthOutput(const HostEndDelegateAuthOutputFfi &ffi, HostEndDelegateAuthOutput &output)
@@ -503,11 +506,10 @@ bool DecodeHostEndDelegateAuthOutput(const HostEndDelegateAuthOutputFfi &ffi, Ho
     output.authType = static_cast<AuthType>(ffi.authType);
     output.atl = ffi.atl;
 
-    return DecodeMessageArray(ffi.fwkMessage, output.fwkMsg);
+    return DecodeMessageArray(ffi.fwkResultMessage, output.fwkResultMessage);
 }
 
-bool EncodeHostProcessPreObtainTokenInput(const HostProcessPreObtainTokenInput &input,
-    HostProcessPreObtainTokenInputFfi &ffi)
+bool EncodeHostPreObtainTokenInput(const HostPreObtainTokenInput &input, HostPreObtainTokenInputFfi &ffi)
 {
     ffi.requestId = input.requestId;
     ffi.templateId = input.templateId;
@@ -515,7 +517,7 @@ bool EncodeHostProcessPreObtainTokenInput(const HostProcessPreObtainTokenInput &
     return true;
 }
 
-bool DecodeHostProcessPreObtainTokenOutput(const HostProcessPreObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply)
+bool DecodeHostPreObtainTokenOutput(const HostPreObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply)
 {
     return DecodeMessageArray(ffi.secMessage, reply);
 }
@@ -527,7 +529,7 @@ bool EncodeHostProcessObtainTokenInput(const HostProcessObtainTokenInput &input,
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
     ffi.atl = input.atl;
 
-    return EncodeMessageArray(input.obtainTokenRequest, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeHostProcessObtainTokenOutput(const HostProcessObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply,
@@ -540,7 +542,7 @@ bool DecodeHostProcessObtainTokenOutput(const HostProcessObtainTokenOutputFfi &f
 bool EncodeHostRefreshTokenInput(const HostRefreshTokenInput &input, HostRefreshTokenInputFfi &ffi)
 {
     ffi.templateId = input.templateId;
-    return EncodeMessageArray(input.fwkMsg, ffi.fwkMessage);
+    return EncodeMessageArray(input.fwkUnlockMessage, ffi.fwkUnlockMessage);
 }
 
 bool DecodeHostRefreshTokenOutput(const HostRefreshTokenOutputFfi &ffi, HostRefreshTokenOutput &output)
@@ -556,8 +558,8 @@ bool EncodeCompanionProcessCheckInput(const CompanionProcessCheckInput &input, C
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
     ffi.challenge = input.challenge;
 
-    const auto &proofList = input.companionProofProtocolList;
-    if (!VectorToFfiArray(proofList, ffi.companionProofProtocolList, "companion proof protocol list")) {
+    const auto &proofList = input.companionProofProtocolIdList;
+    if (!VectorToFfiArray(proofList, ffi.companionProofProtocolIdList, "companion proof protocol id list")) {
         return false;
     }
 
@@ -574,7 +576,7 @@ bool EncodeCompanionProcessCheckInput(const CompanionProcessCheckInput &input, C
 
 bool DecodeCompanionProcessCheckOutput(const CompanionProcessCheckOutputFfi &ffi, CompanionProcessCheckOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.companionCheckResponse);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeCompanionInitKeyNegotiationInput(const CompanionInitKeyNegotiationInput &input,
@@ -583,10 +585,13 @@ bool EncodeCompanionInitKeyNegotiationInput(const CompanionInitKeyNegotiationInp
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    const auto &supportedList = input.companionSupportedProtocolList;
-    if (!VectorToFfiArray(supportedList, ffi.companionSupportedProtocolList, "companion supported protocol list")) {
+    const auto &supportedList = input.companionSupportedProtocolIdList;
+    // clang-format off
+    if (!VectorToFfiArray(supportedList, ffi.companionSupportedProtocolIdList,
+        "companion supported protocol id list")) {
         return false;
     }
+    // clang-format on
 
     if (!VectorToFfiArray(input.companionCapabilityList, ffi.companionCapabilityList, "companion capability list")) {
         return false;
@@ -599,13 +604,13 @@ bool EncodeCompanionInitKeyNegotiationInput(const CompanionInitKeyNegotiationInp
         return false;
     }
 
-    return EncodeMessageArray(input.initKeyNegotiationRequest, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeCompanionInitKeyNegotiationOutput(const CompanionInitKeyNegotiationOutputFfi &ffi,
     CompanionInitKeyNegotiationOutput &output)
 {
-    if (!DecodeMessageArray(ffi.secMessage, output.initKeyNegotiationReply)) {
+    if (!DecodeMessageArray(ffi.secMessage, output.secMessage)) {
         return false;
     }
     if (!DecodeSelectedAlgorithms(ffi.selectedAlgorithms, output.selectedAlgorithms)) {
@@ -620,13 +625,13 @@ bool EncodeCompanionBeginAddHostBindingInput(const CompanionBeginAddHostBindingI
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.addHostBindingRequest, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeCompanionBeginAddHostBindingOutput(const CompanionBeginAddHostBindingOutputFfi &ffi,
     CompanionBeginAddHostBindingOutput &output)
 {
-    if (!DecodeMessageArray(ffi.secMessage, output.addHostBindingReply)) {
+    if (!DecodeMessageArray(ffi.secMessage, output.secMessage)) {
         return false;
     }
 
@@ -636,7 +641,7 @@ bool DecodeCompanionBeginAddHostBindingOutput(const CompanionBeginAddHostBinding
         output.replacedBindingId = std::nullopt;
     }
 
-    return DecodePersistedHostBindingStatus(ffi.bindingStatus, output.hostBindingStatus);
+    return DecodePersistedHostBindingStatus(ffi.hostBindingStatus, output.hostBindingStatus);
 }
 
 bool EncodeCompanionEndAddHostBindingInput(const CompanionEndAddHostBindingInput &input,
@@ -644,7 +649,7 @@ bool EncodeCompanionEndAddHostBindingInput(const CompanionEndAddHostBindingInput
 {
     ffi.requestId = input.requestId;
     ffi.result = static_cast<int32_t>(input.resultCode);
-    return EncodeMessageArray(input.tokenData, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeCompanionEndAddHostBindingOutput(const CompanionEndAddHostBindingOutputFfi &ffi,
@@ -661,7 +666,7 @@ bool EncodeCompanionPreIssueTokenInput(const CompanionPreIssueTokenInput &input,
     ffi.bindingId = input.bindingId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    if (!EncodeMessageArray(input.preIssueTokenRequest, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -671,7 +676,7 @@ bool EncodeCompanionPreIssueTokenInput(const CompanionPreIssueTokenInput &input,
 bool DecodeCompanionPreIssueTokenOutput(const CompanionPreIssueTokenOutputFfi &ffi,
     CompanionPreIssueTokenOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.preIssueTokenReply);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeCompanionProcessIssueTokenInput(const CompanionProcessIssueTokenInput &input,
@@ -681,7 +686,7 @@ bool EncodeCompanionProcessIssueTokenInput(const CompanionProcessIssueTokenInput
     ffi.bindingId = input.bindingId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    if (!EncodeMessageArray(input.issueTokenRequest, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -692,7 +697,7 @@ bool DecodeCompanionProcessIssueTokenOutput(const CompanionProcessIssueTokenOutp
     CompanionProcessIssueTokenOutput &output)
 {
     output.atl = ffi.atl;
-    return DecodeMessageArray(ffi.secMessage, output.issueTokenReply);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeCompanionProcessTokenAuthInput(const CompanionProcessTokenAuthInput &input,
@@ -701,7 +706,7 @@ bool EncodeCompanionProcessTokenAuthInput(const CompanionProcessTokenAuthInput &
     ffi.bindingId = input.bindingId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    if (!EncodeMessageArray(input.tokenAuthRequest, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -711,17 +716,17 @@ bool EncodeCompanionProcessTokenAuthInput(const CompanionProcessTokenAuthInput &
 bool DecodeCompanionProcessTokenAuthOutput(const CompanionProcessTokenAuthOutputFfi &ffi,
     CompanionProcessTokenAuthOutput &output)
 {
-    return DecodeMessageArray(ffi.secMessage, output.tokenAuthReply);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
-bool EncodeCompanionBeginDelegateAuthInput(const CompanionDelegateAuthBeginInput &input,
+bool EncodeCompanionBeginDelegateAuthInput(const CompanionBeginDelegateAuthInput &input,
     CompanionBeginDelegateAuthInputFfi &ffi)
 {
     ffi.requestId = input.requestId;
     ffi.bindingId = input.bindingId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    if (!EncodeMessageArray(input.startDelegateAuthRequest, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -729,14 +734,14 @@ bool EncodeCompanionBeginDelegateAuthInput(const CompanionDelegateAuthBeginInput
 }
 
 bool DecodeCompanionBeginDelegateAuthOutput(const CompanionBeginDelegateAuthOutputFfi &ffi,
-    CompanionDelegateAuthBeginOutput &output)
+    CompanionBeginDelegateAuthOutput &output)
 {
     output.challenge = ffi.challenge;
     output.atl = ffi.atl;
     return true;
 }
 
-bool EncodeCompanionEndDelegateAuthInput(const CompanionDelegateAuthEndInput &input,
+bool EncodeCompanionEndDelegateAuthInput(const CompanionEndDelegateAuthInput &input,
     CompanionEndDelegateAuthInputFfi &ffi)
 {
     ffi.requestId = input.requestId;
@@ -746,11 +751,11 @@ bool EncodeCompanionEndDelegateAuthInput(const CompanionDelegateAuthEndInput &in
 }
 
 bool DecodeCompanionEndDelegateAuthOutput(const CompanionEndDelegateAuthOutputFfi &ffi,
-    CompanionDelegateAuthEndOutput &output)
+    CompanionEndDelegateAuthOutput &output)
 {
     output.authType = ffi.authType;
     output.atl = ffi.atl;
-    return DecodeMessageArray(ffi.secMessage, output.delegateAuthResult);
+    return DecodeMessageArray(ffi.secMessage, output.secMessage);
 }
 
 bool EncodeCompanionBeginObtainTokenInput(const CompanionBeginObtainTokenInput &input,
@@ -760,8 +765,8 @@ bool EncodeCompanionBeginObtainTokenInput(const CompanionBeginObtainTokenInput &
     ffi.bindingId = input.bindingId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    if (!EncodeMessageArray(input.fwkUnlockMsg, ffi.fwkMessage) ||
-        !EncodeMessageArray(input.preObtainTokenReply, ffi.secMessage)) {
+    if (!EncodeMessageArray(input.fwkUnlockMessage, ffi.fwkUnlockMessage) ||
+        !EncodeMessageArray(input.secMessage, ffi.secMessage)) {
         return false;
     }
 
@@ -780,7 +785,7 @@ bool EncodeCompanionEndObtainTokenInput(const CompanionEndObtainTokenInput &inpu
     ffi.requestId = input.requestId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
 
-    return EncodeMessageArray(input.obtainTokenReply, ffi.secMessage);
+    return EncodeMessageArray(input.secMessage, ffi.secMessage);
 }
 
 bool DecodeEvent(const EventFfi &ffi, Event &event)

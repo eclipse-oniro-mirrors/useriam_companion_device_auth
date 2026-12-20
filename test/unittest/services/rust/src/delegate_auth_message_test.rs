@@ -14,12 +14,12 @@
  */
 
 use crate::common::identifiers::TemplateId;
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::DelegateAuthMessageTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::log_i;
-use crate::request::delegate_auth::delegate_auth_message::{FwkAuthReply, FwkDelegateAuthRequest};
+use crate::request::delegate_auth::delegate_auth_message::FwkDelegateAuthRequest;
+use crate::request::common::common_message::FwkAuthReply;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;

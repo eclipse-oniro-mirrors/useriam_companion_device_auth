@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::ParcelTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::ErrorCode;
 use crate::common::secret::probe;
@@ -57,6 +56,68 @@ fn test_parcel_into_secret_vec_keeps_bytes() {
     let secret = parcel.into_secret_vec();
     assert_eq!(secret.len(), INITIAL_LEN + 1);
     assert_eq!(secret[INITIAL_LEN], APPENDED);
+}
+
+// Each move wipes and copies the whole buffer, so growth must stay geometric:
+// quadrupling the data may cost only a couple of extra moves.
+#[test]
+fn test_parcel_growth_is_geometric() {
+    let _guard = ut_registry_guard!();
+    let moves_for = |writes: usize| {
+        let mut parcel = Parcel::with_capacity(0);
+        probe::take();
+        for i in 0..writes {
+            parcel.write_u32_le(i as u32);
+        }
+        let moves = probe::take();
+        assert_eq!(parcel.len(), writes * 4);
+        for (i, chunk) in parcel.as_slice().chunks_exact(4).enumerate() {
+            assert_eq!(chunk, &(i as u32).to_le_bytes()[..]);
+        }
+        moves
+    };
+
+    let small = moves_for(64);
+    let large = moves_for(256);
+    assert!(small > 0, "no growth happened");
+    assert!(large - small <= 3, "moves: {} for 64 writes, {} for 256 writes", small, large);
+}
+
+// The test-only probe observes the wipe of the abandoned allocation without reading freed memory.
+#[test]
+fn test_parcel_growth_wipes_abandoned_buffer() {
+    let _guard = ut_registry_guard!();
+    let default_capacity = Parcel::new().capacity();
+    let head = vec![0x5Au8; default_capacity - 1000];
+    let tail = vec![0xA5u8; 2000];
+
+    let mut parcel = Parcel::new();
+    parcel.write_bytes(&head);
+
+    probe::take();
+    parcel.write_bytes(&tail);
+    assert_eq!(probe::take(), 1);
+    assert_eq!(parcel.as_slice().len(), head.len() + tail.len());
+    assert!(parcel.as_slice()[..head.len()].iter().all(|&byte| byte == 0x5A));
+    assert!(parcel.as_slice()[head.len()..].iter().all(|&byte| byte == 0xA5));
+
+    // The moved-to buffer has room left: a further write must not wipe anything.
+    probe::take();
+    parcel.write_bytes(&[0x33u8; 1000]);
+    assert_eq!(probe::take(), 0);
+}
+
+#[test]
+fn test_parcel_growth_from_exact_capacity_wipes_abandoned_buffer() {
+    let _guard = ut_registry_guard!();
+    let mut parcel = Parcel::with_capacity(8);
+    parcel.write_bytes(&[0x5Au8; 8]);
+
+    probe::take();
+    parcel.write_bytes(&[0xA5u8; 8]);
+    assert_eq!(probe::take(), 1);
+    assert_eq!(parcel.as_slice()[..8], [0x5Au8; 8]);
+    assert_eq!(parcel.as_slice()[8..], [0xA5u8; 8]);
 }
 
 #[test]

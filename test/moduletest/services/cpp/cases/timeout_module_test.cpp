@@ -174,9 +174,9 @@ HWTEST_F(TimeoutModuleTest, TokenAuthTimeoutE2E_001, TestSize.Level0)
     // 1. Setup companion device
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-timeout-token-auth-001", TEMPLATE_ID));
 
-    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequest
+    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequestSecMessage
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03, 0x04 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03, 0x04 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -192,9 +192,9 @@ HWTEST_F(TimeoutModuleTest, TokenAuthTimeoutE2E_001, TestSize.Level0)
 
     IAM_LOGI("[Phase] Run — start TokenAuth request, send, NO reply, drain all");
     // 4. Call AuthenticateTokenAuth via ModuleTestGuard helper
-    std::vector<uint8_t> testFwkMsg = { 0xAB, 0xCD };
-    bool authRet =
-        guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEMPLATE_ID, 0, std::move(fwkCallback));
+    std::vector<uint8_t> testFwkMessage = { 0xAB, 0xCD };
+    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEMPLATE_ID, 0,
+        std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateTokenAuth failed";
     DrainPendingTasks();
 
@@ -248,9 +248,9 @@ HWTEST_F(TimeoutModuleTest, DelegateAuthTimeoutE2E_001, TestSize.Level0)
     // 1. Setup companion device
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-timeout-delegate-001", TEMPLATE_ID));
 
-    // 2. Setup Mock: HostBeginDelegateAuth returns startDelegateAuthRequest
+    // 2. Setup Mock: HostBeginDelegateAuth returns startDelegateAuthRequestSecMessage
     HostBeginDelegateAuthOutput beginOutput;
-    beginOutput.startDelegateAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginDelegateAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -322,20 +322,20 @@ HWTEST_F(TimeoutModuleTest, IssueTokenTimeoutE2E_001, TestSize.Level0)
     // 1. Setup companion device
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-timeout-issue-001", TEST_TEMPLATE_ID));
 
-    // 2. Setup Mock: HostPreIssueToken returns preIssueTokenRequest
-    HostPreIssueTokenOutput preIssueOutput;
-    preIssueOutput.preIssueTokenRequest = { 0x01, 0x02, 0x03 };
+    // 2. Setup Mock: HostPreIssueToken returns preIssueTokenRequestSecMessage
+    HostPreIssueTokenOutput preIssueTokenOutput;
+    preIssueTokenOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostPreIssueToken(_, _))
-        .WillOnce(DoAll(SetArgReferee<1>(preIssueOutput), Return(ResultCode::SUCCESS)));
+        .WillOnce(DoAll(SetArgReferee<1>(preIssueTokenOutput), Return(ResultCode::SUCCESS)));
 
     // Note: HostBeginIssueToken and HostEndIssueToken should NOT be called
     // because the request times out before the companion replies to PRE_ISSUE_TOKEN.
 
     IAM_LOGI("[Phase] Run — create IssueToken request, send, NO reply, drain all");
     // 3. Create HostIssueTokenRequest via RequestFactory
-    std::vector<uint8_t> fwkUnlockMsg = { 0xAA, 0xBB };
+    std::vector<uint8_t> fwkUnlockMessage = { 0xAA, 0xBB };
     auto request = GetRequestFactory().CreateHostIssueTokenRequest(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
-        TEST_TEMPLATE_ID, lockStateAuthType, fwkUnlockMsg);
+        TEST_TEMPLATE_ID, lockStateAuthType, fwkUnlockMessage);
     ASSERT_NE(request, nullptr) << "Failed to create HostIssueTokenRequest";
 
     // 4. Start the request

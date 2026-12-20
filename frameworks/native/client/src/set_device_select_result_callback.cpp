@@ -19,6 +19,7 @@
 #include "iam_para2str.h"
 
 #include "common_defines.h"
+#include "ipc_client_conversion.h"
 
 #define LOG_TAG "CDA_SDK"
 #define LOG_FILE_ID LOG_FILE_SET_DEVICE_SELECT_RESULT_CALLBACK
@@ -54,17 +55,12 @@ int32_t SetDeviceSelectResultCallback::OnSetDeviceSelectResult(const ClientDevic
     for (const auto &clientKey : clientDeviceKeyList) {
         IAM_LOGI("deviceIdType:%{public}d, deviceId:%{public}s, deviceUserId:%{public}d", clientKey.deviceIdType,
             GetMaskedString(clientKey.deviceId).c_str(), clientKey.deviceUserId);
-        IpcDeviceKey ipcDeviceKey;
-        ipcDeviceKey.deviceIdType = clientKey.deviceIdType;
-        ipcDeviceKey.deviceId = clientKey.deviceId;
-        ipcDeviceKey.deviceUserId = clientKey.deviceUserId;
-        ipcDeviceKey.deviceSubProfileId = clientKey.deviceSubProfileId;
-        selectedDevices.push_back(ipcDeviceKey);
+        selectedDevices.push_back(ToIpcDeviceKey(clientKey));
     }
     ipcResult.deviceKeys = selectedDevices;
 
-    callback_->OnSetDeviceSelectResult(ipcResult);
-    return SUCCESS;
+    ErrCode ret = callback_->OnSetDeviceSelectResult(ipcResult);
+    return ret == ERR_OK ? SUCCESS : GENERAL_ERROR;
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

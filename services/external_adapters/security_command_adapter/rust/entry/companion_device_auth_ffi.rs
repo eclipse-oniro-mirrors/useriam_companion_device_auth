@@ -13,18 +13,16 @@
  * limitations under the License.
  */
 
-use crate::common::constants::ErrorCode;
-use crate::common::identifiers::TemplateId;
+use crate::common::constants::{ErrorCode, MAX_EVENT_NUM, MAX_MSG_LEN, MAX_PROCESSOR_NUM};
+use crate::common::identifiers::{BindingId, TemplateId};
 use crate::ensure_or_return_val;
 use crate::entry::companion_device_auth_entry::{handle_rust_command, handle_rust_env_init, handle_rust_env_uninit};
 use crate::log_e;
-use crate::traits::log_trace::RustFileId;
+use crate::traits::log_trace::{RustFileId, MAX_ENTRIES};
 use core::mem;
 use core::slice;
 pub(crate) const FILE_ID: u16 = RustFileId::Ffi as u16;
 
-pub const SALT_LEN_FFI: usize = 32;
-pub const UDID_LEN_FFI: usize = 64;
 pub const MAX_EVENT_NUM_FFI: usize = 20;
 pub const MAX_TEMPLATE_ID_NUM_PER_USER_FFI: usize = 10;
 pub const MAX_USER_NUM_FFI: usize = 5;
@@ -38,7 +36,25 @@ pub const MAX_DATA_LEN_20000: usize = 20000;
 pub const MAX_STRUCT_SIZE_FFI: usize = 40960;
 pub const PROPERTY_MODE_FREEZE: u32 = 5;
 pub const PROPERTY_MODE_UNFREEZE: u32 = 6;
-pub const MAX_LOG_TRACE_NUM_FFI: usize = 100;
+pub const MAX_LOG_TRACE_NUM_FFI: usize = MAX_ENTRIES;
+
+// Compile-time pairing between product-side constants and the FFI array sizes.
+// allow: these asserts are constant-folded today by design; they only fire if a
+// future edit breaks the pairing.
+#[allow(clippy::assertions_on_constants)]
+const _: () = assert!(MAX_EVENT_NUM_FFI == MAX_EVENT_NUM, "MAX_EVENT_NUM_FFI must match MAX_EVENT_NUM");
+#[allow(clippy::assertions_on_constants)]
+const _: () = assert!(
+    MAX_PROCESSOR_NUM_PER_DEVICE_FFI == MAX_PROCESSOR_NUM,
+    "MAX_PROCESSOR_NUM_PER_DEVICE_FFI must match MAX_PROCESSOR_NUM"
+);
+#[allow(clippy::assertions_on_constants)]
+const _: () = assert!(MAX_DATA_LEN_20000 == MAX_MSG_LEN, "MAX_DATA_LEN_20000 must match MAX_MSG_LEN");
+#[allow(clippy::assertions_on_constants)]
+const _: () = assert!(
+    MAX_LOG_TRACE_NUM_FFI == 100,
+    "MAX_LOG_TRACE_NUM_FFI value changed; the C++ side FFI mirror must be updated in lockstep"
+);
 
 macro_rules! assert_max_size {
     ($t:ty) => {
@@ -322,7 +338,7 @@ assert_max_size!(PersistedCompanionStatusFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct PersistedHostBindingStatusFfi {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub companion_user_key: UserKeyFfi,
     pub host_device_key: DeviceKeyFfi,
     pub is_token_valid: bool,
@@ -394,7 +410,7 @@ pub type GetExecutorInfoInputFfi = PlaceHolderFfi;
 pub struct GetExecutorInfoOutputFfi {
     pub esl: i32,
     pub max_template_acl: i32,
-    pub public_key: DataArray1024Ffi,
+    pub fwk_public_key: DataArray1024Ffi,
 }
 assert_max_size!(GetExecutorInfoOutputFfi);
 
@@ -402,13 +418,13 @@ assert_max_size!(GetExecutorInfoOutputFfi);
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostRegisterFinishInputFfi {
+pub struct OnRegisterFinishInputFfi {
     pub template_ids: TemplateIdArrayFfi,
-    pub public_key: DataArray1024Ffi,
-    pub fwk_msg: DataArray1024Ffi,
+    pub fwk_public_key: DataArray1024Ffi,
+    pub fwk_message: DataArray1024Ffi,
 }
 
-pub type HostRegisterFinishOutputFfi = PlaceHolderFfi;
+pub type OnRegisterFinishOutputFfi = PlaceHolderFfi;
 
 // host
 // HostGetPersistedStatus
@@ -431,13 +447,13 @@ assert_max_size!(HostGetPersistedStatusOutputFfi);
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct SetActiveUserInputFfi {
+pub struct SyncUserKeysInputFfi {
     pub user_key: UserKeyFfi,
     pub valid_user_keys: UserKeyArray64Ffi,
 }
-assert_max_size!(SetActiveUserInputFfi);
+assert_max_size!(SyncUserKeysInputFfi);
 
-pub type SetActiveUserOutputFfi = PlaceHolderFfi;
+pub type SyncUserKeysOutputFfi = PlaceHolderFfi;
 
 // HostBeginCompanionCheck
 #[repr(C)]
@@ -466,7 +482,7 @@ pub struct HostEndCompanionCheckInputFfi {
     pub request_id: i32,
     pub template_id: TemplateId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* per-processor sections: tag, iv, encrypt_data(host_challenge, companion_proof_protocol_list, companion_capability_list) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostEndCompanionCheckInputFfi);
 
@@ -477,17 +493,6 @@ pub struct HostEndCompanionCheckOutputFfi {
     pub companion_capability_list: Uint16Array64Ffi,
 }
 assert_max_size!(HostEndCompanionCheckOutputFfi);
-
-// HostCancelCompanionCheck
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostCancelCompanionCheckInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(HostCancelCompanionCheckInputFfi);
-
-pub type HostCancelCompanionCheckOutputFfi = PlaceHolderFfi;
 
 // HostGetInitKeyNegotiation
 #[repr(C)]
@@ -521,7 +526,7 @@ pub struct HostBeginAddCompanionInputFfi {
     pub secure_protocol_id: u16,
     pub host_capability_list: Uint16Array64Ffi,
     pub host_protocol_id_list: Uint16Array64Ffi,
-    pub sec_message: DataArray20000Ffi, /* algorithm, challenge, pub_key */
+    pub sec_message: DataArray20000Ffi,
 }
 assert_max_size!(HostBeginAddCompanionInputFfi);
 
@@ -529,8 +534,6 @@ assert_max_size!(HostBeginAddCompanionInputFfi);
 #[derive(Default, Copy, Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostBeginAddCompanionOutputFfi {
-    // device_id, user_id, pub_key, salt, tag, iv,
-    // encrypt_data(challenge, device_id, user_id)
     pub sec_message: DataArray20000Ffi,
     pub selected_algorithms: SelectedAlgorithmsArrayFfi,
 }
@@ -545,8 +548,6 @@ pub struct HostEndAddCompanionInputFfi {
     pub companion_status: PersistedCompanionStatusFfi,
     pub secure_protocol_id: u16,
     pub supported_business_ids: Int32Array64Ffi,
-    // device_id, user_id, track_ability_level, tag, iv,
-    // encrypt_data(device_id, user_id)
     pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostEndAddCompanionInputFfi);
@@ -555,27 +556,16 @@ assert_max_size!(HostEndAddCompanionInputFfi);
 #[derive(Default, Copy, Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostEndAddCompanionOutputFfi {
-    pub fwk_message: DataArray1024Ffi,
+    pub fwk_result_message: DataArray1024Ffi,
     pub sec_message: DataArray1024Ffi,
     pub template_id: TemplateId,
-    pub token_atl: i32,
+    pub token_auth_atl: i32,
     pub max_atl: i32,
     pub esl: i32,
     pub added_time: u64,
     pub enrolled_capability_list: Uint16Array64Ffi,
 }
 assert_max_size!(HostEndAddCompanionOutputFfi);
-
-// HostCancelAddCompanion
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostCancelAddCompanionInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(HostCancelAddCompanionInputFfi);
-
-pub type HostCancelAddCompanionOutputFfi = PlaceHolderFfi;
 
 // HostRemoveCompanion
 #[repr(C)]
@@ -601,7 +591,7 @@ assert_max_size!(HostRemoveCompanionOutputFfi);
 pub struct HostPreIssueTokenInputFfi {
     pub request_id: i32,
     pub template_id: TemplateId,
-    pub fwk_message: DataArray1024Ffi,
+    pub fwk_unlock_message: DataArray1024Ffi,
 }
 assert_max_size!(HostPreIssueTokenInputFfi);
 
@@ -609,7 +599,7 @@ assert_max_size!(HostPreIssueTokenInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostPreIssueTokenOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* salt */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostPreIssueTokenOutputFfi);
 
@@ -620,7 +610,7 @@ assert_max_size!(HostPreIssueTokenOutputFfi);
 pub struct HostBeginIssueTokenInputFfi {
     pub request_id: i32,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostBeginIssueTokenInputFfi);
 
@@ -628,7 +618,7 @@ assert_max_size!(HostBeginIssueTokenInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostBeginIssueTokenOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, token, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostBeginIssueTokenOutputFfi);
 
@@ -639,7 +629,7 @@ assert_max_size!(HostBeginIssueTokenOutputFfi);
 pub struct HostEndIssueTokenInputFfi {
     pub request_id: i32,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* result */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostEndIssueTokenInputFfi);
 
@@ -650,17 +640,6 @@ pub struct HostEndIssueTokenOutputFfi {
     pub atl: i32,
 }
 assert_max_size!(HostEndIssueTokenOutputFfi);
-
-// HostCancelIssueToken
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostCancelIssueTokenInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(HostCancelIssueTokenInputFfi);
-
-pub type HostCancelIssueTokenOutputFfi = PlaceHolderFfi;
 
 // HostBeginTokenAuth
 #[repr(C)]
@@ -680,7 +659,7 @@ assert_max_size!(HostBeginTokenAuthInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostBeginTokenAuthOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* salt, tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostBeginTokenAuthOutputFfi);
 
@@ -692,7 +671,7 @@ pub struct HostEndTokenAuthInputFfi {
     pub request_id: i32,
     pub template_id: TemplateId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* mac */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostEndTokenAuthInputFfi);
 
@@ -700,7 +679,7 @@ assert_max_size!(HostEndTokenAuthInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostEndTokenAuthOutputFfi {
-    pub fwk_message: DataArray1024Ffi,
+    pub fwk_result_message: DataArray1024Ffi,
 }
 assert_max_size!(HostEndTokenAuthOutputFfi);
 
@@ -737,7 +716,7 @@ pub type HostUpdateCompanionStatusOutputFfi = PlaceHolderFfi;
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostUpdateCompanionEnabledBusinessIdsInputFfi {
     pub template_id: TemplateId,
-    pub business_ids: Int32Array64Ffi,
+    pub enabled_business_ids: Int32Array64Ffi,
 }
 assert_max_size!(HostUpdateCompanionEnabledBusinessIdsInputFfi);
 
@@ -754,23 +733,23 @@ assert_max_size!(HostSetCompanionInvalidInputFfi);
 
 pub type HostSetCompanionInvalidOutputFfi = PlaceHolderFfi;
 
-// HostBindingSign
+// HostGetBindingSignature
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostBindingSignInputFfi {
+pub struct HostGetBindingSignatureInputFfi {
     pub template_id: TemplateId,
     pub challenge: DataArray32Ffi,
 }
-assert_max_size!(HostBindingSignInputFfi);
+assert_max_size!(HostGetBindingSignatureInputFfi);
 
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostBindingSignOutputFfi {
+pub struct HostGetBindingSignatureOutputFfi {
     pub signature: DataArray128Ffi,
 }
-assert_max_size!(HostBindingSignOutputFfi);
+assert_max_size!(HostGetBindingSignatureOutputFfi);
 
 // HostCheckTemplateEnrolled
 #[repr(C)]
@@ -805,7 +784,7 @@ assert_max_size!(HostBeginDelegateAuthInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostBeginDelegateAuthOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* salt, tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(HostBeginDelegateAuthOutputFfi);
 
@@ -824,41 +803,30 @@ assert_max_size!(HostEndDelegateAuthInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostEndDelegateAuthOutputFfi {
-    pub fwk_message: DataArray1024Ffi,
+    pub fwk_result_message: DataArray1024Ffi,
     pub auth_type: i32,
     pub atl: i32,
 }
 assert_max_size!(HostEndDelegateAuthOutputFfi);
 
-// HostCancelDelegateAuth
+// HostPreObtainTokenInput
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostCancelDelegateAuthInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(HostCancelDelegateAuthInputFfi);
-
-pub type HostCancelDelegateAuthOutputFfi = PlaceHolderFfi;
-
-// HostProcessPreObtainTokenInput
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostProcessPreObtainTokenInputFfi {
+pub struct HostPreObtainTokenInputFfi {
     pub request_id: i32,
     pub template_id: TemplateId,
     pub secure_protocol_id: u16,
 }
-assert_max_size!(HostProcessPreObtainTokenInputFfi);
+assert_max_size!(HostPreObtainTokenInputFfi);
 
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostProcessPreObtainTokenOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* salt, challenge */
+pub struct HostPreObtainTokenOutputFfi {
+    pub sec_message: DataArray1024Ffi,
 }
-assert_max_size!(HostProcessPreObtainTokenOutputFfi);
+assert_max_size!(HostPreObtainTokenOutputFfi);
 
 // HostProcessObtainTokenInput
 #[repr(C)]
@@ -868,7 +836,7 @@ pub struct HostProcessObtainTokenInputFfi {
     pub request_id: i32,
     pub template_id: TemplateId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
     pub atl: i32,
 }
 assert_max_size!(HostProcessObtainTokenInputFfi);
@@ -877,21 +845,10 @@ assert_max_size!(HostProcessObtainTokenInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostProcessObtainTokenOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, token, atl) */
+    pub sec_message: DataArray1024Ffi,
     pub atl: i32,
 }
 assert_max_size!(HostProcessObtainTokenOutputFfi);
-
-// HostCancelObtainTokenInput
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct HostCancelObtainTokenInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(HostCancelObtainTokenInputFfi);
-
-pub type HostCancelObtainTokenOutputFfi = PlaceHolderFfi;
 
 // HostRefreshToken
 #[repr(C)]
@@ -899,7 +856,7 @@ pub type HostCancelObtainTokenOutputFfi = PlaceHolderFfi;
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct HostRefreshTokenInputFfi {
     pub template_id: TemplateId,
-    pub fwk_message: DataArray1024Ffi,
+    pub fwk_unlock_message: DataArray1024Ffi,
 }
 assert_max_size!(HostRefreshTokenInputFfi);
 
@@ -926,7 +883,7 @@ assert_max_size!(CompanionGetPersistedStatusInputFfi);
 #[derive(Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionGetPersistedStatusOutputFfi {
-    pub binding_status_list: HostBindingStatusArrayFfi,
+    pub host_binding_status_list: HostBindingStatusArrayFfi,
 }
 assert_max_size!(CompanionGetPersistedStatusOutputFfi);
 
@@ -935,8 +892,8 @@ assert_max_size!(CompanionGetPersistedStatusOutputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessCheckInputFfi {
-    pub binding_id: i32,
-    pub companion_proof_protocol_list: Uint16Array64Ffi,
+    pub binding_id: BindingId,
+    pub companion_proof_protocol_id_list: Uint16Array64Ffi,
     pub companion_capability_list: Uint16Array64Ffi,
     pub secure_protocol_id: u16,
     pub salt: DataArray32Ffi,
@@ -949,7 +906,7 @@ assert_max_size!(CompanionProcessCheckInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessCheckOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(host_challenge, companion_proof_protocol_list, companion_capability_list) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionProcessCheckOutputFfi);
 
@@ -960,7 +917,7 @@ assert_max_size!(CompanionProcessCheckOutputFfi);
 pub struct CompanionInitKeyNegotiationInputFfi {
     pub request_id: i32,
     pub secure_protocol_id: u16,
-    pub companion_supported_protocol_list: Uint16Array64Ffi,
+    pub companion_supported_protocol_id_list: Uint16Array64Ffi,
     pub companion_capability_list: Uint16Array64Ffi,
     pub selected_protocol_id: u16,
     pub companion_device_key: DeviceKeyFfi,
@@ -973,7 +930,7 @@ assert_max_size!(CompanionInitKeyNegotiationInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionInitKeyNegotiationOutputFfi {
-    pub sec_message: DataArray20000Ffi, /* algorithm, challenge, pub_key */
+    pub sec_message: DataArray20000Ffi,
     pub selected_algorithms: SelectedAlgorithmsFfi,
 }
 assert_max_size!(CompanionInitKeyNegotiationOutputFfi);
@@ -985,8 +942,6 @@ assert_max_size!(CompanionInitKeyNegotiationOutputFfi);
 pub struct CompanionBeginAddHostBindingInputFfi {
     pub request_id: i32,
     pub secure_protocol_id: u16,
-    // device_id, user_id, pub_key, salt, tag, iv,
-    // encrypt_data(challenge, device_id, user_id)
     pub sec_message: DataArray20000Ffi,
 }
 assert_max_size!(CompanionBeginAddHostBindingInputFfi);
@@ -995,11 +950,9 @@ assert_max_size!(CompanionBeginAddHostBindingInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionBeginAddHostBindingOutputFfi {
-    // device_id, user_id, track_ability_level, tag, iv,
-    // encrypt_data(device_id, user_id)
     pub sec_message: DataArray1024Ffi,
-    pub replaced_binding_id: i32,
-    pub binding_status: PersistedHostBindingStatusFfi,
+    pub replaced_binding_id: BindingId,
+    pub host_binding_status: PersistedHostBindingStatusFfi,
 }
 assert_max_size!(CompanionBeginAddHostBindingOutputFfi);
 
@@ -1010,7 +963,7 @@ assert_max_size!(CompanionBeginAddHostBindingOutputFfi);
 pub struct CompanionEndAddHostBindingInputFfi {
     pub request_id: i32,
     pub result: i32,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, token, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionEndAddHostBindingInputFfi);
 
@@ -1028,7 +981,7 @@ assert_max_size!(CompanionEndAddHostBindingOutputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionRemoveHostBindingInputFfi {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
 }
 assert_max_size!(CompanionRemoveHostBindingInputFfi);
 
@@ -1040,9 +993,9 @@ pub type CompanionRemoveHostBindingOutputFfi = PlaceHolderFfi;
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionPreIssueTokenInputFfi {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* salt */
+    pub sec_message: DataArray1024Ffi,
     pub binding_signature_proof: BindingSignatureProofFfi,
 }
 assert_max_size!(CompanionPreIssueTokenInputFfi);
@@ -1051,7 +1004,7 @@ assert_max_size!(CompanionPreIssueTokenInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionPreIssueTokenOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* challenge */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionPreIssueTokenOutputFfi);
 
@@ -1061,9 +1014,9 @@ assert_max_size!(CompanionPreIssueTokenOutputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessIssueTokenInputFfi {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, token, atl) */
+    pub sec_message: DataArray1024Ffi,
     pub binding_signature_proof: BindingSignatureProofFfi,
 }
 assert_max_size!(CompanionProcessIssueTokenInputFfi);
@@ -1073,29 +1026,18 @@ assert_max_size!(CompanionProcessIssueTokenInputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessIssueTokenOutputFfi {
     pub atl: i32,
-    pub sec_message: DataArray1024Ffi, /* result */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionProcessIssueTokenOutputFfi);
-
-// CompanionCancelIssueToken
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct CompanionCancelIssueTokenInputFfi {
-    pub request_id: i32,
-}
-assert_max_size!(CompanionCancelIssueTokenInputFfi);
-
-pub type CompanionCancelIssueTokenOutputFfi = PlaceHolderFfi;
 
 // CompanionProcessTokenAuth
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessTokenAuthInputFfi {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* salt, tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
     pub binding_signature_proof: BindingSignatureProofFfi,
 }
 assert_max_size!(CompanionProcessTokenAuthInputFfi);
@@ -1104,7 +1046,7 @@ assert_max_size!(CompanionProcessTokenAuthInputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionProcessTokenAuthOutputFfi {
-    pub sec_message: DataArray1024Ffi, /* mac */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionProcessTokenAuthOutputFfi);
 
@@ -1113,7 +1055,7 @@ assert_max_size!(CompanionProcessTokenAuthOutputFfi);
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionRevokeTokenInputFfi {
-    pub binding_id: i32,
+    pub binding_id: BindingId,
 }
 assert_max_size!(CompanionRevokeTokenInputFfi);
 
@@ -1125,9 +1067,9 @@ pub type CompanionRevokeTokenOutputFfi = PlaceHolderFfi;
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionBeginDelegateAuthInputFfi {
     pub request_id: i32,
-    pub binding_id: i32,
+    pub binding_id: BindingId,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* salt, tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
     pub binding_signature_proof: BindingSignatureProofFfi,
 }
 assert_max_size!(CompanionBeginDelegateAuthInputFfi);
@@ -1158,7 +1100,7 @@ assert_max_size!(CompanionEndDelegateAuthInputFfi);
 pub struct CompanionEndDelegateAuthOutputFfi {
     pub auth_type: i32,
     pub atl: i32,
-    pub sec_message: DataArray1024Ffi, /* salt, tag, iv, encrypt_data(challenge, atl, authType)) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionEndDelegateAuthOutputFfi);
 
@@ -1168,10 +1110,10 @@ assert_max_size!(CompanionEndDelegateAuthOutputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionBeginObtainTokenInputFfi {
     pub request_id: i32,
-    pub binding_id: i32,
-    pub fwk_message: DataArray1024Ffi,
+    pub binding_id: BindingId,
+    pub fwk_unlock_message: DataArray1024Ffi,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* salt, challenge */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionBeginObtainTokenInputFfi);
 
@@ -1180,7 +1122,7 @@ assert_max_size!(CompanionBeginObtainTokenInputFfi);
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct CompanionBeginObtainTokenOutputFfi {
     pub atl: i32,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionBeginObtainTokenOutputFfi);
 
@@ -1191,21 +1133,11 @@ assert_max_size!(CompanionBeginObtainTokenOutputFfi);
 pub struct CompanionEndObtainTokenInputFfi {
     pub request_id: i32,
     pub secure_protocol_id: u16,
-    pub sec_message: DataArray1024Ffi, /* tag, iv, encrypt_data(challenge, token, atl) */
+    pub sec_message: DataArray1024Ffi,
 }
 assert_max_size!(CompanionEndObtainTokenInputFfi);
 
 pub type CompanionEndObtainTokenOutputFfi = PlaceHolderFfi;
-
-//CompanionCancelObtainToken
-#[repr(C)]
-#[derive(Copy, Clone, Default)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
-pub struct CompanionCancelObtainTokenInputFfi {
-    pub request_id: i32,
-}
-
-pub type CompanionCancelObtainTokenOutputFfi = PlaceHolderFfi;
 
 // CompanionGenerateBindingSignatureChallenge
 pub type CompanionGenerateBindingSignatureChallengeInputFfi = PlaceHolderFfi;
@@ -1229,6 +1161,17 @@ assert_max_size!(CompanionPurgeBindingSignatureChallengeInputFfi);
 
 pub type CompanionPurgeBindingSignatureChallengeOutputFfi = PlaceHolderFfi;
 
+// CancelRequest
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
+pub struct CancelRequestInputFfi {
+    pub request_id: i32,
+}
+assert_max_size!(CancelRequestInputFfi);
+
+pub type CancelRequestOutputFfi = PlaceHolderFfi;
+
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
@@ -1243,23 +1186,20 @@ assert_max_size!(BindingSignatureProofFfi);
 pub enum CommandId {
     Init = 1,
     GetExecutorInfo = 2,
-    SetActiveUserId = 3,
+    SyncUserKeys = 3,
 
     // host
-    HostRegisterFinish = 1001,
+    OnRegisterFinish = 1001,
     HostGetPersistedStatus = 1002,
     HostBeginCompanionCheck = 1003,
     HostEndCompanionCheck = 1004,
-    HostCancelCompanionCheck = 1005,
     HostGetInitKeyNegotiation = 1006,
     HostBeginAddCompanion = 1007,
     HostEndAddCompanion = 1008,
-    HostCancelAddCompanion = 1009,
     HostRemoveCompanion = 1010,
     HostPreIssueToken = 1011,
     HostBeginIssueToken = 1012,
     HostEndIssueToken = 1013,
-    HostCancelIssueToken = 1014,
     HostBeginTokenAuth = 1015,
     HostEndTokenAuth = 1016,
     HostRevokeToken = 1017,
@@ -1267,14 +1207,12 @@ pub enum CommandId {
     HostUpdateCompanionEnabledBusinessIds = 1019,
     HostBeginDelegateAuth = 1020,
     HostEndDelegateAuth = 1021,
-    HostCancelDelegateAuth = 1022,
-    HostProcessPreObtainToken = 1023,
+    HostPreObtainToken = 1023,
     HostProcessObtainToken = 1024,
-    HostCancelObtainToken = 1025,
     HostCheckTemplateEnrolled = 1027,
     HostRefreshToken = 1028,
     HostSetCompanionInvalid = 1029,
-    HostBindingSign = 1030,
+    HostGetBindingSignature = 1030,
 
     // companion
     CompanionGetPersistedStatus = 2000,
@@ -1285,16 +1223,17 @@ pub enum CommandId {
     CompanionRemoveHostBinding = 2005,
     CompanionPreIssueToken = 2006,
     CompanionProcessIssueToken = 2007,
-    CompanionCancelIssueToken = 2008,
     CompanionProcessTokenAuth = 2009,
     CompanionRevokeToken = 2010,
     CompanionBeginDelegateAuth = 2011,
     CompanionEndDelegateAuth = 2012,
     CompanionBeginObtainToken = 2013,
     CompanionEndObtainToken = 2014,
-    CompanionCancelObtainToken = 2015,
     CompanionGenerateBindingSignatureChallenge = 2016,
     CompanionPurgeBindingSignatureChallenge = 2017,
+
+    // common
+    CancelRequest = 3001,
 }
 
 impl TryFrom<i32> for CommandId {
@@ -1303,21 +1242,18 @@ impl TryFrom<i32> for CommandId {
         match value {
             1 => Ok(CommandId::Init),
             2 => Ok(CommandId::GetExecutorInfo),
-            3 => Ok(CommandId::SetActiveUserId),
-            1001 => Ok(CommandId::HostRegisterFinish),
+            3 => Ok(CommandId::SyncUserKeys),
+            1001 => Ok(CommandId::OnRegisterFinish),
             1002 => Ok(CommandId::HostGetPersistedStatus),
             1003 => Ok(CommandId::HostBeginCompanionCheck),
             1004 => Ok(CommandId::HostEndCompanionCheck),
-            1005 => Ok(CommandId::HostCancelCompanionCheck),
             1006 => Ok(CommandId::HostGetInitKeyNegotiation),
             1007 => Ok(CommandId::HostBeginAddCompanion),
             1008 => Ok(CommandId::HostEndAddCompanion),
-            1009 => Ok(CommandId::HostCancelAddCompanion),
             1010 => Ok(CommandId::HostRemoveCompanion),
             1011 => Ok(CommandId::HostPreIssueToken),
             1012 => Ok(CommandId::HostBeginIssueToken),
             1013 => Ok(CommandId::HostEndIssueToken),
-            1014 => Ok(CommandId::HostCancelIssueToken),
             1015 => Ok(CommandId::HostBeginTokenAuth),
             1016 => Ok(CommandId::HostEndTokenAuth),
             1017 => Ok(CommandId::HostRevokeToken),
@@ -1325,14 +1261,12 @@ impl TryFrom<i32> for CommandId {
             1019 => Ok(CommandId::HostUpdateCompanionEnabledBusinessIds),
             1020 => Ok(CommandId::HostBeginDelegateAuth),
             1021 => Ok(CommandId::HostEndDelegateAuth),
-            1022 => Ok(CommandId::HostCancelDelegateAuth),
-            1023 => Ok(CommandId::HostProcessPreObtainToken),
+            1023 => Ok(CommandId::HostPreObtainToken),
             1024 => Ok(CommandId::HostProcessObtainToken),
-            1025 => Ok(CommandId::HostCancelObtainToken),
             1027 => Ok(CommandId::HostCheckTemplateEnrolled),
             1028 => Ok(CommandId::HostRefreshToken),
             1029 => Ok(CommandId::HostSetCompanionInvalid),
-            1030 => Ok(CommandId::HostBindingSign),
+            1030 => Ok(CommandId::HostGetBindingSignature),
             2000 => Ok(CommandId::CompanionGetPersistedStatus),
             2001 => Ok(CommandId::CompanionProcessCheck),
             2002 => Ok(CommandId::CompanionInitKeyNegotiation),
@@ -1341,16 +1275,15 @@ impl TryFrom<i32> for CommandId {
             2005 => Ok(CommandId::CompanionRemoveHostBinding),
             2006 => Ok(CommandId::CompanionPreIssueToken),
             2007 => Ok(CommandId::CompanionProcessIssueToken),
-            2008 => Ok(CommandId::CompanionCancelIssueToken),
             2009 => Ok(CommandId::CompanionProcessTokenAuth),
             2010 => Ok(CommandId::CompanionRevokeToken),
             2011 => Ok(CommandId::CompanionBeginDelegateAuth),
             2012 => Ok(CommandId::CompanionEndDelegateAuth),
             2013 => Ok(CommandId::CompanionBeginObtainToken),
             2014 => Ok(CommandId::CompanionEndObtainToken),
-            2015 => Ok(CommandId::CompanionCancelObtainToken),
             2016 => Ok(CommandId::CompanionGenerateBindingSignatureChallenge),
             2017 => Ok(CommandId::CompanionPurgeBindingSignatureChallenge),
+            3001 => Ok(CommandId::CancelRequest),
             _ => {
                 log_e!("Invalid command id: {}", value);
                 Err(ErrorCode::BadParam)

@@ -35,7 +35,7 @@ namespace CompanionDeviceAuth {
 class BaseServiceCore : public NoCopyable {
 public:
     static std::shared_ptr<BaseServiceCore> Create(const std::shared_ptr<SubscriptionManager> &subscriptionManager,
-        const std::vector<BusinessId> &hostBusinessId, const std::vector<BusinessId> &companionBusinessId);
+        const std::vector<BusinessId> &hostSupportedBusinessIds);
 
     ResultCode SubscribeAvailableDeviceStatus(int32_t localUserId, CallerInfo callerInfo,
         const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback);
@@ -60,13 +60,10 @@ public:
 
 private:
     explicit BaseServiceCore(std::shared_ptr<SubscriptionManager> subscriptionManager,
-        const std::vector<BusinessId> &hostBusinessId, const std::vector<BusinessId> &companionBusinessId);
-
-    bool IsValidBusinessId(BusinessId businessId) const;
+        const std::vector<BusinessId> &hostSupportedBusinessIds);
 
     std::shared_ptr<SubscriptionManager> subscriptionManager_;
-    std::vector<BusinessId> hostBusinessIds_;
-    std::vector<BusinessId> companionBusinessIds_;
+    std::vector<BusinessId> hostSupportedBusinessIds_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

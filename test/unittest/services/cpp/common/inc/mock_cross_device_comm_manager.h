@@ -53,7 +53,7 @@ public:
 
     MOCK_METHOD(bool, OpenConnection,
         (const DeviceKey &deviceKey, ConnectionMode connectionMode, std::string &outConnectionName), (override));
-    MOCK_METHOD(void, CloseConnection, (const std::string &connectionName, const std::string &reason), (override));
+    MOCK_METHOD(void, CloseConnection, (const std::string &connectionName, const ConnReason &reason), (override));
     MOCK_METHOD(bool, IsConnectionOpen, (const std::string &connectionName), (override));
     MOCK_METHOD(ConnectionStatus, GetConnectionStatus, (const std::string &connectionName), (override));
     MOCK_METHOD(std::optional<DeviceKey>, GetLocalDeviceKeyByConnectionName, (const std::string &connectionName),
@@ -63,8 +63,8 @@ public:
     MOCK_METHOD(std::unique_ptr<Subscription>, SubscribeConnectionStatus,
         (const std::string &connectionName, OnConnectionStatusChange &&onConnectionStatusChange), (override));
 
-    MOCK_METHOD(std::unique_ptr<Subscription>, SubscribeIncomingConnection,
-        (MessageType msgType, OnMessage &&onMessage), (override));
+    MOCK_METHOD(std::unique_ptr<Subscription>, SubscribeIncomingMessage, (MessageType msgType, OnMessage &&onMessage),
+        (override));
     MOCK_METHOD(bool, SendMessage,
         (const std::string &connectionName, MessageType msgType, Attributes &request, OnMessageReply &&onMessageReply),
         (override));

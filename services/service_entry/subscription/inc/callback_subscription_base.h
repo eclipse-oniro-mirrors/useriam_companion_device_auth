@@ -30,7 +30,6 @@
 #include "iam_logger.h"
 
 #include "callback_death_recipient.h"
-#include "task_runner_manager.h"
 
 namespace OHOS {
 namespace UserIam {
@@ -86,13 +85,11 @@ public:
         wptr<CallbackType> weakCallback(callback);
         std::unique_ptr<Subscription> deathSubscription =
             CallbackDeathRecipient::Register(obj, [weakCallback, deathHandler = deathHandler_]() {
-                IAM_LOGI("callback died, schedule remove callback");
-                TaskRunnerManager::GetInstance().PostTaskOnResident([weakCallback, deathHandler]() {
-                    ENSURE_OR_RETURN(deathHandler != nullptr);
-                    sptr<CallbackType> cb = weakCallback.promote();
-                    ENSURE_OR_RETURN(cb != nullptr);
-                    deathHandler(cb);
-                });
+                IAM_LOGI("callback died, remove callback");
+                ENSURE_OR_RETURN(deathHandler != nullptr);
+                sptr<CallbackType> cb = weakCallback.promote();
+                ENSURE_OR_RETURN(cb != nullptr);
+                deathHandler(cb);
             });
         ENSURE_OR_RETURN_VAL(deathSubscription != nullptr, false);
         deathSubscriptions_[obj] = std::move(deathSubscription);
@@ -126,11 +123,7 @@ public:
         return !callbacks_.empty();
     }
 
-    virtual std::weak_ptr<DerivedType> GetWeakPtr() = 0;
-
     virtual void OnCallbackAdded(const sptr<CallbackType> &callback) = 0;
-
-    virtual void OnCallbackRemoteDied(const sptr<CallbackType> &callback) = 0;
 
 protected:
     static constexpr size_t MAX_CALLBACKS_PER_SUBSCRIPTION = 100;

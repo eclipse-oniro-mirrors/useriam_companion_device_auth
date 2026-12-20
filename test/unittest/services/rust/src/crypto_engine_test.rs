@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::CryptoEngineTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::log_i;
@@ -33,14 +32,13 @@ fn dummy_crypto_engine_test() {
     assert_eq!(dummy_crypto_engine.ed25519_sign(&[], &[]), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_crypto_engine.ed25519_verify(&[], &[], &[]), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_crypto_engine.hmac_sha256(&[], &[]), Err(ErrorCode::GeneralError));
-    assert_eq!(dummy_crypto_engine.sha256(&[]), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_crypto_engine.secure_random(&mut []), Err(ErrorCode::GeneralError));
     assert!(dummy_crypto_engine.aes_gcm_encrypt(&[], &aes_gcm_param).is_err());
     assert!(dummy_crypto_engine.aes_gcm_decrypt(&aes_gcm_param, &[], &[0u8; AES_GCM_TAG_SIZE]).is_err());
     assert_eq!(dummy_crypto_engine.hkdf(&[], &[]), Err(ErrorCode::GeneralError));
     assert_eq!(
-        dummy_crypto_engine.x25519_ecdh(&KeyPair::new(Vec::<u8>::new(), Vec::<u8>::new().into()), &[]),
-        Err(ErrorCode::GeneralError)
+        dummy_crypto_engine.x25519_ecdh(&KeyPair::new(Vec::<u8>::new(), Vec::<u8>::new().into()), &[]).err(),
+        Some(ErrorCode::GeneralError)
     );
     assert!(dummy_crypto_engine.generate_x25519_key_pair() == Err(ErrorCode::GeneralError));
 }

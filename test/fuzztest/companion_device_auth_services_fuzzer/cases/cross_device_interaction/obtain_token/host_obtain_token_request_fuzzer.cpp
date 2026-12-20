@@ -48,9 +48,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostObtainTokenRequest>
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostObtainTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -79,12 +78,12 @@ static void FuzzGetWeakPtr(std::shared_ptr<HostObtainTokenRequest> &request, Fuz
     (void)request->GetWeakPtr();
 }
 
-static void FuzzParsePreObtainTokenRequest(std::shared_ptr<HostObtainTokenRequest> &request,
+static void FuzzValidatePreObtainTokenRequest(std::shared_ptr<HostObtainTokenRequest> &request,
     FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     ErrorGuard errorGuard([](ResultCode result) { (void)result; });
-    (void)request->ParsePreObtainTokenRequest(errorGuard);
+    (void)request->ValidatePreObtainTokenRequest(errorGuard);
 }
 
 static void FuzzProcessPreObtainToken(std::shared_ptr<HostObtainTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -118,7 +117,7 @@ static const HostObtainTokenRequestFuzzFunction g_fuzzFuncs[] = {
     FuzzCompleteWithError,
     FuzzCompleteWithSuccess,
     FuzzGetWeakPtr,
-    FuzzParsePreObtainTokenRequest,
+    FuzzValidatePreObtainTokenRequest,
     FuzzProcessPreObtainToken,
     FuzzSendPreObtainTokenReply,
     FuzzHandlePeerDeviceStatusChanged,
@@ -133,9 +132,9 @@ void FuzzHostObtainTokenRequest(FuzzedDataProvider &fuzzData)
     OnMessageReply replyCallback = [](const Attributes &reply) { (void)reply; };
     DeviceKey companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
 
-    auto obtainTokenRequest =
+    auto obtainTokenRequestSecMessage =
         std::make_shared<HostObtainTokenRequest>(connectionName, request, std::move(replyCallback), companionDeviceKey);
-    if (!obtainTokenRequest) {
+    if (!obtainTokenRequestSecMessage) {
         return;
     }
 
@@ -143,7 +142,7 @@ void FuzzHostObtainTokenRequest(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](obtainTokenRequest, fuzzData);
+        g_fuzzFuncs[i](obtainTokenRequestSecMessage, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -153,7 +152,7 @@ void FuzzHostObtainTokenRequest(FuzzedDataProvider &fuzzData)
             break;
         }
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](obtainTokenRequest, fuzzData);
+        g_fuzzFuncs[operation](obtainTokenRequestSecMessage, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

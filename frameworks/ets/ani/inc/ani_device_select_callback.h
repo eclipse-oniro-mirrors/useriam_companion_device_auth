@@ -20,7 +20,6 @@
 
 #include "nocopyable.h"
 
-#include "companion_device_auth_common_defines.h"
 #include "idevice_select_callback.h"
 #include "ohos.userIAM.companionDeviceAuth.proj.hpp"
 

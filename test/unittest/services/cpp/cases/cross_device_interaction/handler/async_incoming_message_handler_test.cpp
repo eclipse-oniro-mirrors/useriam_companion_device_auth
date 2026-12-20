@@ -53,7 +53,7 @@ HWTEST_F(AsyncIncomingMessageHandlerTest, Register_001, TestSize.Level0)
 
     auto handler = std::make_shared<NiceMock<MockAsyncIncomingMessageHandler>>(MessageType::TOKEN_AUTH);
 
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _))
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
 
     ASSERT_NO_THROW(handler->Register());
@@ -65,7 +65,7 @@ HWTEST_F(AsyncIncomingMessageHandlerTest, Register_002, TestSize.Level0)
 
     auto handler = std::make_shared<NiceMock<MockAsyncIncomingMessageHandler>>(MessageType::TOKEN_AUTH);
 
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _)).WillOnce(Return(ByMove(nullptr)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _)).WillOnce(Return(ByMove(nullptr)));
 
     ASSERT_NO_THROW(handler->Register());
 }
@@ -124,7 +124,7 @@ HWTEST_F(AsyncIncomingMessageHandlerTest, WeakPtrCapture_001, TestSize.Level0)
     MockGuard guard;
 
     OnMessage capturedCallback;
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _))
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _))
         .WillOnce(Invoke([&capturedCallback](MessageType, OnMessage &&callback) {
             capturedCallback = std::move(callback);
             return MakeSubscription();

@@ -16,12 +16,13 @@
 #include "napi_device_select_callback.h"
 
 #include "napi/native_node_api.h"
-#include <uv.h>
 
 #include "iam_check.h"
 #include "iam_logger.h"
 
+#include "binding_helper.h"
 #include "cda_scope_guard.h"
+#include "common_defines.h"
 #include "companion_device_auth_napi_helper.h"
 
 #define LOG_TAG "CDA_NAPI"
@@ -45,25 +46,22 @@ void DeviceSelectCallback(std::shared_ptr<DeviceSelectCallbackHolder> deviceSele
     ScopeGuard failGuard([&deviceSelectCallbackHolder, &emptyResult]() {
         ENSURE_OR_RETURN(deviceSelectCallbackHolder != nullptr);
         ENSURE_OR_RETURN(deviceSelectCallbackHolder->setCallback != nullptr);
-        deviceSelectCallbackHolder->setCallback->OnSetDeviceSelectResult(emptyResult);
+        ReportDeviceSelectResult(deviceSelectCallbackHolder->setCallback, emptyResult);
     });
 
     if (deviceSelectCallbackHolder == nullptr || deviceSelectCallbackHolder->callback == nullptr) {
         IAM_LOGE("deviceSelectCallbackHolder is invalid");
         return;
     }
-    napi_handle_scope scope = nullptr;
-    napi_status status = napi_open_handle_scope(deviceSelectCallbackHolder->env, &scope);
-    if (status != napi_ok) {
-        IAM_LOGE("napi_open_handle_scope fail");
+    NapiHandleScope handleScope(deviceSelectCallbackHolder->env);
+    if (!handleScope.IsValid()) {
+        IAM_LOGE("open handle scope fail");
         return;
     }
-    ENSURE_OR_RETURN(scope != nullptr);
-    ScopeGuard scopeGuard([env = deviceSelectCallbackHolder->env, scope]() { napi_close_handle_scope(env, scope); });
 
     ClientDeviceSelectResult result {};
     napi_value napiDeviceSelectResult = nullptr;
-    status = deviceSelectCallbackHolder->callback->DoCallback(deviceSelectCallbackHolder->selectPurpose,
+    napi_status status = deviceSelectCallbackHolder->callback->DoCallback(deviceSelectCallbackHolder->selectPurpose,
         &napiDeviceSelectResult);
     if (status != napi_ok) {
         IAM_LOGE("DoCallback fail, ret:%{public}d", status);
@@ -79,7 +77,7 @@ void DeviceSelectCallback(std::shared_ptr<DeviceSelectCallbackHolder> deviceSele
 
     failGuard.Cancel();
     ENSURE_OR_RETURN(deviceSelectCallbackHolder->setCallback != nullptr);
-    deviceSelectCallbackHolder->setCallback->OnSetDeviceSelectResult(result);
+    ReportDeviceSelectResult(deviceSelectCallbackHolder->setCallback, result);
     IAM_LOGI("end");
 }
 } // namespace
@@ -128,7 +126,7 @@ void NapiDeviceSelectCallback::OnDeviceSelect(int32_t selectPurpose,
     IAM_LOGI("start, selectPurpose:%{public}d", selectPurpose);
     ENSURE_OR_RETURN(callback != nullptr);
     ClientDeviceSelectResult emptyResult {};
-    ScopeGuard failGuard([&callback, &emptyResult]() { callback->OnSetDeviceSelectResult(emptyResult); });
+    ScopeGuard failGuard([&callback, &emptyResult]() { ReportDeviceSelectResult(callback, emptyResult); });
     std::lock_guard<std::recursive_mutex> guard(mutex_);
     std::shared_ptr<DeviceSelectCallbackHolder> deviceSelectCallbackHolder =
         std::make_shared<DeviceSelectCallbackHolder>();
@@ -138,13 +136,12 @@ void NapiDeviceSelectCallback::OnDeviceSelect(int32_t selectPurpose,
     deviceSelectCallbackHolder->setCallback = callback;
     deviceSelectCallbackHolder->env = env_;
     auto task = [deviceSelectCallbackHolder]() { DeviceSelectCallback(deviceSelectCallbackHolder); };
-    // clang-format off
-    if (napi_send_event(env_, task, napi_eprio_immediate,
-        "CompanionDeviceAuthNapi::NapiDeviceSelectCallback::OnDeviceSelect") != napi_status::napi_ok) {
-        IAM_LOGE("napi_send_event: Failed to SendEvent");
+    napi_status status = CompanionDeviceAuthNapiHelper::PostToJsLoop(env_, task,
+        "CompanionDeviceAuthNapi::NapiDeviceSelectCallback::OnDeviceSelect");
+    if (status != napi_ok) {
+        IAM_LOGE("PostToJsLoop fail, ret:%{public}d", status);
         return;
     }
-    // clang-format on
     failGuard.Cancel();
     IAM_LOGI("end");
 }

@@ -27,12 +27,26 @@ bool LogTracer::IsActive() const
     return activeGuardCount_ > 0;
 }
 
+void LogTracer::EnterScope()
+{
+    ++activeGuardCount_;
+}
+
+void LogTracer::ExitScope()
+{
+    if (activeGuardCount_ > 0) {
+        --activeGuardCount_;
+    }
+    if (activeGuardCount_ == 0) {
+        entries_.fill({});
+        recordCount_ = 0;
+        writeIndex_ = 0;
+    }
+}
+
 void LogTracer::WriteEntry(const LogEntry &entry)
 {
-    if (!entries_) {
-        return;
-    }
-    (*entries_)[writeIndex_] = entry;
+    entries_[writeIndex_] = entry;
     writeIndex_ = (writeIndex_ + 1) % MAX_LOG_TRACE_COUNT;
     if (recordCount_ < MAX_LOG_TRACE_COUNT) {
         ++recordCount_;
@@ -60,13 +74,10 @@ void LogTracer::Import(const std::vector<LogEntry> &entries)
 std::vector<LogEntry> LogTracer::Export() const
 {
     std::vector<LogEntry> result;
-    if (!entries_) {
-        return result;
-    }
     result.reserve(recordCount_);
     for (uint32_t i = 0; i < recordCount_; ++i) {
         uint32_t idx = (recordCount_ < MAX_LOG_TRACE_COUNT) ? i : (writeIndex_ + i) % MAX_LOG_TRACE_COUNT;
-        result.push_back((*entries_)[idx]);
+        result.push_back(entries_[idx]);
     }
     return result;
 }
@@ -91,26 +102,12 @@ std::string LogTracer::ExportAsString() const
 
 LogTraceGuard::LogTraceGuard()
 {
-    auto &tracer = LogTracer::GetInstance();
-    ++tracer.activeGuardCount_;
-    if (!tracer.entries_) {
-        tracer.entries_ = std::make_unique<std::array<LogEntry, MAX_LOG_TRACE_COUNT>>();
-    }
+    LogTracer::GetInstance().EnterScope();
 }
 
 LogTraceGuard::~LogTraceGuard()
 {
-    auto &tracer = LogTracer::GetInstance();
-    if (tracer.activeGuardCount_ > 0) {
-        --tracer.activeGuardCount_;
-    }
-    if (tracer.activeGuardCount_ == 0) {
-        if (tracer.entries_) {
-            tracer.entries_->fill({});
-        }
-        tracer.recordCount_ = 0;
-        tracer.writeIndex_ = 0;
-    }
+    LogTracer::GetInstance().ExitScope();
 }
 
 } // namespace CompanionDeviceAuth

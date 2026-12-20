@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_COMMON_INCOMING_MESSAGE_HANDLER_REGISTRY_H
-#define COMPANION_DEVICE_AUTH_COMMON_INCOMING_MESSAGE_HANDLER_REGISTRY_H
+#ifndef COMPANION_DEVICE_AUTH_INCOMING_MESSAGE_HANDLER_REGISTRY_H
+#define COMPANION_DEVICE_AUTH_INCOMING_MESSAGE_HANDLER_REGISTRY_H
 
 #include <memory>
 #include <vector>
@@ -38,6 +38,17 @@ public:
 private:
     IncomingMessageHandlerRegistry() = default;
 
+    template <typename T>
+    bool EmplaceHandler()
+    {
+        auto handler = std::make_shared<T>();
+        if (handler == nullptr) {
+            return false;
+        }
+        handlers_.push_back(std::move(handler));
+        return true;
+    }
+
     std::vector<std::shared_ptr<IncomingMessageHandler>> handlers_;
     bool handlersRegistered_ = false;
 };
@@ -45,4 +56,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_AUTH_COMMON_INCOMING_MESSAGE_HANDLER_REGISTRY_H
+#endif // COMPANION_DEVICE_AUTH_INCOMING_MESSAGE_HANDLER_REGISTRY_H

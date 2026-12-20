@@ -34,17 +34,9 @@ struct RequestAbortedRequest {
     std::string reason;
 };
 
-struct RequestAbortedReply {
-    ResultCode result { ResultCode::SUCCESS };
-};
-
 void EncodeRequestAbortedRequest(const RequestAbortedRequest &request, Attributes &attributes);
 
 std::optional<RequestAbortedRequest> DecodeRequestAbortedRequest(const Attributes &attributes);
-
-void EncodeRequestAbortedReply(const RequestAbortedReply &reply, Attributes &attributes);
-
-std::optional<RequestAbortedReply> DecodeRequestAbortedReply(const Attributes &attributes);
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

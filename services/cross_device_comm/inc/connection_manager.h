@@ -46,14 +46,12 @@ struct Connection {
     ChannelId channelId;
     ConnectionStatus connectionStatus;
     bool isInbound { false };
-    SteadyTimeMs createTimeMs { 0 };
     SteadyTimeMs lastActivityTimeMs { 0 };
 };
 
 class ConnectionManager : public std::enable_shared_from_this<ConnectionManager>, public NoCopyable {
 public:
-    static std::shared_ptr<ConnectionManager> Create(std::shared_ptr<ChannelManager> channelManager,
-        std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager);
+    static std::shared_ptr<ConnectionManager> Create(std::shared_ptr<ChannelManager> channelManager);
 
     ~ConnectionManager();
 
@@ -61,8 +59,8 @@ public:
 
     bool OpenConnection(const PhysicalDeviceKey &physicalDeviceKey, ChannelId channelId, ConnectionMode connectionMode,
         std::string &outConnectionName);
-    void CloseConnection(const std::string &connectionName, const std::string &reason = "not_set");
-    bool HandleIncomingConnection(const std::string &connectionName, const PhysicalDeviceKey &physicalDeviceKey);
+    void CloseConnection(const std::string &connectionName,
+        const ConnReason &reason = ConnReason(ConnReasonCode::NOT_SET));
 
     std::optional<Connection> GetConnection(const std::string &connectionName)
     {
@@ -85,13 +83,12 @@ public:
         OnConnectionStatusChange &&callback);
 
     void HandleChannelConnectionStatusChange(const std::string &connectionName, ConnectionStatus status,
-        const std::string &reason);
+        const ConnReason &reason);
     void HandleKeepAliveReply(const std::string &connectionName, const Attributes &reply);
     void RefreshLastActivityTime(const std::string &connectionName);
 
 private:
-    ConnectionManager(std::shared_ptr<ChannelManager> channelManager,
-        std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager);
+    explicit ConnectionManager(std::shared_ptr<ChannelManager> channelManager);
     bool Initialize();
 
     // Resource limits
@@ -105,9 +102,6 @@ private:
 
     // Channel management
     std::shared_ptr<ChannelManager> channelManager_;
-
-    // Local device status management
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager_;
 
     // Subscription management
     struct ConnectionStatusSubscription {
@@ -133,11 +127,11 @@ private:
     void HandleIdleMonitorTimer();
 
     void HandleChannelConnectionEstablished(const std::string &connectionName);
-    void HandleChannelConnectionClosed(const std::string &connectionName, const std::string &reason);
+    void HandleChannelConnectionClosed(const std::string &connectionName, const ConnReason &reason);
     void HandleIncomingConnectionFromChannel(ChannelId channelId, const std::string &connectionName,
         const PhysicalDeviceKey &remotePhysicalDeviceKey);
     void HandlePhysicalDeviceStatusChange(ChannelId channelId, const std::vector<PhysicalDeviceStatus> &statusList);
-    void NotifyConnectionStatus(const std::string &connectionName, ConnectionStatus status, const std::string &reason);
+    void NotifyConnectionStatus(const std::string &connectionName, ConnectionStatus status, const ConnReason &reason);
     void UnsubscribeConnectionStatus(SubscribeId subscriptionId);
 };
 

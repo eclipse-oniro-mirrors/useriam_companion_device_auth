@@ -67,23 +67,13 @@ static void FuzzCloseConnection(std::shared_ptr<ConnectionManager> &conn, Fuzzed
 {
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
     std::string reason = GenerateFuzzString(fuzzData, SIZE_128);
-    conn->CloseConnection(connectionName, reason);
-}
-
-static void FuzzHandleIncomingConnection(std::shared_ptr<ConnectionManager> &conn, FuzzedDataProvider &fuzzData)
-{
-    std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    PhysicalDeviceKey physicalKey;
-    physicalKey.idType = GenerateFuzzDeviceIdType(fuzzData);
-    physicalKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
-    bool result = conn->HandleIncomingConnection(connectionName, physicalKey);
-    (void)result;
+    conn->CloseConnection(connectionName, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzSubscribeConnectionStatus(std::shared_ptr<ConnectionManager> &conn, FuzzedDataProvider &fuzzData)
 {
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    auto callback = [](const std::string &name, ConnectionStatus status, const std::string &reason) {
+    auto callback = [](const std::string &name, ConnectionStatus status, const ConnReason &reason) {
         (void)name;
         (void)status;
         (void)reason;
@@ -106,7 +96,8 @@ static void FuzzHandleChannelConnectionStatusChange(std::shared_ptr<ConnectionMa
     uint8_t statusValue = fuzzData.ConsumeIntegralInRange<uint8_t>(0, UINT8_2);
     ConnectionStatus status = static_cast<ConnectionStatus>(statusValue);
     std::string reason = GenerateFuzzString(fuzzData, SIZE_128);
-    conn->HandleChannelConnectionStatusChange(connectionName, status, reason);
+    conn->HandleChannelConnectionStatusChange(connectionName, status,
+        ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzHandleKeepAliveReply(std::shared_ptr<ConnectionManager> &conn, FuzzedDataProvider &fuzzData)
@@ -143,7 +134,7 @@ static void FuzzNotifyConnectionStatus(std::shared_ptr<ConnectionManager> &conn,
     uint8_t statusValue = fuzzData.ConsumeIntegralInRange<uint8_t>(0, UINT8_2);
     ConnectionStatus status = static_cast<ConnectionStatus>(statusValue);
     std::string reason = GenerateFuzzString(fuzzData, SIZE_128);
-    conn->NotifyConnectionStatus(connectionName, status, reason);
+    conn->NotifyConnectionStatus(connectionName, status, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzHandleChannelConnectionEstablished(std::shared_ptr<ConnectionManager> &conn,
@@ -157,7 +148,7 @@ static void FuzzHandleChannelConnectionClosed(std::shared_ptr<ConnectionManager>
 {
     std::string connectionName = GenerateFuzzString(fuzzData, TEST_VAL64);
     std::string reason = GenerateFuzzString(fuzzData, SIZE_128);
-    conn->HandleChannelConnectionClosed(connectionName, reason);
+    conn->HandleChannelConnectionClosed(connectionName, ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
 static void FuzzHandleIncomingConnectionFromChannel(std::shared_ptr<ConnectionManager> &conn,
@@ -205,7 +196,6 @@ static const ConnectionManagerFuzzFunction g_fuzzFuncs[] = {
     FuzzGetConnectionStatus,
     FuzzOpenConnection,
     FuzzCloseConnection,
-    FuzzHandleIncomingConnection,
     FuzzSubscribeConnectionStatus,
     FuzzSetMessageRouter,
     FuzzHandleChannelConnectionStatusChange,
@@ -235,15 +225,7 @@ void FuzzConnectionManager(FuzzedDataProvider &fuzzData)
         return;
     }
 
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    if (!localDeviceStatusMgr) {
-        return;
-    }
-
-    auto conn = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto conn = ConnectionManager::Create(channelMgr);
     if (!conn) {
         return;
     }

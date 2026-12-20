@@ -15,7 +15,7 @@
 
 #include <gtest/gtest.h>
 
-#include "attributes.h"
+#include "cda_attributes.h"
 #include "common_message.h"
 #include "sync_device_status_message.h"
 
@@ -39,7 +39,7 @@ protected:
     std::vector<ProtocolId> protocolIdList_ = { ProtocolId::VERSION_1 };
     std::vector<Capability> capabilityList_ = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH };
     std::vector<uint8_t> salt_ = { 1, 2, 3, 4, 5 };
-    std::vector<uint8_t> companionCheckResponse_ = { 6, 7, 8, 9, 10 };
+    std::vector<uint8_t> secMessage_ = { 6, 7, 8, 9, 10 };
     uint64_t challenge_ = 123456789;
     std::string deviceUserName_ = "test_user";
     SecureProtocolId secureProtocolId_ = SecureProtocolId::DEFAULT;
@@ -236,7 +236,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_001, TestSize.
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
         .deviceName = "test_device_name",
-        .companionCheckResponse = companionCheckResponse_,
+        .secMessage = secMessage_,
         .deviceSubProfileName = "test_sub_profile" };
 
     Attributes attributes;
@@ -259,7 +259,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_001, TestSize.
     EXPECT_EQ(decoded.companionDeviceKey.deviceUserId, reply.companionDeviceKey.deviceUserId);
     EXPECT_EQ(decoded.deviceUserName, reply.deviceUserName);
     EXPECT_EQ(decoded.deviceName, reply.deviceName);
-    EXPECT_EQ(decoded.companionCheckResponse, reply.companionCheckResponse);
+    EXPECT_EQ(decoded.secMessage, reply.secMessage);
     EXPECT_EQ(decoded.deviceSubProfileName, reply.deviceSubProfileName);
 }
 
@@ -271,7 +271,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_002, TestSize.
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeSyncDeviceStatusReply(reply, attributes);
@@ -322,7 +322,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_003, TestSize.
         .secureProtocolId = SecureProtocolId::DEFAULT,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = "",
-        .companionCheckResponse = {} };
+        .secMessage = {} };
 
     Attributes attributes;
     EncodeSyncDeviceStatusReply(reply, attributes);
@@ -340,7 +340,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_003, TestSize.
     EXPECT_TRUE(decoded.companionCapabilityList.empty());
     EXPECT_EQ(decoded.secureProtocolId, SecureProtocolId::DEFAULT);
     EXPECT_TRUE(decoded.deviceUserName.empty());
-    EXPECT_TRUE(decoded.companionCheckResponse.empty());
+    EXPECT_TRUE(decoded.secMessage.empty());
     EXPECT_FALSE(decoded.maxAuthTrustLevel.has_value());
 }
 
@@ -352,7 +352,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_CarriesMaxAuth
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_,
+        .secMessage = secMessage_,
         .maxAuthTrustLevel = ATL3 };
 
     Attributes attributes;
@@ -380,7 +380,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_WithoutMaxAuth
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeSyncDeviceStatusReply(reply, attributes);
@@ -405,7 +405,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_InvalidMaxAuth
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeSyncDeviceStatusReply(reply, attributes);
@@ -429,7 +429,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_CarriesCompani
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_,
+        .secMessage = secMessage_,
         .companionSupportedProtocolIdList = std::vector<ProtocolId> { ProtocolId::VERSION_1, ProtocolId::VERSION_2 } };
 
     Attributes attributes;
@@ -466,7 +466,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_WithoutCompani
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, companionDeviceKey_.deviceId);
     attributes.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, static_cast<uint16_t>(secureProtocolId_));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, deviceUserName_);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, companionCheckResponse_);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, secMessage_);
 
     auto result = DecodeSyncDeviceStatusReply(attributes);
     ASSERT_TRUE(result.has_value());
@@ -484,7 +484,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_MalformedCompa
         .secureProtocolId = secureProtocolId_,
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
-        .companionCheckResponse = companionCheckResponse_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeSyncDeviceStatusReply(reply, attributes);
@@ -500,6 +500,33 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_MalformedCompa
     EXPECT_FALSE(result.has_value());
 }
 
+// A carried-but-malformed name marks the whole reply invalid: present is not absent.
+HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_MalformedOptionalNameFailsDecode, TestSize.Level0)
+{
+    for (auto key : std::vector<Attributes::AttributeKey> { Attributes::ATTR_CDA_SA_DEVICE_NAME,
+             Attributes::ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME }) {
+        SyncDeviceStatusReply reply = { .result = ResultCode::SUCCESS,
+            .companionProofProtocolIdList = protocolIdList_,
+            .companionCapabilityList = capabilityList_,
+            .secureProtocolId = secureProtocolId_,
+            .companionDeviceKey = companionDeviceKey_,
+            .deviceUserName = deviceUserName_,
+            .secMessage = secMessage_ };
+
+        Attributes attributes;
+        EncodeSyncDeviceStatusReply(reply, attributes);
+        // Present but not null-terminated: no string value can be read from it.
+        attributes.SetUint8ArrayValue(key, std::vector<uint8_t> { 'n', 'a', 'm', 'e' });
+
+        attributes.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+            static_cast<int32_t>(reply.companionDeviceKey.idType));
+        attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, reply.companionDeviceKey.deviceId);
+
+        auto result = DecodeSyncDeviceStatusReply(attributes);
+        EXPECT_FALSE(result.has_value());
+    }
+}
+
 // Decode enforces only the field's presence; consumption is judged in the Rust security layer,
 // so non-DEFAULT raw values must round-trip unchanged on their way there.
 HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_PreservesFutureSecureProtocolValue, TestSize.Level0)
@@ -512,7 +539,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_PreservesFutur
             .secureProtocolId = static_cast<SecureProtocolId>(rawSecureProtocolId),
             .companionDeviceKey = companionDeviceKey_,
             .deviceUserName = deviceUserName_,
-            .companionCheckResponse = companionCheckResponse_ };
+            .secMessage = secMessage_ };
         Attributes attributes;
         EncodeSyncDeviceStatusReply(reply, attributes);
         attributes.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -636,7 +663,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_MissingDeviceN
     attributes.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID,
         SecureProtocolIdConverter::ToUnderlying(secureProtocolId_));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, deviceUserName_);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, companionCheckResponse_);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, secMessage_);
     // ATTR_CDA_SA_DEVICE_NAME intentionally omitted, emulating an old peer that never sends it.
 
     auto result = DecodeSyncDeviceStatusReply(attributes);
@@ -659,7 +686,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, EncodeSyncDeviceStatusReply_WithSubProfile
         .companionDeviceKey = companionDeviceKey_,
         .deviceUserName = deviceUserName_,
         .deviceName = "test_device_name",
-        .companionCheckResponse = companionCheckResponse_,
+        .secMessage = secMessage_,
         .deviceSubProfileName = "SubProfile1" };
 
     Attributes attributes;
@@ -696,7 +723,7 @@ HWTEST_F(SyncDeviceStatusMessageTest, DecodeSyncDeviceStatusReply_MissingSubProf
         SecureProtocolIdConverter::ToUnderlying(secureProtocolId_));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, deviceUserName_);
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_DEVICE_NAME, "test_device_name");
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, companionCheckResponse_);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, secMessage_);
     // ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME intentionally omitted
 
     auto result = DecodeSyncDeviceStatusReply(attributes);

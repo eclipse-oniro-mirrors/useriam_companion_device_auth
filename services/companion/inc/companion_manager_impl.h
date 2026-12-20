@@ -55,19 +55,20 @@ public:
         OnCompanionDeviceStatusChange &&callback) override;
     void UnsubscribeCompanionDeviceStatusChange(SubscribeId subscriptionId) override;
 
-    ResultCode BeginAddCompanion(const BeginAddCompanionParams &params, std::vector<uint8_t> &outAddHostBindingRequest,
+    ResultCode BeginAddCompanion(const HostBeginAddCompanionInput &input,
+        std::vector<uint8_t> &beginAddHostBindingReplySecMessage,
         std::vector<SelectedAlgorithms> &selectedAlgorithmsList) override;
-    ResultCode EndAddCompanion(const EndAddCompanionInput &input, EndAddCompanionOutput &output) override;
+    ResultCode EndAddCompanion(const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output) override;
     ResultCode RemoveCompanion(TemplateId templateId, bool removeHostBinding, ConnectionMode connectionMode) override;
 
     ResultCode UpdateCompanionEnabledBusinessIds(TemplateId templateId,
         const std::vector<BusinessId> &enabledBusinessIds) override;
-    bool SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forEnrollment) override;
+    bool SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forAddCompanion) override;
 
     bool IsCapabilitySupported(TemplateId templateId, Capability capability) override;
 
     void StartIssueTokenRequests(const std::vector<TemplateId> &templateIds, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg) override;
+        const std::vector<uint8_t> &fwkUnlockMessage) override;
 
     void NotifyCompanionStatusChange() override;
     void HandleRemoveHostBindingComplete(TemplateId templateId) override;
@@ -90,16 +91,10 @@ private:
     ResultCode AddCompanionInternal(const std::shared_ptr<Companion> &companion);
     ResultCode RemoveCompanionInternal(TemplateId templateId);
 
-    HostBeginAddCompanionInput BuildHostBeginAddCompanionInput(const BeginAddCompanionParams &params);
     bool ValidateBeginAddCompanionOutput(const HostBeginAddCompanionOutput &output);
-    ResultCode InvokeHostBeginAddCompanion(const HostBeginAddCompanionInput &input,
-        HostBeginAddCompanionOutput &output);
-    HostEndAddCompanionInput BuildHostEndAddCompanionInput(const EndAddCompanionInput &input);
-    void ProcessEndAddCompanionOutput(const HostEndAddCompanionOutput &secOutput, EndAddCompanionOutput &output);
-    ResultCode InvokeHostEndAddCompanion(const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output);
     void RollbackSecurityAgentState(TemplateId templateId);
 
-    UserKey hostUserKey_;
+    UserKey activeUserKey_;
     std::vector<std::shared_ptr<Companion>> companions_;
     std::map<SubscribeId, OnCompanionDeviceStatusChange> statusSubscribers_;
     std::unique_ptr<Subscription> unlockedActiveUserKeySubscription_;

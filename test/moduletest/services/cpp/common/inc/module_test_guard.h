@@ -172,24 +172,24 @@ public:
 
     // Executor-like helpers: mimic production Executor.Enroll()/Authenticate() behavior
     // without requiring external Fwk interface dependencies.
-    // These helpers follow the production pattern: wrap callback, build fwkMsg,
+    // These helpers follow the production pattern: wrap callback, build fwkMessage,
     // call Create*Request(), then Start(request).
 
     // Mimics Executor.Enroll() for AddCompanion flow
-    bool Enroll(ScheduleId scheduleId, const std::vector<uint8_t> &extraInfo, TemplateId tokenId,
+    bool Enroll(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, TemplateId tokenId,
         const std::string &additionalInfo, FwkResultCallback &&callback);
 
     // Mimics Executor.Authenticate() for TokenAuth flow
-    bool AuthenticateTokenAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, UserId userId,
+    bool AuthenticateTokenAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, UserId userId,
         TemplateId templateId, uint32_t lockStateAuthType, FwkResultCallback &&callback);
 
     // Mimics Executor.Authenticate() for DelegateAuth flow
-    bool AuthenticateDelegateAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, UserId userId,
+    bool AuthenticateDelegateAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, UserId userId,
         TemplateId templateId, uint32_t authIntent, FwkResultCallback &&callback);
 
     // IssueToken: uses CompanionManager.StartIssueTokenRequests() (production path)
     void StartIssueTokenRequests(const std::vector<TemplateId> &templateIds, uint32_t lockStateAuthType,
-        const std::vector<uint8_t> &fwkUnlockMsg, FwkResultCallback &&callback);
+        const std::vector<uint8_t> &fwkUnlockMessage, FwkResultCallback &&callback);
 
     // RemoveHostBinding: uses CompanionManager.RemoveCompanion() (production path)
     ResultCode RemoveCompanion(TemplateId templateId, FwkResultCallback &&callback);

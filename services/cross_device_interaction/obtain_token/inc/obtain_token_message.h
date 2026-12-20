@@ -32,27 +32,27 @@ namespace CompanionDeviceAuth {
 struct PreObtainTokenRequest {
     UserKey hostUserKey;
     DeviceKey companionDeviceKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Host -> Companion
 struct PreObtainTokenReply {
-    int32_t result;
-    std::vector<uint8_t> extraInfo;
+    ResultCode result { ResultCode::GENERAL_ERROR };
+    std::vector<uint8_t> secMessage;
 };
 
 // Companion -> Host
 struct ObtainTokenRequest {
     UserKey hostUserKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
     DeviceKey companionDeviceKey;
     Atl atl { 0 };
 };
 
 // Host -> Companion
 struct ObtainTokenReply {
-    int32_t result;
-    std::vector<uint8_t> extraInfo;
+    ResultCode result { ResultCode::GENERAL_ERROR };
+    std::vector<uint8_t> secMessage;
 };
 
 void EncodePreObtainTokenRequest(const PreObtainTokenRequest &request, Attributes &attributes);

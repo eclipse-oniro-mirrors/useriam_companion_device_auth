@@ -74,7 +74,7 @@ public:
 
     virtual bool CanStart(const std::vector<std::shared_ptr<IRequest>> &prevRequests) const = 0;
 
-    virtual bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const = 0;
+    virtual bool ShouldCancelOnNewRequest(const IRequest &newRequest) const = 0;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

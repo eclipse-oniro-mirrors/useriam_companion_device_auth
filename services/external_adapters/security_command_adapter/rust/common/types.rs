@@ -49,8 +49,6 @@ impl core::fmt::Debug for Udid {
     }
 }
 
-pub type Uuid = [u8; UDID_LEN];
-
 impl TryFrom<&Vec<u8>> for Udid {
     type Error = ErrorCode;
     fn try_from(value: &Vec<u8>) -> Result<Self, Self::Error> {

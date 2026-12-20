@@ -36,12 +36,12 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 class HostAddCompanionRequest : public std::enable_shared_from_this<HostAddCompanionRequest>, public OutboundRequest {
 public:
-    HostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, uint32_t tokenId,
+    HostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, uint32_t tokenId,
         const std::string &additionalInfo, FwkResultCallback &&requestCallback);
     ~HostAddCompanionRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -49,42 +49,41 @@ protected:
     void CompleteWithError(ResultCode result) override;
     void CompleteWithSuccess();
     std::weak_ptr<OutboundRequest> GetWeakPtr() override;
-    bool RequireSyncedDevice() const override;
 
 private:
     void HandleDeviceSelectResult(const std::vector<DeviceKey> &selectedDevices,
         const std::optional<std::vector<uint8_t>> &selectionContext);
-    bool BeginAddCompanion(const InitKeyNegotiationReply &reply, std::vector<uint8_t> &addHostBindingRequest,
-        ErrorGuard &errorGuard);
+    bool BeginAddCompanion(const InitKeyNegotiationReply &reply,
+        std::vector<uint8_t> &beginAddHostBindingRequestSecMessage, ErrorGuard &errorGuard);
     void HandleInitKeyNegotiationReply(const Attributes &reply);
     void HandleBeginAddHostBindingReply(const Attributes &reply);
     void HandleEndAddHostBindingReply(const Attributes &reply);
-    ResultCode EndAddCompanion(const BeginAddHostBindingReply &reply, std::vector<uint8_t> &fwkMsg);
+    ResultCode EndAddCompanion(const BeginAddHostBindingReply &reply, std::vector<uint8_t> &fwkResultMessage);
     bool SendEndAddHostBindingRequest(ResultCode result);
-    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
     std::optional<PersistedCompanionStatus> BuildPersistedCompanionStatus(const DeviceStatus &deviceStatus);
-    EndAddCompanionInput BuildEndAddCompanionInput(const PersistedCompanionStatus &companionStatus,
-        const DeviceStatus &deviceStatus, const std::vector<uint8_t> &addHostBindingReply);
-    void ProcessEndAddCompanionOutput(const EndAddCompanionOutput &output, std::vector<uint8_t> &fwkMsg);
+    HostEndAddCompanionInput BuildEndAddCompanionInput(const PersistedCompanionStatus &companionStatus,
+        const DeviceStatus &deviceStatus, const std::vector<uint8_t> &beginAddHostBindingReplySecMessage);
+    void ProcessEndAddCompanionOutput(const HostEndAddCompanionOutput &output, std::vector<uint8_t> &fwkResultMessage);
     void ParseAdditionalInfo();
     std::vector<BusinessId> ParseBusinessIdsFromJson(const nlohmann::json &businessIdsArray);
-    void ValidateAndFilterBusinessIds(const std::vector<BusinessId> &parsedIds);
+    void ValidateAndFilterBusinessIds(const DeviceStatus &deviceStatus);
     std::optional<DeviceKey> QueryLocalDeviceKey();
     std::optional<SecureProtocolId> QuerySecureProtocolId(const DeviceKey &peerDeviceKey);
-    ResultCode SecurityAgentGetInitKeyNegotiationRequest(std::vector<uint8_t> &initKeyNegotiationRequest);
-    ResultCode SendInitKeyNegotiationRequest(const std::vector<uint8_t> &initKeyNegotiationRequest);
-    bool BuildBeginAddCompanionParams(const InitKeyNegotiationReply &reply, BeginAddCompanionParams &params) const;
-    bool ValidateAndSelectProtocol();
+    ResultCode CallHostGetInitKeyNegotiation(std::vector<uint8_t> &initKeyNegotiationRequestSecMessage);
+    ResultCode SendInitKeyNegotiationRequest(const std::vector<uint8_t> &initKeyNegotiationRequestSecMessage);
+    bool BuildBeginAddCompanionInput(const InitKeyNegotiationReply &reply, HostBeginAddCompanionInput &input) const;
+    bool ValidateSelectedProtocol();
 
-    std::vector<uint8_t> fwkMsg_;
+    std::vector<uint8_t> fwkMessage_;
     uint32_t tokenId_ = 0;
     std::string additionalInfo_;
-    std::vector<uint8_t> addCompanionFwkMsg_ {};
-    std::vector<uint8_t> pendingTokenData_ {};
+    std::vector<uint8_t> fwkResultMessage_ {};
+    std::vector<uint8_t> endAddHostBindingRequestSecMessage_ {};
     Atl tokenAuthAtl_ = 0;
     std::vector<Capability> enrolledCapabilityList_ {};
-    bool needCancelCompanionAdd_ = false;
-    bool enrollmentSucceeded_ = false;
+    bool needCancelAddCompanion_ = false;
+    bool addCompanionSucceeded_ = false;
     bool deviceSelectResultHandled_ = false;
     FwkResultCallback requestCallback_;
     DeviceKey hostDeviceKey_ {};

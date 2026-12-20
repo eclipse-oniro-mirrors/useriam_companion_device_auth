@@ -13,8 +13,10 @@
  * limitations under the License.
  */
 
+#include <atomic>
 #include <memory>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -26,6 +28,8 @@
 #include "companion_device_auth_client_impl.h"
 #include "companion_device_auth_common_defines.h"
 #include "fake_companion_device_auth.h"
+#include "framework_defines.h"
+#include "ipasscode_prompt_callback.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -55,6 +59,17 @@ constexpr uint64_t UINT64_67890 = 67890;
 constexpr uint64_t UINT64_1234567890 = 1234567890;
 constexpr uint32_t UINT32_2 = 2;
 constexpr int32_t TEST_ATL3 = 30000;
+
+class FakeClientPasscodePromptCallback : public IPasscodePromptCallback {
+public:
+    ~FakeClientPasscodePromptCallback() override = default;
+    void OnPasscodePrompt(const std::shared_ptr<PasscodeSubmitCallback> &submit,
+        const ClientPasscodePromptParams &params) override
+    {
+        (void)submit;
+        (void)params;
+    }
+};
 } // namespace
 
 class CompanionDeviceAuthClientImplTest : public testing::Test {
@@ -1582,4 +1597,530 @@ HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeContinuousAuthStatusChang
 
     // Assert
     EXPECT_EQ(result, GENERAL_ERROR);
+}
+
+// ============================================================================
+// Part 7: Resubscribe registry retention tests - SA recovery must not lose registered entries
+// ============================================================================
+
+/**
+ * @brief Test ResubscribeTemplateStatusChange keeps the entry registered across SA recoveries.
+ *        Each recovery re-subscribes the original IPC callback, and Unsubscribe still finds the entry.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeTemplateStatusChange_KeepsEntryAcrossRecoveries, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - one subscribe followed by two SA recoveries
+    sptr<IIpcTemplateStatusCallback> subscribedIpcCallback(nullptr);
+    sptr<IIpcTemplateStatusCallback> resubscribedIpcCallback(nullptr);
+    sptr<IIpcTemplateStatusCallback> resubscribedAgainIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(userId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&resubscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(
+            DoAll(SaveArg<INDEX_1>(&resubscribedAgainIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(userId, callback), SUCCESS);
+    client.ResubscribeTemplateStatusChange();
+    client.ResubscribeTemplateStatusChange();
+
+    // Assert - every recovery re-subscribes the original entry
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(resubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_EQ(resubscribedAgainIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+
+    // Act - unsubscribe after the recoveries
+    sptr<IIpcTemplateStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), SUCCESS);
+
+    // Assert - the entry is found and the same IPC callback is unregistered
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test ResubscribeAvailableDeviceStatus keeps the entry registered across SA recoveries.
+ *        Each recovery re-subscribes the original IPC callback, and Unsubscribe still finds the entry.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeAvailableDeviceStatus_KeepsEntryAcrossRecoveries,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeAvailableDeviceStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - one subscribe followed by two SA recoveries
+    sptr<IIpcAvailableDeviceStatusCallback> subscribedIpcCallback(nullptr);
+    sptr<IIpcAvailableDeviceStatusCallback> resubscribedIpcCallback(nullptr);
+    sptr<IIpcAvailableDeviceStatusCallback> resubscribedAgainIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(userId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&resubscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(
+            DoAll(SaveArg<INDEX_1>(&resubscribedAgainIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeAvailableDeviceStatus(userId, callback), SUCCESS);
+    client.ResubscribeAvailableDeviceStatus();
+    client.ResubscribeAvailableDeviceStatus();
+
+    // Assert - every recovery re-subscribes the original entry
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(resubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_EQ(resubscribedAgainIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+
+    // Act - unsubscribe after the recoveries
+    sptr<IIpcAvailableDeviceStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeAvailableDeviceStatus(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), SUCCESS);
+
+    // Assert - the entry is found and the same IPC callback is unregistered
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeAvailableDeviceStatus(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test ResubscribeContinuousAuthStatusChange keeps the entry registered across SA recoveries.
+ *        Each recovery re-subscribes the original IPC callback, and Unsubscribe still finds the entry.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeContinuousAuthStatusChange_KeepsEntryAcrossRecoveries,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeContinuousAuthStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - one subscribe followed by two SA recoveries
+    sptr<IIpcContinuousAuthStatusCallback> subscribedIpcCallback(nullptr);
+    sptr<IIpcContinuousAuthStatusCallback> resubscribedIpcCallback(nullptr);
+    sptr<IIpcContinuousAuthStatusCallback> resubscribedAgainIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&resubscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(
+            DoAll(SaveArg<INDEX_1>(&resubscribedAgainIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeContinuousAuthStatusChange(userId, UINT64_12345, callback), SUCCESS);
+    client.ResubscribeContinuousAuthStatusChange();
+    client.ResubscribeContinuousAuthStatusChange();
+
+    // Assert - every recovery re-subscribes the original entry
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(resubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_EQ(resubscribedAgainIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+
+    // Act - unsubscribe after the recoveries
+    sptr<IIpcContinuousAuthStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeContinuousAuthStatusChange(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), SUCCESS);
+
+    // Assert - the entry is found and the same IPC callback is unregistered
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeContinuousAuthStatusChange(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test ResubscribeTemplateStatusChange when the service rejects one entry: the other entry is still
+ *        re-subscribed, and the rejected entry stays registered and is retried on the next recovery.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeTemplateStatusChange_FailedEntryRetriedNextRecovery,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t rejectedUserId = INT32_100;
+    const int32_t okUserId = INT32_200;
+    auto rejectedCallback = std::make_shared<FakeTemplateStatusCallback>();
+    auto okCallback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    sptr<IIpcTemplateStatusCallback> rejectedIpcCallback(nullptr);
+    sptr<IIpcTemplateStatusCallback> okIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(rejectedUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&rejectedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(okUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&okIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(rejectedUserId, rejectedCallback), SUCCESS);
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(okUserId, okCallback), SUCCESS);
+    ASSERT_NE(rejectedIpcCallback.GetRefPtr(), nullptr);
+    ASSERT_NE(okIpcCallback.GetRefPtr(), nullptr);
+
+    // Act - first recovery: the service rejects rejectedUserId
+    sptr<IIpcTemplateStatusCallback> recoveredOkIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(rejectedUserId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(okUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&recoveredOkIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeTemplateStatusChange();
+
+    // Assert - the other entry is not affected
+    EXPECT_EQ(recoveredOkIpcCallback.GetRefPtr(), okIpcCallback.GetRefPtr());
+
+    // Act - second recovery: the rejected entry is retried with its original IPC callback
+    sptr<IIpcTemplateStatusCallback> retriedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(rejectedUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&retriedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(okUserId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeTemplateStatusChange();
+
+    // Assert
+    EXPECT_EQ(retriedIpcCallback.GetRefPtr(), rejectedIpcCallback.GetRefPtr());
+}
+
+/**
+ * @brief Test ResubscribeAvailableDeviceStatus when the service rejects one entry: the other entry is still
+ *        re-subscribed, and the rejected entry stays registered and is retried on the next recovery.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeAvailableDeviceStatus_FailedEntryRetriedNextRecovery,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t rejectedUserId = INT32_100;
+    const int32_t okUserId = INT32_200;
+    auto rejectedCallback = std::make_shared<FakeAvailableDeviceStatusCallback>();
+    auto okCallback = std::make_shared<FakeAvailableDeviceStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    sptr<IIpcAvailableDeviceStatusCallback> rejectedIpcCallback(nullptr);
+    sptr<IIpcAvailableDeviceStatusCallback> okIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(rejectedUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&rejectedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(okUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&okIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeAvailableDeviceStatus(rejectedUserId, rejectedCallback), SUCCESS);
+    ASSERT_EQ(client.SubscribeAvailableDeviceStatus(okUserId, okCallback), SUCCESS);
+    ASSERT_NE(rejectedIpcCallback.GetRefPtr(), nullptr);
+    ASSERT_NE(okIpcCallback.GetRefPtr(), nullptr);
+
+    // Act - first recovery: the service rejects rejectedUserId
+    sptr<IIpcAvailableDeviceStatusCallback> recoveredOkIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(rejectedUserId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(okUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&recoveredOkIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeAvailableDeviceStatus();
+
+    // Assert - the other entry is not affected
+    EXPECT_EQ(recoveredOkIpcCallback.GetRefPtr(), okIpcCallback.GetRefPtr());
+
+    // Act - second recovery: the rejected entry is retried with its original IPC callback
+    sptr<IIpcAvailableDeviceStatusCallback> retriedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(rejectedUserId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&retriedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(okUserId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeAvailableDeviceStatus();
+
+    // Assert
+    EXPECT_EQ(retriedIpcCallback.GetRefPtr(), rejectedIpcCallback.GetRefPtr());
+}
+
+/**
+ * @brief Test ResubscribeContinuousAuthStatusChange when the service rejects one entry: the other entry is
+ *        still re-subscribed, and the rejected entry stays registered and is retried on the next recovery.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeContinuousAuthStatusChange_FailedEntryRetriedNextRecovery,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t rejectedUserId = INT32_100;
+    const int32_t okUserId = INT32_200;
+    auto rejectedCallback = std::make_shared<FakeContinuousAuthStatusCallback>();
+    auto okCallback = std::make_shared<FakeContinuousAuthStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    sptr<IIpcContinuousAuthStatusCallback> rejectedIpcCallback(nullptr);
+    sptr<IIpcContinuousAuthStatusCallback> okIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, rejectedUserId),
+            _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&rejectedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, okUserId), _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&okIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeContinuousAuthStatusChange(rejectedUserId, UINT64_12345, rejectedCallback), SUCCESS);
+    ASSERT_EQ(client.SubscribeContinuousAuthStatusChange(okUserId, std::nullopt, okCallback), SUCCESS);
+    ASSERT_NE(rejectedIpcCallback.GetRefPtr(), nullptr);
+    ASSERT_NE(okIpcCallback.GetRefPtr(), nullptr);
+
+    // Act - first recovery: the service rejects rejectedUserId
+    sptr<IIpcContinuousAuthStatusCallback> recoveredOkIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, rejectedUserId),
+            _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, okUserId), _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&recoveredOkIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeContinuousAuthStatusChange();
+
+    // Assert - the other entry is not affected
+    EXPECT_EQ(recoveredOkIpcCallback.GetRefPtr(), okIpcCallback.GetRefPtr());
+
+    // Act - second recovery: the rejected entry is retried with its original IPC callback
+    sptr<IIpcContinuousAuthStatusCallback> retriedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, rejectedUserId),
+            _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&retriedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    EXPECT_CALL(*fakeProxy_,
+        SubscribeContinuousAuthStatusChange(Field(&IpcSubscribeContinuousAuthStatusParam::localUserId, okUserId), _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    client.ResubscribeContinuousAuthStatusChange();
+
+    // Assert
+    EXPECT_EQ(retriedIpcCallback.GetRefPtr(), rejectedIpcCallback.GetRefPtr());
+}
+
+/**
+ * @brief Test UnsubscribeTemplateStatusChange for an entry whose resubscribe failed on the IPC call.
+ *        The entry is still found locally, the IPC unsubscribe is sent, and the entry is cleared afterwards.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeTemplateStatusChange_FailedEntryCanBeUnsubscribed,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - SA recovery during which the resubscribe IPC call fails
+    sptr<IIpcTemplateStatusCallback> subscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(userId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(GENERAL_ERROR)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(userId, callback), SUCCESS);
+    client.ResubscribeTemplateStatusChange();
+
+    // Act - the app unsubscribes the entry, which is not registered on the service side
+    sptr<IIpcTemplateStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), SUCCESS);
+
+    // Assert - the entry is cleared: no IPC on a second unsubscribe, no retry on the next recovery
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(_, _, _)).Times(0);
+    client.ResubscribeTemplateStatusChange();
+}
+
+/**
+ * @brief Test UnsubscribeAvailableDeviceStatus for an entry whose resubscribe failed on the IPC call.
+ *        The entry is still found locally, the IPC unsubscribe is sent, and the entry is cleared afterwards.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeAvailableDeviceStatus_FailedEntryCanBeUnsubscribed,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeAvailableDeviceStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - SA recovery during which the resubscribe IPC call fails
+    sptr<IIpcAvailableDeviceStatusCallback> subscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(userId, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(GENERAL_ERROR)));
+    ASSERT_EQ(client.SubscribeAvailableDeviceStatus(userId, callback), SUCCESS);
+    client.ResubscribeAvailableDeviceStatus();
+
+    // Act - the app unsubscribes the entry, which is not registered on the service side
+    sptr<IIpcAvailableDeviceStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeAvailableDeviceStatus(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), SUCCESS);
+
+    // Assert - the entry is cleared: no IPC on a second unsubscribe, no retry on the next recovery
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeAvailableDeviceStatus(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), GENERAL_ERROR);
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(_, _, _)).Times(0);
+    client.ResubscribeAvailableDeviceStatus();
+}
+
+/**
+ * @brief Test UnsubscribeContinuousAuthStatusChange for an entry whose resubscribe failed on the IPC call.
+ *        The entry is still found locally, the IPC unsubscribe is sent, and the entry is cleared afterwards.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeContinuousAuthStatusChange_FailedEntryCanBeUnsubscribed,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeContinuousAuthStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    // Act - SA recovery during which the resubscribe IPC call fails
+    sptr<IIpcContinuousAuthStatusCallback> subscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _))
+        .WillOnce(DoAll(SaveArg<INDEX_1>(&subscribedIpcCallback), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(GENERAL_ERROR)));
+    ASSERT_EQ(client.SubscribeContinuousAuthStatusChange(userId, UINT64_12345, callback), SUCCESS);
+    client.ResubscribeContinuousAuthStatusChange();
+
+    // Act - the app unsubscribes the entry, which is not registered on the service side
+    sptr<IIpcContinuousAuthStatusCallback> unsubscribedIpcCallback(nullptr);
+    EXPECT_CALL(*fakeProxy_, UnsubscribeContinuousAuthStatusChange(_, _))
+        .WillOnce(DoAll(SaveArg<INDEX_0>(&unsubscribedIpcCallback), SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), SUCCESS);
+
+    // Assert - the entry is cleared: no IPC on a second unsubscribe, no retry on the next recovery
+    ASSERT_NE(subscribedIpcCallback.GetRefPtr(), nullptr);
+    EXPECT_EQ(unsubscribedIpcCallback.GetRefPtr(), subscribedIpcCallback.GetRefPtr());
+    EXPECT_CALL(*fakeProxy_, UnsubscribeContinuousAuthStatusChange(_, _)).Times(0);
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), GENERAL_ERROR);
+    EXPECT_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _)).Times(0);
+    client.ResubscribeContinuousAuthStatusChange();
+}
+
+// ============================================================================
+// Part 8: Registration lock consistency (T17-05)
+// ============================================================================
+
+/**
+ * @brief Test that concurrent Register/Unregister/Reregister on both pairs keep the local
+ *        registration state consistent with the state the service last observed, and that
+ *        no interleaving deadlocks.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, ConcurrentRegisterUnregisterReregister_StateConsistent, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+
+    std::atomic<bool> deviceSelectOnServer(false);
+    std::atomic<bool> passcodeOnServer(false);
+    ON_CALL(*fakeProxy_, RegisterDeviceSelectCallback(_, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(SUCCESS),
+            Invoke([&deviceSelectOnServer]() { deviceSelectOnServer.store(true); }), Return(SUCCESS)));
+    ON_CALL(*fakeProxy_, UnregisterDeviceSelectCallback(_))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_0>(SUCCESS),
+            Invoke([&deviceSelectOnServer]() { deviceSelectOnServer.store(false); }), Return(SUCCESS)));
+    ON_CALL(*fakeProxy_, RegisterPasscodePromptCallback(_, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(SUCCESS),
+            Invoke([&passcodeOnServer]() { passcodeOnServer.store(true); }), Return(SUCCESS)));
+    ON_CALL(*fakeProxy_, UnregisterPasscodePromptCallback(_))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_0>(SUCCESS),
+            Invoke([&passcodeOnServer]() { passcodeOnServer.store(false); }), Return(SUCCESS)));
+
+    auto deviceSelectCallback = std::make_shared<FakeDeviceSelectCallback>();
+
+    constexpr int loopCount = 200;
+
+    // Act - four threads interleave register/unregister/reregister on both pairs
+    std::thread deviceSelectWorker([&client, &deviceSelectCallback]() {
+        for (int i = 0; i < loopCount; ++i) {
+            (void)client.RegisterDeviceSelectCallback(deviceSelectCallback);
+            (void)client.UnregisterDeviceSelectCallback();
+        }
+    });
+    std::thread deviceSelectReregisterWorker([&client]() {
+        for (int i = 0; i < loopCount; ++i) {
+            client.ReregisterDeviceSelectCallback();
+        }
+    });
+    std::thread passcodeWorker([&client]() {
+        auto callback = std::make_shared<FakeClientPasscodePromptCallback>();
+        for (int i = 0; i < loopCount; ++i) {
+            (void)client.RegisterPasscodePromptCallback(callback);
+            (void)client.UnregisterPasscodePromptCallback();
+        }
+    });
+    std::thread passcodeReregisterWorker([&client]() {
+        for (int i = 0; i < loopCount; ++i) {
+            client.ReregisterPasscodePromptCallback();
+        }
+    });
+    deviceSelectWorker.join();
+    deviceSelectReregisterWorker.join();
+    passcodeWorker.join();
+    passcodeReregisterWorker.join();
+
+    // Assert - the final local state matches the final state observed by the service
+    EXPECT_EQ(client.deviceSelectCallback_ != nullptr, deviceSelectOnServer.load());
+    EXPECT_EQ(client.passcodePromptCallback_ != nullptr, passcodeOnServer.load());
+}
+
+// ============================================================================
+// Part 9: GetResultMsg message mapping (T17-08)
+// ============================================================================
+
+/**
+ * @brief Test GetResultMsg returns dedicated messages for the codes that can reach the
+ *        NAPI/ANI business-error mapping, so they no longer surface as the generic
+ *        service-error text.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, GetResultMsg_MapsCommonErrorCodes, TestSize.Level0)
+{
+    const std::string &generalMsg = GetResultMsg(GENERAL_ERROR);
+    EXPECT_EQ(GetResultMsg(static_cast<int32_t>(ResultCode::GENERAL_ERROR)), generalMsg);
+
+    EXPECT_NE(GetResultMsg(TIMEOUT), generalMsg);
+    EXPECT_NE(GetResultMsg(INVALID_PARAMETERS), generalMsg);
+    EXPECT_NE(GetResultMsg(NOT_ENROLLED), generalMsg);
+    EXPECT_NE(GetResultMsg(USER_ID_NOT_FOUND), generalMsg);
+    EXPECT_NE(GetResultMsg(INVALID_BUSINESS_ID), generalMsg);
+    EXPECT_NE(GetResultMsg(CHECK_PERMISSION_FAILED), generalMsg);
+    EXPECT_NE(GetResultMsg(CHECK_SYSTEM_PERMISSION_FAILED), generalMsg);
+
+    EXPECT_EQ(GetResultMsg(TIMEOUT), "The operation timed out. Please try again later.");
+    EXPECT_EQ(GetResultMsg(INVALID_PARAMETERS), "The input parameters are invalid.");
+    EXPECT_EQ(GetResultMsg(NOT_ENROLLED), "The template is not found.");
+}
+
+/**
+ * @brief Test GetResultMsg falls back to the generic message for codes that have no
+ *        dedicated entry — including the request-lifecycle codes (CANCELED/LOCKED) and
+ *        BUSY that never reach the JS/ANI surface and were dropped from the table.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, GetResultMsg_UnmappedCodeFallsBackToGeneral, TestSize.Level0)
+{
+    const std::string &generalMsg = GetResultMsg(GENERAL_ERROR);
+    EXPECT_EQ(GetResultMsg(FAIL), generalMsg);
+    EXPECT_EQ(GetResultMsg(COMMUNICATION_ERROR), generalMsg);
+    EXPECT_EQ(GetResultMsg(PROTOCOL_NEGOTIATION_FAILED), generalMsg);
+    EXPECT_EQ(GetResultMsg(CANCELED), generalMsg);
+    EXPECT_EQ(GetResultMsg(BUSY), generalMsg);
+    EXPECT_EQ(GetResultMsg(LOCKED), generalMsg);
 }

@@ -22,7 +22,6 @@
 
 #include "cda_attributes.h"
 #include "service_common.h"
-#include "subscription.h"
 #include "synced_peer_registry.h"
 
 using namespace testing;
@@ -63,40 +62,7 @@ public:
     void TearDown() override
     {
     }
-
-protected:
-    // Captures the handler the registry registers on the event bus, so tests can
-    // simulate a peer pull by invoking it directly.
-    void CaptureSubscription(MockGuard &guard)
-    {
-        ON_CALL(guard.GetEventBus(), Subscribe(_, _))
-            .WillByDefault(Invoke([this](EventType, EventDataHandler &&handler) {
-                eventHandler_ = std::move(handler);
-                return std::make_shared<Subscription>([]() {});
-            }));
-    }
-
-    EventDataHandler eventHandler_;
 };
-
-HWTEST_F(SyncedPeerRegistryTest, Start_001, TestSize.Level0)
-{
-    MockGuard guard;
-    CaptureSubscription(guard);
-
-    SyncedPeerRegistry registry;
-    EXPECT_TRUE(registry.Start());
-    EXPECT_NE(eventHandler_, nullptr);
-}
-
-HWTEST_F(SyncedPeerRegistryTest, Start_002, TestSize.Level0)
-{
-    MockGuard guard;
-    ON_CALL(guard.GetEventBus(), Subscribe(_, _)).WillByDefault(Return(nullptr));
-
-    SyncedPeerRegistry registry;
-    EXPECT_FALSE(registry.Start());
-}
 
 HWTEST_F(SyncedPeerRegistryTest, IsRecentlySynced_001, TestSize.Level0)
 {
@@ -110,12 +76,9 @@ HWTEST_F(SyncedPeerRegistryTest, HandlePeerSynced_001, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_A")));
     EXPECT_FALSE(registry.IsRecentlySynced(BuildKey("dev_B")));
 }
@@ -124,14 +87,11 @@ HWTEST_F(SyncedPeerRegistryTest, HandlePeerSynced_002, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
     // Malformed payloads (empty, garbage, truncated attributes) must be ignored.
-    eventHandler_(EventData {});
-    eventHandler_(EventData { 0x01, 0x02, 0x03, 0xff });
+    registry.HandlePeerSynced(EventData {});
+    registry.HandlePeerSynced(EventData { 0x01, 0x02, 0x03, 0xff });
     EXPECT_FALSE(registry.IsRecentlySynced(BuildKey("dev_A")));
 }
 
@@ -139,16 +99,13 @@ HWTEST_F(SyncedPeerRegistryTest, HandlePeerSynced_003, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
     // The physical key ignores deviceUserId: a second pull under a different user
     // refreshes the same entry instead of creating a new one.
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     guard.GetTimeKeeper().AdvanceSteadyTime(SIX_DAYS_MS);
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_A")));
 }
 
@@ -156,12 +113,9 @@ HWTEST_F(SyncedPeerRegistryTest, Ttl_001, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     guard.GetTimeKeeper().AdvanceSteadyTime(SIX_DAYS_MS);
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_A")));
 
@@ -173,15 +127,12 @@ HWTEST_F(SyncedPeerRegistryTest, Ttl_002, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     // A fresh pull within the TTL window restarts the clock.
     guard.GetTimeKeeper().AdvanceSteadyTime(SIX_DAYS_MS);
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_A"));
     guard.GetTimeKeeper().AdvanceSteadyTime(SIX_DAYS_MS);
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_A")));
 
@@ -193,20 +144,17 @@ HWTEST_F(SyncedPeerRegistryTest, Eviction_001, TestSize.Level0)
 {
     MockGuard guard;
     guard.GetTimeKeeper().SetSteadyTime(1000);
-    CaptureSubscription(guard);
-
     SyncedPeerRegistry registry;
-    ASSERT_TRUE(registry.Start());
 
     // Fill the list; each insert advances the clock so recency order is deterministic.
     for (size_t i = 0; i < MAX_SYNCED_PEERS; ++i) {
-        eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_" + std::to_string(i)));
+        registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_" + std::to_string(i)));
         guard.GetTimeKeeper().AdvanceSteadyTime(1000);
         EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_" + std::to_string(i))));
     }
 
     // One more peer evicts the least recently synced entry.
-    eventHandler_(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_new"));
+    registry.HandlePeerSynced(BuildPeerSyncedData(DeviceIdType::UNIFIED_DEVICE_ID, "dev_new"));
     EXPECT_FALSE(registry.IsRecentlySynced(BuildKey("dev_0")));
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_1")));
     EXPECT_TRUE(registry.IsRecentlySynced(BuildKey("dev_new")));

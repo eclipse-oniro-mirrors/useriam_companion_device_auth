@@ -56,23 +56,26 @@ std::shared_ptr<ISecurityAgent> SecurityAgentImpl::Create()
 bool SecurityAgentImpl::Initialize()
 {
     auto &userKeyManager = GetUserKeyManager();
+    auto weakSelf = weak_from_this();
     unlockedActiveUserKeySubscription_ =
-        userKeyManager.SubscribeUnlockedActiveUserKey([this](const UserKey &userKey, UserKeyEventType eventType) {
+        userKeyManager.SubscribeUnlockedActiveUserKey([weakSelf](const UserKey &userKey, UserKeyEventType eventType) {
             UserKey activeUser = userKey;
             if (eventType == UserKeyEventType::USER_KEY_DELETED) {
-                activeUser = GetUserKeyManager().GetUnlockedActiveUserkey();
+                activeUser = GetUserKeyManager().GetUnlockedActiveUserKey();
             }
-            auto result = SetActiveUser(SetActiveUserInput { activeUser, CollectValidUserKeys() });
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            auto result = self->SyncUserKeys(SyncUserKeysInput { activeUser, self->CollectValidUserKeys() });
             if (result != SUCCESS) {
-                IAM_LOGE("SetActiveUser failed, ret=%{public}d", result);
+                IAM_LOGE("SyncUserKeys failed, ret=%{public}d", result);
             }
         });
     if (unlockedActiveUserKeySubscription_ == nullptr) {
         return false;
     }
 
-    auto unlockedActiveUser = userKeyManager.GetUnlockedActiveUserkey();
-    auto result = SetActiveUser(SetActiveUserInput { unlockedActiveUser, CollectValidUserKeys() });
+    auto unlockedActiveUser = userKeyManager.GetUnlockedActiveUserKey();
+    auto result = SyncUserKeys(SyncUserKeysInput { unlockedActiveUser, CollectValidUserKeys() });
     if (result != SUCCESS) {
         return false;
     }
@@ -82,47 +85,47 @@ bool SecurityAgentImpl::Initialize()
 
 std::vector<UserKey> SecurityAgentImpl::CollectValidUserKeys()
 {
-    auto validUserIds = GetUserKeyManager().GetAllValidUserKeys();
-    if (!validUserIds.has_value()) {
+    auto validUserKeys = GetUserKeyManager().GetAllValidUserKeys();
+    if (!validUserKeys.has_value()) {
         IAM_LOGW("GetAllValidUserKeys failed, proceeding with empty valid user id list");
         return {};
     }
-    return *validUserIds;
+    return *validUserKeys;
 }
 
-ResultCode SecurityAgentImpl::SetActiveUser(const SetActiveUserInput &input)
+ResultCode SecurityAgentImpl::SyncUserKeys(const SyncUserKeysInput &input)
 {
-    IAM_LOGI("SetActiveUser invoked, userId %{public}d, subProfileId %{public}d", input.userKey.userId,
+    IAM_LOGI("SyncUserKeys invoked, userId %{public}d, subProfileId %{public}d", input.userKey.userId,
         input.userKey.subProfileId);
 
-    auto ffiInput = std::make_unique<SetActiveUserInputFfi>();
+    auto ffiInput = std::make_unique<SyncUserKeysInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
     ffiInput->userKey = { input.userKey.userId, input.userKey.subProfileId };
-    ffiInput->validUserIds = {};
-    constexpr size_t maxValidUserCount = sizeof(ffiInput->validUserIds.data) / sizeof(ffiInput->validUserIds.data[0]);
-    if (input.validUserIds.size() > maxValidUserCount) {
-        IAM_LOGE("valid user ids size exceeds maximum: %{public}zu > %{public}zu", input.validUserIds.size(),
+    ffiInput->validUserKeys = {};
+    constexpr size_t maxValidUserCount = sizeof(ffiInput->validUserKeys.data) / sizeof(ffiInput->validUserKeys.data[0]);
+    if (input.validUserKeys.size() > maxValidUserCount) {
+        IAM_LOGE("valid user ids size exceeds maximum: %{public}zu > %{public}zu", input.validUserKeys.size(),
             maxValidUserCount);
     } else {
-        ffiInput->validUserIds.len = static_cast<uint32_t>(input.validUserIds.size());
-        for (size_t i = 0; i < input.validUserIds.size(); ++i) {
-            ffiInput->validUserIds.data[i] = { input.validUserIds[i].userId, input.validUserIds[i].subProfileId };
+        ffiInput->validUserKeys.len = static_cast<uint32_t>(input.validUserKeys.size());
+        for (size_t i = 0; i < input.validUserKeys.size(); ++i) {
+            ffiInput->validUserKeys.data[i] = { input.validUserKeys[i].userId, input.validUserKeys[i].subProfileId };
         }
     }
 
-    auto ffiOutput = std::make_unique<SetActiveUserOutputFfi>();
+    auto ffiOutput = std::make_unique<SyncUserKeysOutputFfi>();
     ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
 
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::SET_ACTIVE_USER_ID,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(SetActiveUserInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(SetActiveUserOutputFfi));
+    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::SYNC_USER_KEYS,
+        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(SyncUserKeysInputFfi),
+        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(SyncUserKeysOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     IAM_LOGI("success");
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::HostGetExecutorInfo(HostGetExecutorInfoOutput &output)
+ResultCode SecurityAgentImpl::GetExecutorInfo(GetExecutorInfoOutput &output)
 {
     auto ffiInput = std::make_unique<GetExecutorInfoInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
@@ -135,26 +138,26 @@ ResultCode SecurityAgentImpl::HostGetExecutorInfo(HostGetExecutorInfoOutput &out
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(GetExecutorInfoOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeExecutorInfo(*ffiOutput, output.executorInfo);
+    bool decodeRet = DecodeGetExecutorInfoOutput(*ffiOutput, output.executorInfo);
     ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::HostOnRegisterFinish(const RegisterFinishInput &input)
+ResultCode SecurityAgentImpl::OnRegisterFinish(const OnRegisterFinishInput &input)
 {
-    auto ffiInput = std::make_unique<HostRegisterFinishInputFfi>();
+    auto ffiInput = std::make_unique<OnRegisterFinishInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    bool encodeRet = EncodeHostRegisterFinishInput(input, *ffiInput);
+    bool encodeRet = EncodeOnRegisterFinishInput(input, *ffiInput);
     ENSURE_OR_RETURN_VAL(encodeRet, INVALID_PARAMETERS);
 
-    auto ffiOutput = std::make_unique<HostRegisterFinishOutputFfi>();
+    auto ffiOutput = std::make_unique<OnRegisterFinishOutputFfi>();
     ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
 
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_REGISTER_FINISH,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostRegisterFinishInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostRegisterFinishOutputFfi));
+    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::ON_REGISTER_FINISH,
+        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(OnRegisterFinishInputFfi),
+        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(OnRegisterFinishOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     IAM_LOGI("success");
@@ -198,7 +201,8 @@ ResultCode SecurityAgentImpl::CompanionGetPersistedHostBindingStatus(
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CompanionGetPersistedStatusOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodePersistedHostBindingStatusList(ffiOutput->bindingStatusList, output.hostBindingStatusList);
+    bool decodeRet =
+        DecodePersistedHostBindingStatusList(ffiOutput->hostBindingStatusList, output.hostBindingStatusList);
     ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
@@ -210,10 +214,8 @@ ResultCode SecurityAgentImpl::HostBeginCompanionCheck(const HostBeginCompanionCh
 {
     auto ffiInput = std::make_unique<HostBeginCompanionCheckInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    if (!EncodeHostBeginCompanionCheckInput(input, *ffiInput)) {
-        IAM_LOGE("failed to encode input");
-        return GENERAL_ERROR;
-    }
+    bool encodeRet = EncodeHostBeginCompanionCheckInput(input, *ffiInput);
+    ENSURE_OR_RETURN_VAL(encodeRet, INVALID_PARAMETERS);
 
     auto ffiOutput = std::make_unique<HostBeginCompanionCheckOutputFfi>();
     ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
@@ -223,10 +225,8 @@ ResultCode SecurityAgentImpl::HostBeginCompanionCheck(const HostBeginCompanionCh
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostBeginCompanionCheckOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    if (!DecodeHostBeginCompanionCheckOutput(*ffiOutput, output)) {
-        IAM_LOGE("failed to decode output");
-        return GENERAL_ERROR;
-    }
+    bool decodeRet = DecodeHostBeginCompanionCheckOutput(*ffiOutput, output);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -249,24 +249,6 @@ ResultCode SecurityAgentImpl::HostEndCompanionCheck(const HostEndCompanionCheckI
 
     bool decodeRet = DecodeHostEndCompanionCheckOutput(*ffiOutput, output);
     ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::HostCancelCompanionCheck(const HostCancelCompanionCheckInput &input)
-{
-    auto ffiInput = std::make_unique<HostCancelCompanionCheckInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<HostCancelCompanionCheckOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_CANCEL_COMPANION_CHECK,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostCancelCompanionCheckInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostCancelCompanionCheckOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     IAM_LOGI("success");
     return SUCCESS;
@@ -295,8 +277,8 @@ ResultCode SecurityAgentImpl::CompanionProcessCheck(const CompanionProcessCheckI
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::HostGetInitKeyNegotiationRequest(const HostGetInitKeyNegotiationRequestInput &input,
-    HostGetInitKeyNegotiationRequestOutput &output)
+ResultCode SecurityAgentImpl::HostGetInitKeyNegotiation(const HostGetInitKeyNegotiationInput &input,
+    HostGetInitKeyNegotiationOutput &output)
 {
     auto ffiInput = std::make_unique<HostGetInitKeyNegotiationInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
@@ -311,7 +293,7 @@ ResultCode SecurityAgentImpl::HostGetInitKeyNegotiationRequest(const HostGetInit
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostGetInitKeyNegotiationOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeHostInitKeyNegotiationOutput(*ffiOutput, output);
+    bool decodeRet = DecodeHostGetInitKeyNegotiationOutput(*ffiOutput, output);
     ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
@@ -334,7 +316,7 @@ ResultCode SecurityAgentImpl::HostBeginAddCompanion(const HostBeginAddCompanionI
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostBeginAddCompanionOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -356,25 +338,7 @@ ResultCode SecurityAgentImpl::HostEndAddCompanion(const HostEndAddCompanionInput
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostEndAddCompanionOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::HostCancelAddCompanion(const HostCancelAddCompanionInput &input)
-{
-    auto ffiInput = std::make_unique<HostCancelAddCompanionInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<HostCancelAddCompanionOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_CANCEL_ADD_COMPANION,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostCancelAddCompanionInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostCancelAddCompanionOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
-
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -396,7 +360,7 @@ ResultCode SecurityAgentImpl::CompanionInitKeyNegotiation(const CompanionInitKey
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionInitKeyNegotiationOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -418,7 +382,7 @@ ResultCode SecurityAgentImpl::CompanionBeginAddHostBinding(const CompanionBeginA
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionBeginAddHostBindingOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -440,7 +404,7 @@ ResultCode SecurityAgentImpl::CompanionEndAddHostBinding(const CompanionEndAddHo
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionEndAddHostBindingOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -502,7 +466,7 @@ ResultCode SecurityAgentImpl::HostBeginDelegateAuth(const HostBeginDelegateAuthI
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostBeginDelegateAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -524,31 +488,13 @@ ResultCode SecurityAgentImpl::HostEndDelegateAuth(const HostEndDelegateAuthInput
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostEndDelegateAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::HostCancelDelegateAuth(const HostCancelDelegateAuthInput &input)
-{
-    auto ffiInput = std::make_unique<HostCancelDelegateAuthInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<HostCancelDelegateAuthOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_CANCEL_DELEGATE_AUTH,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostCancelDelegateAuthInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostCancelDelegateAuthOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::CompanionBeginDelegateAuth(const CompanionDelegateAuthBeginInput &input,
-    CompanionDelegateAuthBeginOutput &output)
+ResultCode SecurityAgentImpl::CompanionBeginDelegateAuth(const CompanionBeginDelegateAuthInput &input,
+    CompanionBeginDelegateAuthOutput &output)
 {
     auto ffiInput = std::make_unique<CompanionBeginDelegateAuthInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
@@ -564,13 +510,13 @@ ResultCode SecurityAgentImpl::CompanionBeginDelegateAuth(const CompanionDelegate
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionBeginDelegateAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::CompanionEndDelegateAuth(const CompanionDelegateAuthEndInput &input,
-    CompanionDelegateAuthEndOutput &output)
+ResultCode SecurityAgentImpl::CompanionEndDelegateAuth(const CompanionEndDelegateAuthInput &input,
+    CompanionEndDelegateAuthOutput &output)
 {
     auto ffiInput = std::make_unique<CompanionEndDelegateAuthInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
@@ -586,7 +532,7 @@ ResultCode SecurityAgentImpl::CompanionEndDelegateAuth(const CompanionDelegateAu
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionEndDelegateAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -607,7 +553,7 @@ ResultCode SecurityAgentImpl::HostPreIssueToken(const HostPreIssueTokenInput &in
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostPreIssueTokenOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -629,7 +575,7 @@ ResultCode SecurityAgentImpl::HostBeginIssueToken(const HostBeginIssueTokenInput
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostBeginIssueTokenOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -650,25 +596,7 @@ ResultCode SecurityAgentImpl::HostEndIssueToken(const HostEndIssueTokenInput &in
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostEndIssueTokenOutput(*ffiOutput, output.atl);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::HostCancelIssueToken(const HostCancelIssueTokenInput &input)
-{
-    auto ffiInput = std::make_unique<HostCancelIssueTokenInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<HostCancelIssueTokenOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_CANCEL_ISSUE_TOKEN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostCancelIssueTokenInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostCancelIssueTokenOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
     return SUCCESS;
@@ -691,7 +619,7 @@ ResultCode SecurityAgentImpl::CompanionPreIssueToken(const CompanionPreIssueToke
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionPreIssueTokenOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -713,47 +641,28 @@ ResultCode SecurityAgentImpl::CompanionProcessIssueToken(const CompanionProcessI
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionProcessIssueTokenOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::CompanionCancelIssueToken(const CompanionCancelIssueTokenInput &input)
+ResultCode SecurityAgentImpl::HostPreObtainToken(const HostPreObtainTokenInput &input, HostPreObtainTokenOutput &output)
 {
-    auto ffiInput = std::make_unique<CompanionCancelIssueTokenInputFfi>();
+    auto ffiInput = std::make_unique<HostPreObtainTokenInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<CompanionCancelIssueTokenOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::COMPANION_CANCEL_ISSUE_TOKEN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(CompanionCancelIssueTokenInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CompanionCancelIssueTokenOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::HostProcessPreObtainToken(const HostProcessPreObtainTokenInput &input,
-    HostProcessPreObtainTokenOutput &output)
-{
-    auto ffiInput = std::make_unique<HostProcessPreObtainTokenInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    bool encodeRet = EncodeHostProcessPreObtainTokenInput(input, *ffiInput);
+    bool encodeRet = EncodeHostPreObtainTokenInput(input, *ffiInput);
     ENSURE_OR_RETURN_VAL(encodeRet, INVALID_PARAMETERS);
 
-    auto ffiOutput = std::make_unique<HostProcessPreObtainTokenOutputFfi>();
+    auto ffiOutput = std::make_unique<HostPreObtainTokenOutputFfi>();
     ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
 
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_PROCESS_PRE_OBTAIN_TOKEN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostProcessPreObtainTokenInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostProcessPreObtainTokenOutputFfi));
+    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_PRE_OBTAIN_TOKEN,
+        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostPreObtainTokenInputFfi),
+        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostPreObtainTokenOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeHostProcessPreObtainTokenOutput(*ffiOutput, output.preObtainTokenReply);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    bool decodeRet = DecodeHostPreObtainTokenOutput(*ffiOutput, output.secMessage);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
     return SUCCESS;
@@ -775,26 +684,8 @@ ResultCode SecurityAgentImpl::HostProcessObtainToken(const HostProcessObtainToke
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostProcessObtainTokenOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeHostProcessObtainTokenOutput(*ffiOutput, output.obtainTokenReply, output.atl);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
-ResultCode SecurityAgentImpl::HostCancelObtainToken(const HostCancelObtainTokenInput &input)
-{
-    auto ffiInput = std::make_unique<HostCancelObtainTokenInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<HostCancelObtainTokenOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_CANCEL_OBTAIN_TOKEN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostCancelObtainTokenInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostCancelObtainTokenOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
+    bool decodeRet = DecodeHostProcessObtainTokenOutput(*ffiOutput, output.secMessage, output.atl);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
     return SUCCESS;
@@ -816,8 +707,8 @@ ResultCode SecurityAgentImpl::CompanionBeginObtainToken(const CompanionBeginObta
         reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CompanionBeginObtainTokenOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeCompanionBeginObtainTokenOutput(*ffiOutput, output.obtainTokenRequest, output.atl);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    bool decodeRet = DecodeCompanionBeginObtainTokenOutput(*ffiOutput, output.secMessage, output.atl);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
     return SUCCESS;
@@ -842,24 +733,6 @@ ResultCode SecurityAgentImpl::CompanionEndObtainToken(const CompanionEndObtainTo
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::CompanionCancelObtainToken(const CompanionCancelObtainTokenInput &input)
-{
-    auto ffiInput = std::make_unique<CompanionCancelObtainTokenInputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    ffiInput->requestId = input.requestId;
-
-    auto ffiOutput = std::make_unique<CompanionCancelObtainTokenOutputFfi>();
-    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
-
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::COMPANION_CANCEL_OBTAIN_TOKEN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(CompanionCancelObtainTokenInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CompanionCancelObtainTokenOutputFfi));
-    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
-
-    IAM_LOGI("success");
-    return SUCCESS;
-}
-
 ResultCode SecurityAgentImpl::HostBeginTokenAuth(const HostBeginTokenAuthInput &input, HostBeginTokenAuthOutput &output)
 {
     auto ffiInput = std::make_unique<HostBeginTokenAuthInputFfi>();
@@ -876,7 +749,7 @@ ResultCode SecurityAgentImpl::HostBeginTokenAuth(const HostBeginTokenAuthInput &
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostBeginTokenAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -897,7 +770,7 @@ ResultCode SecurityAgentImpl::HostEndTokenAuth(const HostEndTokenAuthInput &inpu
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostEndTokenAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -918,7 +791,7 @@ ResultCode SecurityAgentImpl::HostRefreshToken(const HostRefreshTokenInput &inpu
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeHostRefreshTokenOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success, needReissue=%{public}d, cachedAtl=%{public}d", output.needReissue, output.cachedAtl);
     return SUCCESS;
 }
@@ -940,7 +813,7 @@ ResultCode SecurityAgentImpl::CompanionProcessTokenAuth(const CompanionProcessTo
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     bool decodeRet = DecodeCompanionProcessTokenAuthOutput(*ffiOutput, output);
-    ENSURE_OR_RETURN_VAL(decodeRet, INVALID_PARAMETERS);
+    ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
     IAM_LOGI("success");
     return SUCCESS;
 }
@@ -1063,22 +936,23 @@ ResultCode SecurityAgentImpl::HostCheckTemplateEnrolled(const HostCheckTemplateE
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::HostBindingSign(const HostBindingSignInput &input, HostBindingSignOutput &output)
+ResultCode SecurityAgentImpl::HostGetBindingSignature(const HostGetBindingSignatureInput &input,
+    HostGetBindingSignatureOutput &output)
 {
-    auto ffiInput = std::make_unique<HostBindingSignInputFfi>();
+    auto ffiInput = std::make_unique<HostGetBindingSignatureInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    bool encodeRet = EncodeHostBindingSignInput(input, *ffiInput);
+    bool encodeRet = EncodeHostGetBindingSignatureInput(input, *ffiInput);
     ENSURE_OR_RETURN_VAL(encodeRet, INVALID_PARAMETERS);
 
-    auto ffiOutput = std::make_unique<HostBindingSignOutputFfi>();
+    auto ffiOutput = std::make_unique<HostGetBindingSignatureOutputFfi>();
     ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
 
-    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_BINDING_SIGN,
-        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostBindingSignInputFfi),
-        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostBindingSignOutputFfi));
+    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::HOST_GET_BINDING_SIGNATURE,
+        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(HostGetBindingSignatureInputFfi),
+        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(HostGetBindingSignatureOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
-    bool decodeRet = DecodeHostBindingSignOutput(*ffiOutput, output);
+    bool decodeRet = DecodeHostGetBindingSignatureOutput(*ffiOutput, output);
     ENSURE_OR_RETURN_VAL(decodeRet, GENERAL_ERROR);
 
     IAM_LOGI("success");
@@ -1107,11 +981,12 @@ ResultCode SecurityAgentImpl::CompanionGenerateBindingSignatureChallenge(
     return SUCCESS;
 }
 
-ResultCode SecurityAgentImpl::CompanionPurgeBindingSignatureChallenge(const std::vector<uint8_t> &challenge)
+ResultCode SecurityAgentImpl::CompanionPurgeBindingSignatureChallenge(
+    const CompanionPurgeBindingSignatureChallengeInput &input)
 {
     auto ffiInput = std::make_unique<CompanionPurgeBindingSignatureChallengeInputFfi>();
     ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
-    bool encodeRet = EncodeCompanionPurgeBindingSignatureChallengeInput(challenge, *ffiInput);
+    bool encodeRet = EncodeCompanionPurgeBindingSignatureChallengeInput(input.challenge, *ffiInput);
     ENSURE_OR_RETURN_VAL(encodeRet, INVALID_PARAMETERS);
 
     auto ffiOutput = std::make_unique<CompanionPurgeBindingSignatureChallengeOutputFfi>();
@@ -1121,6 +996,23 @@ ResultCode SecurityAgentImpl::CompanionPurgeBindingSignatureChallenge(const std:
         GetSecurityCommandAdapter().InvokeCommand(CommandId::COMPANION_PURGE_BINDING_SIGNATURE_CHALLENGE,
             reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(CompanionPurgeBindingSignatureChallengeInputFfi),
             reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CompanionPurgeBindingSignatureChallengeOutputFfi));
+    ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
+
+    IAM_LOGI("success");
+    return SUCCESS;
+}
+ResultCode SecurityAgentImpl::CancelRequest(const CancelRequestInput &input)
+{
+    auto ffiInput = std::make_unique<CancelRequestInputFfi>();
+    ENSURE_OR_RETURN_VAL(ffiInput != nullptr, GENERAL_ERROR);
+    ffiInput->requestId = input.requestId;
+
+    auto ffiOutput = std::make_unique<CancelRequestOutputFfi>();
+    ENSURE_OR_RETURN_VAL(ffiOutput != nullptr, GENERAL_ERROR);
+
+    ResultCode invokeResult = GetSecurityCommandAdapter().InvokeCommand(CommandId::CANCEL_REQUEST,
+        reinterpret_cast<uint8_t *>(ffiInput.get()), sizeof(CancelRequestInputFfi),
+        reinterpret_cast<uint8_t *>(ffiOutput.get()), sizeof(CancelRequestOutputFfi));
     ENSURE_OR_RETURN_VAL(invokeResult == SUCCESS, invokeResult);
 
     IAM_LOGI("success");

@@ -23,6 +23,7 @@
 
 #include "common_defines.h"
 #include "companion_device_auth_common_defines.h"
+#include "ipc_client_conversion.h"
 
 #define LOG_TAG "CDA_SDK"
 #define LOG_FILE_ID LOG_FILE_IPC_AVAILABLE_DEVICE_STATUS_CB_SERVICE
@@ -32,7 +33,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 IpcAvailableDeviceStatusCallbackService::IpcAvailableDeviceStatusCallbackService(int32_t userId,
     const std::shared_ptr<IAvailableDeviceStatusCallback> &impl)
-    : userId_(userId),
+    : localUserId_(userId),
       callback_(impl)
 {
 }
@@ -53,32 +54,16 @@ int32_t IpcAvailableDeviceStatusCallbackService::OnAvailableDeviceStatusChange(
             GET_MASKED_STR_CSTR(deviceStatus.deviceUserName), GET_MASKED_STR_CSTR(deviceStatus.deviceModelInfo),
             GET_MASKED_STR_CSTR(deviceStatus.deviceName), deviceStatus.isOnline,
             GetVectorString(deviceStatus.supportedBusinessIds).c_str());
-        ClientDeviceKey clientDeviceKey;
-        clientDeviceKey.deviceIdType = deviceStatus.deviceKey.deviceIdType;
-        clientDeviceKey.deviceId = deviceStatus.deviceKey.deviceId;
-        clientDeviceKey.deviceUserId = deviceStatus.deviceKey.deviceUserId;
-        clientDeviceKey.deviceSubProfileId = deviceStatus.deviceKey.deviceSubProfileId;
-
-        ClientDeviceStatus clientDeviceStatus;
-        clientDeviceStatus.deviceKey = clientDeviceKey;
-        clientDeviceStatus.deviceUserName = deviceStatus.deviceUserName;
-        clientDeviceStatus.deviceModelInfo = deviceStatus.deviceModelInfo;
-        clientDeviceStatus.deviceName = deviceStatus.deviceName;
-        clientDeviceStatus.isOnline = deviceStatus.isOnline;
-        clientDeviceStatus.supportedBusinessIds = deviceStatus.supportedBusinessIds;
-        clientDeviceStatus.deviceSubProfileName = deviceStatus.deviceSubProfileName;
-        clientDeviceStatus.maxAuthTrustLevel = deviceStatus.maxAuthTrustLevel;
-
-        clientDeviceStatusList.push_back(clientDeviceStatus);
+        clientDeviceStatusList.push_back(ToClientDeviceStatus(deviceStatus));
     }
 
     callback_->OnAvailableDeviceStatusChange(clientDeviceStatusList);
     return SUCCESS;
 }
 
-int32_t IpcAvailableDeviceStatusCallbackService::GetUserId()
+int32_t IpcAvailableDeviceStatusCallbackService::GetLocalUserId()
 {
-    return userId_;
+    return localUserId_;
 }
 
 std::shared_ptr<IAvailableDeviceStatusCallback> IpcAvailableDeviceStatusCallbackService::GetCallback()

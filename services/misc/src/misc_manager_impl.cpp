@@ -207,7 +207,7 @@ bool MiscManagerImpl::SetDeviceSelectCallback(uint32_t tokenId,
     return true;
 }
 
-bool MiscManagerImpl::GetDeviceDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
+bool MiscManagerImpl::GetDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
     DeviceSelectResultHandler &&resultHandler)
 {
     ENSURE_OR_RETURN_VAL(resultHandler != nullptr, false);

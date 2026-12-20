@@ -164,6 +164,16 @@ std::optional<DeviceKey> OutboundRequest::GetPeerDeviceKey() const
     return peerDeviceKey_;
 }
 
+std::optional<DeviceKey> OutboundRequest::BuildHostDeviceKey(const UserKey &hostUserKey) const
+{
+    auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), std::nullopt);
+    DeviceKey hostDeviceKey = localDeviceKey.value();
+    hostDeviceKey.deviceUserId = hostUserKey.userId;
+    hostDeviceKey.deviceSubProfileId = hostUserKey.subProfileId;
+    return hostDeviceKey;
+}
+
 const std::string &OutboundRequest::GetConnectionName() const
 {
     return connectionName_;
@@ -173,8 +183,7 @@ bool OutboundRequest::SendMessage(MessageType msgType, Attributes request, OnMes
 {
     ENSURE_OR_RETURN_VAL(onMessageReply != nullptr, false);
     bool needBindingSignature = HostBindingProofObtainer::NeedBindingSignature(msgType, GetTemplateId());
-    bool alreadySigned =
-        msgType == MessageType::SYNC_DEVICE_STATUS && request.HasAttribute(Attributes::ATTR_CDA_SA_BINDING_SIGNATURE);
+    bool alreadySigned = request.HasAttribute(Attributes::ATTR_CDA_SA_BINDING_SIGNATURE);
     if (!needBindingSignature || alreadySigned) {
         return GetCrossDeviceCommManager().SendMessage(GetConnectionName(), msgType, request,
             std::move(onMessageReply));
@@ -249,7 +258,7 @@ bool OutboundRequest::OpenConnection()
 
     auto connectionStatusSubscription = GetCrossDeviceCommManager().SubscribeConnectionStatus(connectionName_,
         [weakSelf = GetWeakPtr()](const std::string &connectionName, ConnectionStatus status,
-            const std::string &reason) {
+            const ConnReason &reason) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             if (self->connectionName_ != connectionName) {
@@ -284,17 +293,17 @@ void OutboundRequest::CloseConnection()
 
     IAM_LOGI("%{public}s closing connection %{public}s", GetDescription(), connectionName_.c_str());
     TaskRunnerManager::GetInstance().PostTaskOnResident([connectionName = connectionName_]() {
-        GetCrossDeviceCommManager().CloseConnection(connectionName, "request_completed");
+        GetCrossDeviceCommManager().CloseConnection(connectionName, ConnReasonCode::REQUEST_COMPLETED);
     });
     connectionName_.clear();
 }
 
 void OutboundRequest::HandleConnectionStatus(const std::string &connName, ConnectionStatus status,
-    const std::string &reason)
+    const ConnReason &reason)
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s connection status changed: %{public}s, status: %{public}d, reason: %{public}s",
-        GetDescription(), connName.c_str(), status, reason.c_str());
+        GetDescription(), connName.c_str(), status, reason.ToString().c_str());
 
     switch (status) {
         case ConnectionStatus::ESTABLISHING:
@@ -305,24 +314,24 @@ void OutboundRequest::HandleConnectionStatus(const std::string &connName, Connec
             break;
         case ConnectionStatus::DISCONNECTED:
             IAM_LOGI("%{public}s disconnected", GetDescription());
-            eventCollector_.SetDisconnectReason(reason);
-            if (reason == REASON_PEER_SERVICE_NOT_AVAILABLE) {
-                CompleteWithError(ResultCode::PEER_SERVICE_NOT_AVAILABLE);
-                break;
+            eventCollector_.SetDisconnectReason(reason.ToString());
+            switch (reason.code) {
+                case ConnReasonCode::PEER_SERVICE_NOT_AVAILABLE:
+                    CompleteWithError(ResultCode::PEER_SERVICE_NOT_AVAILABLE);
+                    break;
+                case ConnReasonCode::COORDINATOR_REJECTED:
+                    CompleteWithError(ResultCode::COORDINATOR_REJECTED);
+                    break;
+                case ConnReasonCode::COORDINATOR_TIMEOUT:
+                    CompleteWithError(ResultCode::TIMEOUT);
+                    break;
+                case ConnReasonCode::DISCONNECT_REQUESTED:
+                    CompleteWithError(ResultCode::COMMUNICATION_ERROR);
+                    break;
+                default:
+                    CompleteWithError(ResultCode::COMMUNICATION_ERROR);
+                    break;
             }
-            if (reason == REASON_COORDINATOR_REJECTED) {
-                CompleteWithError(ResultCode::COORDINATOR_REJECTED);
-                break;
-            }
-            if (reason == REASON_COORDINATOR_TIMEOUT) {
-                CompleteWithError(ResultCode::TIMEOUT);
-                break;
-            }
-            if (reason == REASON_DISCONNECT_REQUESTED) {
-                CompleteWithError(ResultCode::COMMUNICATION_ERROR);
-                break;
-            }
-            CompleteWithError(ResultCode::COMMUNICATION_ERROR);
             break;
         default:
             IAM_LOGE("%{public}s unknown connection status: %{public}d", GetDescription(), status);

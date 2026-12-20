@@ -142,11 +142,12 @@ public:
         (void)subscriptionId;
     }
 
-    ResultCode BeginAddCompanion(const BeginAddCompanionParams &params, std::vector<uint8_t> &outAddHostBindingRequest,
+    ResultCode BeginAddCompanion(const HostBeginAddCompanionInput &input,
+        std::vector<uint8_t> &beginAddHostBindingReplySecMessage,
         std::vector<SelectedAlgorithms> &selectedAlgorithmsList) override
     {
-        (void)params;
-        outAddHostBindingRequest =
+        (void)input;
+        beginAddHostBindingReplySecMessage =
             fuzzData_.ConsumeBytes<uint8_t>(fuzzData_.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
         SelectedAlgorithms selectedAlgorithms;
         selectedAlgorithms.kaAlgorithm = fuzzData_.ConsumeIntegral<uint16_t>();
@@ -157,16 +158,16 @@ public:
         return ResultCode::SUCCESS;
     }
 
-    ResultCode EndAddCompanion(const EndAddCompanionInput &input, EndAddCompanionOutput &output) override
+    ResultCode EndAddCompanion(const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output) override
     {
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS) {
-            size_t fwkMsgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-            output.fwkMsg = fuzzData_.ConsumeBytes<uint8_t>(fwkMsgSize);
+            size_t fwkMessageSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
+            output.fwkResultMessage = fuzzData_.ConsumeBytes<uint8_t>(fwkMessageSize);
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.tokenData = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
-            output.tokenAtl = fuzzData_.ConsumeIntegral<Atl>();
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.tokenAuthAtl = fuzzData_.ConsumeIntegral<Atl>();
             output.maxAtl = fuzzData_.ConsumeIntegral<Atl>();
             output.esl = fuzzData_.ConsumeIntegral<int32_t>();
         }
@@ -189,11 +190,11 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    bool SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forEnrollment) override
+    bool SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forAddCompanion) override
     {
         (void)templateId;
         (void)atl;
-        (void)forEnrollment;
+        (void)forAddCompanion;
         return fuzzData_.ConsumeIntegral<uint32_t>() > 0;
     }
 
@@ -205,11 +206,11 @@ public:
     }
 
     void StartIssueTokenRequests(const std::vector<TemplateId> &templateIds, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg) override
+        const std::vector<uint8_t> &fwkUnlockMessage) override
     {
         (void)templateIds;
         (void)lockStateAuthTypeValue;
-        (void)fwkUnlockMsg;
+        (void)fwkUnlockMessage;
     }
 
     void NotifyCompanionStatusChange() override
@@ -279,13 +280,13 @@ public:
     ResultCode BeginAddHostBinding(const BeginAddHostBindingInput &input, BeginAddHostBindingOutput &output) override
     {
         (void)input;
-        output.addHostBindingReply =
+        output.secMessage =
             fuzzData_.ConsumeBytes<uint8_t>(fuzzData_.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
         output.bindingId = fuzzData_.ConsumeIntegral<BindingId>();
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode EndAddHostBinding(const EndAddHostBindingInput &input, EndAddHostBindingOutput &output) override
+    ResultCode EndAddHostBinding(const EndAddHostBindingInput &input, CompanionEndAddHostBindingOutput &output) override
     {
         (void)input;
         (void)output;
@@ -307,11 +308,11 @@ public:
     }
 
     void StartObtainTokenRequests(const UserKey &activeUserKey, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg) override
+        const std::vector<uint8_t> &fwkUnlockMessage) override
     {
         (void)activeUserKey;
         (void)lockStateAuthTypeValue;
-        (void)fwkUnlockMsg;
+        (void)fwkUnlockMessage;
     }
 
     void RevokeTokens(UserId userId, const std::string &reason) override
@@ -352,7 +353,7 @@ public:
         return fuzzData_.ConsumeIntegral<uint32_t>() > 0;
     }
 
-    bool GetDeviceDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
+    bool GetDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
         DeviceSelectResultHandler &&resultHandler) override
     {
         (void)tokenId;
@@ -428,25 +429,25 @@ public:
     {
     }
 
-    ResultCode SetActiveUser(const SetActiveUserInput &input) override
+    ResultCode SyncUserKeys(const SyncUserKeysInput &input) override
     {
         (void)input;
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode HostGetExecutorInfo([[maybe_unused]] HostGetExecutorInfoOutput &output) override
+    ResultCode GetExecutorInfo([[maybe_unused]] GetExecutorInfoOutput &output) override
     {
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             output.executorInfo.esl = fuzzData_.ConsumeIntegral<int32_t>();
             output.executorInfo.maxTemplateAcl = fuzzData_.ConsumeIntegral<uint32_t>();
             size_t keySize = fuzzData_.ConsumeIntegralInRange<size_t>(32, 256);
-            output.executorInfo.publicKey = fuzzData_.ConsumeBytes<uint8_t>(keySize);
+            output.executorInfo.fwkPublicKey = fuzzData_.ConsumeBytes<uint8_t>(keySize);
         }
         return result;
     }
 
-    ResultCode HostOnRegisterFinish(const RegisterFinishInput &input) override
+    ResultCode OnRegisterFinish(const OnRegisterFinishInput &input) override
     {
         (void)input;
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
@@ -471,8 +472,8 @@ public:
         [[maybe_unused]] CompanionGetPersistedHostBindingStatusOutput &output) override
     {
         (void)input;
-        size_t bindingCount = fuzzData_.ConsumeIntegralInRange<size_t>(0, 10);
-        for (size_t i = 0; i < bindingCount; ++i) {
+        size_t hostBindingCount = fuzzData_.ConsumeIntegralInRange<size_t>(0, 10);
+        for (size_t i = 0; i < hostBindingCount; ++i) {
             output.hostBindingStatusList.push_back(GenerateFuzzPersistedHostBindingStatus(fuzzData_));
         }
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
@@ -504,12 +505,6 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode HostCancelCompanionCheck(const HostCancelCompanionCheckInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
-    }
-
     ResultCode CompanionProcessCheck(const CompanionProcessCheckInput &input,
         CompanionProcessCheckOutput &output) override
     {
@@ -517,19 +512,19 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t respSize = fuzzData_.ConsumeIntegralInRange<size_t>(16, FUZZ_MAX_RESPONSE_LENGTH);
-            output.companionCheckResponse = fuzzData_.ConsumeBytes<uint8_t>(respSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(respSize);
         }
         return result;
     }
 
-    ResultCode HostGetInitKeyNegotiationRequest(const HostGetInitKeyNegotiationRequestInput &input,
-        HostGetInitKeyNegotiationRequestOutput &output) override
+    ResultCode HostGetInitKeyNegotiation(const HostGetInitKeyNegotiationInput &input,
+        HostGetInitKeyNegotiationOutput &output) override
     {
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(256, FUZZ_MAX_LARGE_MESSAGE_LENGTH);
-            output.initKeyNegotiationRequest = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
         }
         return result;
     }
@@ -541,7 +536,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_MESSAGE_LENGTH);
-            output.addHostBindingRequest = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
         }
         return result;
     }
@@ -551,19 +546,13 @@ public:
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS) {
-            size_t fwkMsgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-            output.fwkMsg = fuzzData_.ConsumeBytes<uint8_t>(fwkMsgSize);
+            size_t fwkMessageSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
+            output.fwkResultMessage = fuzzData_.ConsumeBytes<uint8_t>(fwkMessageSize);
             output.templateId = fuzzData_.ConsumeIntegral<TemplateId>();
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.tokenData = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
-    }
-
-    ResultCode HostCancelAddCompanion(const HostCancelAddCompanionInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
     ResultCode CompanionInitKeyNegotiation(const CompanionInitKeyNegotiationInput &input,
@@ -572,9 +561,8 @@ public:
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
-            output.requestId = fuzzData_.ConsumeIntegral<RequestId>();
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(256, FUZZ_MAX_LARGE_MESSAGE_LENGTH);
-            output.initKeyNegotiationReply = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
         }
         return result;
     }
@@ -586,7 +574,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS) {
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_MESSAGE_LENGTH);
-            output.addHostBindingReply = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
             if (fuzzData_.ConsumeBool()) {
                 output.replacedBindingId = fuzzData_.ConsumeIntegral<BindingId>();
             }
@@ -630,7 +618,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_MESSAGE_LENGTH);
-            output.startDelegateAuthRequest = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
         }
         return result;
     }
@@ -641,21 +629,15 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t msgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_MESSAGE_LENGTH);
-            output.fwkMsg = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
+            output.fwkResultMessage = fuzzData_.ConsumeBytes<uint8_t>(msgSize);
             output.authType = static_cast<AuthType>(fuzzData_.ConsumeIntegral<uint32_t>());
             // Note: Atl is a complex type, minimal initialization for fuzz testing
         }
         return result;
     }
 
-    ResultCode HostCancelDelegateAuth(const HostCancelDelegateAuthInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
-    }
-
-    ResultCode CompanionBeginDelegateAuth(const CompanionDelegateAuthBeginInput &input,
-        CompanionDelegateAuthBeginOutput &output) override
+    ResultCode CompanionBeginDelegateAuth(const CompanionBeginDelegateAuthInput &input,
+        CompanionBeginDelegateAuthOutput &output) override
     {
         (void)input;
         output.challenge = fuzzData_.ConsumeIntegral<uint64_t>();
@@ -663,8 +645,8 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode CompanionEndDelegateAuth(const CompanionDelegateAuthEndInput &input,
-        CompanionDelegateAuthEndOutput &output) override
+    ResultCode CompanionEndDelegateAuth(const CompanionEndDelegateAuthInput &input,
+        CompanionEndDelegateAuthOutput &output) override
     {
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
@@ -672,7 +654,7 @@ public:
             output.authType = 1;
             output.atl = 0;
             size_t respSize = fuzzData_.ConsumeIntegralInRange<size_t>(16, FUZZ_MAX_RESPONSE_LENGTH);
-            output.delegateAuthResult = fuzzData_.ConsumeBytes<uint8_t>(respSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(respSize);
         }
         return result;
     }
@@ -683,7 +665,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.preIssueTokenRequest = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
@@ -694,7 +676,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.issueTokenRequest = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
@@ -707,12 +689,6 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode HostCancelIssueToken(const HostCancelIssueTokenInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
-    }
-
     ResultCode CompanionPreIssueToken(const CompanionPreIssueTokenInput &input,
         CompanionPreIssueTokenOutput &output) override
     {
@@ -720,7 +696,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.preIssueTokenReply = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
@@ -733,25 +709,18 @@ public:
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             output.atl = fuzzData_.ConsumeIntegral<Atl>();
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.issueTokenReply = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
 
-    ResultCode CompanionCancelIssueToken(const CompanionCancelIssueTokenInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
-    }
-
-    ResultCode HostProcessPreObtainToken(const HostProcessPreObtainTokenInput &input,
-        HostProcessPreObtainTokenOutput &output) override
+    ResultCode HostPreObtainToken(const HostPreObtainTokenInput &input, HostPreObtainTokenOutput &output) override
     {
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.preObtainTokenReply = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
@@ -763,15 +732,9 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.obtainTokenReply = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
-    }
-
-    ResultCode HostCancelObtainToken(const HostCancelObtainTokenInput &input) override
-    {
-        (void)input;
-        return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
     ResultCode CompanionBeginObtainToken(const CompanionBeginObtainTokenInput &input,
@@ -782,7 +745,7 @@ public:
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             output.atl = fuzzData_.ConsumeIntegral<Atl>();
             size_t tokenSize = fuzzData_.ConsumeIntegralInRange<size_t>(32, FUZZ_MAX_TOKEN_LENGTH);
-            output.obtainTokenRequest = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(tokenSize);
         }
         return result;
     }
@@ -793,7 +756,7 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode CompanionCancelObtainToken(const CompanionCancelObtainTokenInput &input) override
+    ResultCode CancelRequest(const CancelRequestInput &input) override
     {
         (void)input;
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
@@ -805,7 +768,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t respSize = fuzzData_.ConsumeIntegralInRange<size_t>(16, FUZZ_MAX_RESPONSE_LENGTH);
-            output.tokenAuthRequest = fuzzData_.ConsumeBytes<uint8_t>(respSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(respSize);
         }
         return result;
     }
@@ -815,8 +778,8 @@ public:
         (void)input;
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
-            size_t fwkMsgSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-            output.fwkMsg = fuzzData_.ConsumeBytes<uint8_t>(fwkMsgSize);
+            size_t fwkMessageSize = fuzzData_.ConsumeIntegralInRange<size_t>(64, FUZZ_MAX_FWK_MESSAGE_LENGTH);
+            output.fwkResultMessage = fuzzData_.ConsumeBytes<uint8_t>(fwkMessageSize);
         }
         return result;
     }
@@ -828,7 +791,7 @@ public:
         ResultCode result = static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
         if (result == ResultCode::SUCCESS && fuzzData_.ConsumeBool()) {
             size_t respSize = fuzzData_.ConsumeIntegralInRange<size_t>(16, FUZZ_MAX_RESPONSE_LENGTH);
-            output.tokenAuthReply = fuzzData_.ConsumeBytes<uint8_t>(respSize);
+            output.secMessage = fuzzData_.ConsumeBytes<uint8_t>(respSize);
         }
         return result;
     }
@@ -851,7 +814,8 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode HostBindingSign(const HostBindingSignInput &input, HostBindingSignOutput &output) override
+    ResultCode HostGetBindingSignature(const HostGetBindingSignatureInput &input,
+        HostGetBindingSignatureOutput &output) override
     {
         (void)input;
         output.signature = fuzzData_.ConsumeBytes<uint8_t>(fuzzData_.ConsumeIntegralInRange<size_t>(0, SIZE_128));
@@ -865,9 +829,10 @@ public:
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
-    ResultCode CompanionPurgeBindingSignatureChallenge(const std::vector<uint8_t> &challenge) override
+    ResultCode CompanionPurgeBindingSignatureChallenge(
+        const CompanionPurgeBindingSignatureChallengeInput &input) override
     {
-        (void)challenge;
+        (void)input;
         return static_cast<ResultCode>(fuzzData_.ConsumeIntegral<uint32_t>());
     }
 
@@ -1037,7 +1002,7 @@ public:
         return GenerateFuzzBool(fuzzData_);
     }
 
-    void CloseConnection(const std::string &connectionName, const std::string &reason) override
+    void CloseConnection(const std::string &connectionName, const ConnReason &reason) override
     {
         (void)connectionName;
         (void)reason;
@@ -1074,14 +1039,15 @@ public:
             std::string reason = GenerateRandomString(fuzzData_);
             TaskRunnerManager::GetInstance().PostTaskOnResident(
                 [onConnectionStatusChange = std::move(onConnectionStatusChange), connectionName, status, reason]() {
-                    onConnectionStatusChange(connectionName, status, reason);
+                    onConnectionStatusChange(connectionName, status,
+                        ConnReason(ConnReasonCodeFromString(reason), reason));
                 });
         }
         // Always return valid subscription to ensure initialization succeeds
         return std::make_unique<Subscription>([] {});
     }
 
-    std::unique_ptr<Subscription> SubscribeIncomingConnection(MessageType msgType, OnMessage &&onMessage) override
+    std::unique_ptr<Subscription> SubscribeIncomingMessage(MessageType msgType, OnMessage &&onMessage) override
     {
         (void)msgType;
         if (onMessage && fuzzData_.ConsumeBool()) {
@@ -1218,10 +1184,9 @@ public:
         return fuzzData_.ConsumeBool();
     }
 
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override
     {
         (void)newRequest;
-        (void)subsequentSameTypeCount;
         return fuzzData_.ConsumeIntegral<uint32_t>() > 0;
     }
 
@@ -1311,10 +1276,11 @@ public:
     {
     }
 
-    std::shared_ptr<IRequest> CreateHostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg,
-        uint32_t tokenId, const std::string &additionalInfo, FwkResultCallback &&requestCallback) override
+    std::shared_ptr<IRequest> CreateHostAddCompanionRequest(ScheduleId scheduleId,
+        const std::vector<uint8_t> &fwkMessage, uint32_t tokenId, const std::string &additionalInfo,
+        FwkResultCallback &&requestCallback) override
     {
-        (void)fwkMsg;
+        (void)fwkMessage;
         (void)tokenId;
         (void)additionalInfo;
         (void)requestCallback;
@@ -1360,12 +1326,12 @@ public:
     }
 
     std::shared_ptr<IRequest> CreateHostIssueTokenRequest(const UserKey &hostUserKey, TemplateId templateId,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) override
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) override
     {
         (void)hostUserKey;
         (void)templateId;
         (void)lockStateAuthTypeValue;
-        (void)fwkUnlockMsg;
+        (void)fwkUnlockMessage;
         return fuzzData_.ConsumeIntegral<uint32_t>() > 0
             ? std::make_shared<MockFuzzIRequest>(fuzzData_, requestCounter_++, 0)
             : nullptr;
@@ -1418,11 +1384,11 @@ public:
     }
 
     std::shared_ptr<IRequest> CreateCompanionObtainTokenRequest(const DeviceKey &hostDeviceKey,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) override
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) override
     {
         (void)hostDeviceKey;
         (void)lockStateAuthTypeValue;
-        (void)fwkUnlockMsg;
+        (void)fwkUnlockMessage;
         return fuzzData_.ConsumeIntegral<uint32_t>() > 0
             ? std::make_shared<MockFuzzIRequest>(fuzzData_, requestCounter_++, 0)
             : nullptr;
@@ -1493,8 +1459,8 @@ static bool InitCompanionManager(FuzzedDataProvider &fuzzData)
 
 static bool InitHostBindingManager(FuzzedDataProvider &fuzzData)
 {
-    auto hostBindingMgr = std::make_shared<MockHostBindingManager>(fuzzData);
-    SingletonManager::GetInstance().SetHostBindingManager(hostBindingMgr);
+    auto hostBindingManager = std::make_shared<MockHostBindingManager>(fuzzData);
+    SingletonManager::GetInstance().SetHostBindingManager(hostBindingManager);
     return true;
 }
 

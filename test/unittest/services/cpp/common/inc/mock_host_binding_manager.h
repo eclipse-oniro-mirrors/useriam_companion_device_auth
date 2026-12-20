@@ -31,13 +31,13 @@ public:
         (const UserKey &companionUserKey, const DeviceKey &hostDeviceKey), (override));
     MOCK_METHOD(ResultCode, BeginAddHostBinding,
         (const BeginAddHostBindingInput &input, BeginAddHostBindingOutput &output), (override));
-    MOCK_METHOD(ResultCode, EndAddHostBinding, (const EndAddHostBindingInput &input, EndAddHostBindingOutput &output),
-        (override));
+    MOCK_METHOD(ResultCode, EndAddHostBinding,
+        (const EndAddHostBindingInput &input, CompanionEndAddHostBindingOutput &output), (override));
     MOCK_METHOD(ResultCode, RemoveHostBinding, (const UserKey &companionUserKey, const DeviceKey &hostDeviceKey),
         (override));
     MOCK_METHOD(bool, SetHostBindingTokenValid, (BindingId bindingId, bool isTokenValid), (override));
     MOCK_METHOD(void, StartObtainTokenRequests,
-        (const UserKey &activeUserKey, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg),
+        (const UserKey &activeUserKey, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage),
         (override));
     MOCK_METHOD(void, RevokeTokens, (UserId userId, const std::string &reason), (override));
     MOCK_METHOD(std::vector<HostBindingStatus>, GetAllHostBindingStatus, (), (override));

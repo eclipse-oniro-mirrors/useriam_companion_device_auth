@@ -61,7 +61,7 @@
  *
  * // Create requests
  * auto request1 = factory->CreateHostAddCompanionRequest(
- *     scheduleId, fwkMsg, tokenId, callback
+ *     scheduleId, fwkMessage, tokenId, callback
  * );
  *
  * // Inspect created request
@@ -71,7 +71,7 @@
  * // Test null case
  * factory->SetShouldReturnNull(true);
  * auto nullRequest = factory->CreateHostTokenAuthRequest(
- *     scheduleId, fwkMsg, userId, templateId, callback
+ *     scheduleId, fwkMessage, userId, templateId, callback
  * );
  * ASSERT_EQ(nullRequest, nullptr);
  */

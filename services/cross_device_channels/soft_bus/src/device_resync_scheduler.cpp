@@ -78,8 +78,15 @@ bool DeviceResyncScheduler::Start()
         });
     ENSURE_OR_RETURN_VAL(deviceStatusSubscription_ != nullptr, false);
 
-    bool registryStartRet = syncedPeerRegistry_.Start();
-    ENSURE_OR_RETURN_VAL(registryStartRet, false);
+    // The scheduler owns the PEER_SYNCED subscription and forwards via weak_from_this, so the
+    // event-bus callback can never outlive the registry it feeds.
+    peerSyncSubscription_ =
+        GetEventBus().Subscribe(EventType::PEER_SYNCED, [weakSelf = weak_from_this()](const EventData &data) {
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            self->syncedPeerRegistry_.HandlePeerSynced(data);
+        });
+    ENSURE_OR_RETURN_VAL(peerSyncSubscription_ != nullptr, false);
 
     IAM_LOGI("DeviceResyncScheduler started");
     return true;

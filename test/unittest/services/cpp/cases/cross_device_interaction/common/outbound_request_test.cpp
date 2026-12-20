@@ -82,7 +82,7 @@ public:
         return 1;
     }
 
-    bool ShouldCancelOnNewRequest(const IRequest &, uint32_t) const override
+    bool ShouldCancelOnNewRequest(const IRequest &) const override
     {
         return false;
     }
@@ -187,11 +187,14 @@ protected:
         ON_CALL(guard.GetCompanionManager(), IsBindingSignatureRequired(An<TemplateId>())).WillByDefault(Return(true));
         ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(An<TemplateId>()))
             .WillByDefault(Return(std::make_optional(companionStatus)));
-        ON_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _))
-            .WillByDefault(Invoke([&signature](const HostBindingSignInput &, HostBindingSignOutput &output) {
+        // clang-format off
+        ON_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _))
+            .WillByDefault(
+            Invoke([&signature](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
                 output.signature = signature;
                 return ResultCode::SUCCESS;
             }));
+        // clang-format on
     }
 };
 
@@ -306,7 +309,7 @@ HWTEST_F(OutboundRequestTest, HandleConnectionStatus_CoordinatorRejected_Complet
     ASSERT_NE(statusCb, nullptr);
     EXPECT_EQ(1, request->GetOnStartCount());
 
-    statusCb("test-conn", ConnectionStatus::DISCONNECTED, REASON_COORDINATOR_REJECTED);
+    statusCb("test-conn", ConnectionStatus::DISCONNECTED, ConnReasonCode::COORDINATOR_REJECTED);
 
     EXPECT_TRUE(request->IsCompletedWithError());
     EXPECT_EQ(ResultCode::COORDINATOR_REJECTED, request->GetLastError());
@@ -325,7 +328,7 @@ HWTEST_F(OutboundRequestTest, HandleConnectionStatus_PeerServiceNotAvailable_Com
 
     ASSERT_NE(statusCb, nullptr);
 
-    statusCb("test-conn", ConnectionStatus::DISCONNECTED, REASON_PEER_SERVICE_NOT_AVAILABLE);
+    statusCb("test-conn", ConnectionStatus::DISCONNECTED, ConnReasonCode::PEER_SERVICE_NOT_AVAILABLE);
 
     EXPECT_TRUE(request->IsCompletedWithError());
     EXPECT_EQ(ResultCode::PEER_SERVICE_NOT_AVAILABLE, request->GetLastError());
@@ -345,7 +348,7 @@ HWTEST_F(OutboundRequestTest, HandleConnectionStatus_ArbitrationTimeout_Complete
 
     ASSERT_NE(statusCb, nullptr);
 
-    statusCb("test-conn", ConnectionStatus::DISCONNECTED, REASON_COORDINATOR_TIMEOUT);
+    statusCb("test-conn", ConnectionStatus::DISCONNECTED, ConnReasonCode::COORDINATOR_TIMEOUT);
 
     EXPECT_TRUE(request->IsCompletedWithError());
     EXPECT_EQ(ResultCode::TIMEOUT, request->GetLastError());
@@ -364,7 +367,7 @@ HWTEST_F(OutboundRequestTest, HandleConnectionStatus_OtherReason_CompletesWithCo
 
     ASSERT_NE(statusCb, nullptr);
 
-    statusCb("test-conn", ConnectionStatus::DISCONNECTED, "remote_closed");
+    statusCb("test-conn", ConnectionStatus::DISCONNECTED, ConnReason(ConnReasonCode::PEER_REPORTED, "remote_closed"));
 
     EXPECT_TRUE(request->IsCompletedWithError());
     EXPECT_EQ(ResultCode::COMMUNICATION_ERROR, request->GetLastError());
@@ -385,7 +388,7 @@ HWTEST_F(OutboundRequestTest, HandleConnectionStatus_DisconnectRequested_Complet
 
     ASSERT_NE(statusCb, nullptr);
 
-    statusCb("test-conn", ConnectionStatus::DISCONNECTED, REASON_DISCONNECT_REQUESTED);
+    statusCb("test-conn", ConnectionStatus::DISCONNECTED, ConnReasonCode::DISCONNECT_REQUESTED);
 
     EXPECT_TRUE(request->IsCompletedWithError());
     EXPECT_EQ(ResultCode::COMMUNICATION_ERROR, request->GetLastError());

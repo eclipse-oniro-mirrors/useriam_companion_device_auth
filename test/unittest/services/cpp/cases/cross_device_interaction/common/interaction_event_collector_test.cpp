@@ -173,14 +173,14 @@ HWTEST_F(InteractionEventCollectorTest, SetEsl_001, TestSize.Level0)
 HWTEST_F(InteractionEventCollectorTest, SetProtocolIdList_001, TestSize.Level0)
 {
     InteractionEventCollector collector("test");
-    collector.SetProtocolIdList({ 10, 20 });
+    collector.SetHostProtocolIdList({ 10, 20 });
     EXPECT_NE(collector.GetExtraInfo().find("protocolIdList:[10, 20]"), std::string::npos);
 }
 
 HWTEST_F(InteractionEventCollectorTest, SetCapabilityList_001, TestSize.Level0)
 {
     InteractionEventCollector collector("test");
-    collector.SetCapabilityList({ 1 });
+    collector.SetHostCapabilityList({ 1 });
     EXPECT_NE(collector.GetExtraInfo().find("capabilityList:[1]"), std::string::npos);
 }
 
@@ -447,8 +447,8 @@ HWTEST_F(InteractionEventCollectorTest, Report_WithAllFieldsSet, TestSize.Level0
     collector.SetSuccessAuthType(4);
     collector.SetSelectedAlgorithms(std::vector<SelectedAlgorithms> { SelectedAlgorithms { .kaAlgorithm = 10 } });
     collector.SetEsl(2);
-    collector.SetProtocolIdList({ 100 });
-    collector.SetCapabilityList({ 200 });
+    collector.SetHostProtocolIdList({ 100 });
+    collector.SetHostCapabilityList({ 200 });
     collector.SetPeerSupportedProtocolIdList({ 300 });
     collector.SetSelectedProtocolId(30);
     collector.SetSecureProtocolId(400);

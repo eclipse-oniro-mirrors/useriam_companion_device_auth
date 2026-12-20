@@ -33,12 +33,6 @@ Subscription::Subscription(CleanupFunc &&cleanup) : cleanup_(std::move(cleanup))
 Subscription::~Subscription()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
-    Cancel();
-}
-
-void Subscription::Cancel()
-{
-    CHECK_RUNNING_ON_RESIDENT_THREAD();
     auto cleanup = std::move(cleanup_);
     if (cleanup) {
         cleanup();

@@ -21,12 +21,11 @@ use crate::common::types::Udid;
 
 pub const AES_GCM_TOKEN_AAD_BYTES: &[u8] = b"OH_authToken";
 pub const AUTH_TOKEN_CIPHER_LEN: usize = core::mem::size_of::<TokenDataToEncrypt>();
-pub const TOKEN_VERSION: u32 = 0;
 
 // Intermediate structure for deserialization that uses integer types instead of enums.
 // This prevents undefined behavior when reading from untrusted byte sources.
 #[repr(C, packed)]
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 pub struct TokenDataPlainRaw {
     pub challenge: [u8; AUTH_TOKEN_CHALLENGE_LEN],
     pub time: u64,
@@ -38,7 +37,7 @@ pub struct TokenDataPlainRaw {
 }
 
 #[repr(C, packed)]
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 pub struct UserAuthTokenRaw {
     pub version: u32,
     pub token_data_plain: TokenDataPlainRaw,
@@ -71,7 +70,7 @@ impl UserAuthTokenRaw {
 
 // Encrypted+signed auth token product
 #[repr(C, packed)]
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 pub struct UserAuthToken {
     pub version: u32,
     pub token_data_plain: TokenDataPlain,
@@ -109,7 +108,7 @@ impl UserAuthToken {
 
 // Plaintext in auth token
 #[repr(C, packed)]
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 pub struct TokenDataPlain {
     pub challenge: [u8; AUTH_TOKEN_CHALLENGE_LEN],
     pub time: u64,
@@ -122,7 +121,7 @@ pub struct TokenDataPlain {
 
 // Ciphertext in auth token
 #[repr(C, packed)]
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Copy, Clone, PartialEq)]
 pub struct TokenDataToEncrypt {
     user_id: i32,
     secure_uid: u64,
@@ -130,4 +129,105 @@ pub struct TokenDataToEncrypt {
     credential_id: u64,
     collector_udid: Udid,
     verifier_udid: Udid,
+}
+
+// Sanitized Debug output: never print challenge bytes, ciphertext, tag, iv, sign,
+// or credential/UDID identifiers; follow the SecretVec "Debug prints length only" rule.
+// Fields are copied to locals before use because these structs are #[repr(C, packed)]
+// and rustc rejects references into packed fields (E0793).
+impl core::fmt::Debug for TokenDataPlainRaw {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let challenge = self.challenge;
+        let challenge_len = challenge.len();
+        let time = self.time;
+        let auth_trust_level = self.auth_trust_level;
+        let auth_type = self.auth_type;
+        let schedule_mode = self.schedule_mode;
+        let security_level = self.security_level;
+        let token_type = self.token_type;
+        f.debug_struct("TokenDataPlainRaw")
+            .field("challenge_len", &challenge_len)
+            .field("time", &time)
+            .field("auth_trust_level", &auth_trust_level)
+            .field("auth_type", &auth_type)
+            .field("schedule_mode", &schedule_mode)
+            .field("security_level", &security_level)
+            .field("token_type", &token_type)
+            .finish()
+    }
+}
+
+impl core::fmt::Debug for UserAuthTokenRaw {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let version = self.version;
+        let token_data_plain = self.token_data_plain;
+        let token_data_cipher = self.token_data_cipher;
+        let token_data_cipher_len = token_data_cipher.len();
+        let tag = self.tag;
+        let tag_len = tag.len();
+        let iv = self.iv;
+        let iv_len = iv.len();
+        let sign = self.sign;
+        let sign_len = sign.len();
+        f.debug_struct("UserAuthTokenRaw")
+            .field("version", &version)
+            .field("token_data_plain", &token_data_plain)
+            .field("token_data_cipher_len", &token_data_cipher_len)
+            .field("tag_len", &tag_len)
+            .field("iv_len", &iv_len)
+            .field("sign_len", &sign_len)
+            .finish()
+    }
+}
+
+impl core::fmt::Debug for UserAuthToken {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let version = self.version;
+        let token_data_plain = self.token_data_plain;
+        let token_data_cipher = self.token_data_cipher;
+        let token_data_cipher_len = token_data_cipher.len();
+        let tag = self.tag;
+        let tag_len = tag.len();
+        let iv = self.iv;
+        let iv_len = iv.len();
+        let sign = self.sign;
+        let sign_len = sign.len();
+        f.debug_struct("UserAuthToken")
+            .field("version", &version)
+            .field("token_data_plain", &token_data_plain)
+            .field("token_data_cipher_len", &token_data_cipher_len)
+            .field("tag_len", &tag_len)
+            .field("iv_len", &iv_len)
+            .field("sign_len", &sign_len)
+            .finish()
+    }
+}
+
+impl core::fmt::Debug for TokenDataPlain {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let challenge = self.challenge;
+        let challenge_len = challenge.len();
+        let time = self.time;
+        let auth_trust_level = self.auth_trust_level;
+        let auth_type = self.auth_type;
+        let schedule_mode = self.schedule_mode;
+        let security_level = self.security_level;
+        let token_type = self.token_type;
+        f.debug_struct("TokenDataPlain")
+            .field("challenge_len", &challenge_len)
+            .field("time", &time)
+            .field("auth_trust_level", &auth_trust_level)
+            .field("auth_type", &auth_type)
+            .field("schedule_mode", &schedule_mode)
+            .field("security_level", &security_level)
+            .field("token_type", &token_type)
+            .finish()
+    }
+}
+
+impl core::fmt::Debug for TokenDataToEncrypt {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // Every field is an identifier (user/credential/UDID); nothing is printable.
+        f.debug_struct("TokenDataToEncrypt").finish_non_exhaustive()
+    }
 }

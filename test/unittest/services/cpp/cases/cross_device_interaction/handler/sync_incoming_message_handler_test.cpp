@@ -52,7 +52,7 @@ HWTEST_F(SyncIncomingMessageHandlerTest, Register_001, TestSize.Level0)
     MockGuard guard;
     auto handler = std::make_shared<NiceMock<MockSyncIncomingMessageHandler>>(MessageType::SYNC_DEVICE_STATUS);
 
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _))
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
 
     ASSERT_NO_THROW(handler->Register());
@@ -63,7 +63,7 @@ HWTEST_F(SyncIncomingMessageHandlerTest, Register_002, TestSize.Level0)
     MockGuard guard;
     auto handler = std::make_shared<NiceMock<MockSyncIncomingMessageHandler>>(MessageType::SYNC_DEVICE_STATUS);
 
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _)).WillOnce(Return(ByMove(nullptr)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _)).WillOnce(Return(ByMove(nullptr)));
 
     ASSERT_NO_THROW(handler->Register());
 }
@@ -150,7 +150,7 @@ HWTEST_F(SyncIncomingMessageHandlerTest, WeakPtrCapture_001, TestSize.Level0)
     MockGuard guard;
 
     OnMessage capturedCallback;
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingConnection(_, _))
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIncomingMessage(_, _))
         .WillOnce(Invoke([&capturedCallback](MessageType, OnMessage &&callback) {
             capturedCallback = std::move(callback);
             return MakeSubscription();

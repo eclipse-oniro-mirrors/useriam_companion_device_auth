@@ -44,7 +44,7 @@ void ResidentTaskRunner::PostTask(Task &&task)
 {
     std::call_once(g_initFlag, []() {
         RelativeTimer::GetInstance().PostTask(
-            []() { TaskRunnerManager::GetInstance().SetRunningOnDefaultTaskRunner(true); }, 0);
+            []() { TaskRunnerManager::GetInstance().SetRunningOnResidentThread(true); }, 0);
     });
 
     RelativeTimer::GetInstance().PostTask(std::move(task), 0);

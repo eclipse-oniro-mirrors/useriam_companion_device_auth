@@ -35,7 +35,7 @@ static void FuzzEncodeInitKeyNegotiationRequest(FuzzedDataProvider &fuzzData)
     InitKeyNegotiationRequest request;
     request.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     request.selectedProtocolId = static_cast<ProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeInitKeyNegotiationRequest(request, attr);
@@ -52,7 +52,7 @@ static void FuzzEncodeInitKeyNegotiationReply(FuzzedDataProvider &fuzzData)
 {
     InitKeyNegotiationReply reply;
     reply.result = GenerateFuzzResultCode(fuzzData);
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeInitKeyNegotiationReply(reply, attr);
@@ -69,7 +69,7 @@ static void FuzzEncodeBeginAddHostBindingRequest(FuzzedDataProvider &fuzzData)
 {
     BeginAddHostBindingRequest request;
     request.companionUserKey.userId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeBeginAddHostBindingRequest(request, attr);
@@ -86,7 +86,7 @@ static void FuzzEncodeBeginAddHostBindingReply(FuzzedDataProvider &fuzzData)
 {
     BeginAddHostBindingReply reply;
     reply.result = GenerateFuzzResultCode(fuzzData);
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeBeginAddHostBindingReply(reply, attr);
@@ -105,7 +105,7 @@ static void FuzzEncodeEndAddHostBindingRequest(FuzzedDataProvider &fuzzData)
     request.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     request.companionUserKey.userId = fuzzData.ConsumeIntegral<int32_t>();
     request.result = GenerateFuzzResultCode(fuzzData);
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeEndAddHostBindingRequest(request, attr);

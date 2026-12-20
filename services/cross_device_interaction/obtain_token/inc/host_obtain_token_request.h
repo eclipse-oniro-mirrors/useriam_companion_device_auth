@@ -35,7 +35,7 @@ public:
     ~HostObtainTokenRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -45,26 +45,24 @@ protected:
     void Destroy() override;
 
 private:
-    bool ParsePreObtainTokenRequest(ErrorGuard &errorGuard);
-    bool ProcessPreObtainToken(std::vector<uint8_t> &preObtainTokenReply);
+    bool ValidatePreObtainTokenRequest(ErrorGuard &errorGuard);
+    bool ProcessPreObtainToken(std::vector<uint8_t> &preObtainTokenReplySecMessage);
     bool SubscribeObtainTokenMessage();
     bool SubscribeCancellationEvents();
-    void SendPreObtainTokenReply(ResultCode result, const std::vector<uint8_t> &preObtainTokenReply);
-    void SendErrorReply(ResultCode result);
+    void SendPreObtainTokenReply(ResultCode result, const std::vector<uint8_t> &preObtainTokenReplySecMessage);
     void HandleObtainTokenMessage(const Attributes &request, OnMessageReply &onMessageReply);
     ResultCode ValidateObtainTokenRequest(const ObtainTokenRequest &obtainTokenRequest);
-    ResultCode HandleHostProcessObtainToken(const ObtainTokenRequest &request, std::vector<uint8_t> &obtainTokenReply);
-    bool EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard);
+    ResultCode HandleHostProcessObtainToken(const ObtainTokenRequest &request,
+        std::vector<uint8_t> &obtainTokenReplySecMessage);
     void HandlePeerDeviceStatusChanged(const std::vector<DeviceStatus> &deviceStatusList);
-    HostProcessObtainTokenInput BuildHostProcessObtainTokenInput(const std::vector<uint8_t> &obtainTokenRequest,
-        Atl atl);
+    HostProcessObtainTokenInput BuildHostProcessObtainTokenInput(
+        const std::vector<uint8_t> &obtainTokenRequestSecMessage, Atl atl);
     bool ProcessHostProcessObtainTokenOutput(const HostProcessObtainTokenOutput &output,
-        std::vector<uint8_t> &obtainTokenReply);
+        std::vector<uint8_t> &obtainTokenReplySecMessage);
 
     Attributes request_;
     OnMessageReply currentReply_;
     std::unique_ptr<Subscription> obtainTokenSubscription_;
-    std::unique_ptr<Subscription> deviceStatusSubscription_;
     std::unique_ptr<Subscription> lockEventSubscription_;
     std::unique_ptr<Subscription> activeUserSubscription_;
 

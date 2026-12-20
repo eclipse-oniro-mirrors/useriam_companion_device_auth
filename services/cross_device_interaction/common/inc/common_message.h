@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "cda_attributes.h"
-#include "enum_converter.h"
+#include "companion_device_auth_ffi_util.h"
 #include "service_common.h"
 
 namespace OHOS {
@@ -33,7 +33,6 @@ std::optional<DeviceKey> DecodeCompanionDeviceKey(const Attributes &attributes);
 std::optional<UserKey> DecodeHostUserKey(const Attributes &attributes);
 std::optional<UserKey> DecodeCompanionUserKey(const Attributes &attributes);
 
-bool HasHostUserKey(const Attributes &attributes);
 bool HasCompanionUserKey(const Attributes &attributes);
 
 void EncodeHostDeviceKey(const DeviceKey &deviceKey, Attributes &attributes);

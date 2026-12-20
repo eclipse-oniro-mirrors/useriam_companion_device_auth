@@ -26,7 +26,7 @@ namespace {
 constexpr int32_t INVALID_SOCKET_ID = -1;
 } // namespace
 
-SoftbusConnection::SoftbusConnection(int32_t socketId, const std::string &connectionName,
+SoftBusConnection::SoftBusConnection(int32_t socketId, const std::string &connectionName,
     const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId, ConnectionMode connectionMode,
     std::weak_ptr<SoftBusConnectionManager> manager)
     : socketId_(socketId),
@@ -37,12 +37,12 @@ SoftbusConnection::SoftbusConnection(int32_t socketId, const std::string &connec
       isConnected_(false),
       isInbound_(false),
       isShutdownByPeer_(false),
-      closeReason_(""),
+      reason_(),
       manager_(std::move(manager))
 {
 }
 
-SoftbusConnection::SoftbusConnection(int32_t socketId, const PhysicalDeviceKey &physicalDeviceKey,
+SoftBusConnection::SoftBusConnection(int32_t socketId, const PhysicalDeviceKey &physicalDeviceKey,
     const std::string &networkId, std::weak_ptr<SoftBusConnectionManager> manager)
     : socketId_(socketId),
       connectionName_(""),
@@ -51,13 +51,13 @@ SoftbusConnection::SoftbusConnection(int32_t socketId, const PhysicalDeviceKey &
       isConnected_(false),
       isInbound_(true),
       isShutdownByPeer_(false),
-      closeReason_(""),
+      reason_(),
       manager_(std::move(manager))
 {
     acceptTimeMs_ = GetTimeKeeper().GetSteadyTimeMs().value_or(0);
 }
 
-SoftbusConnection::~SoftbusConnection()
+SoftBusConnection::~SoftBusConnection()
 {
     if (socketId_ > INVALID_SOCKET_ID) {
         if (!isShutdownByPeer_) {
@@ -76,17 +76,17 @@ SoftbusConnection::~SoftbusConnection()
     }
 }
 
-void SoftbusConnection::SetCloseReason(const std::string &reason)
+void SoftBusConnection::SetReason(const ConnReason &reason)
 {
-    closeReason_ = reason;
+    reason_ = reason;
 }
 
-void SoftbusConnection::SetConnectionName(const std::string &connectionName)
+void SoftBusConnection::SetConnectionName(const std::string &connectionName)
 {
     connectionName_ = connectionName;
 }
 
-void SoftbusConnection::HandleOutboundConnected()
+void SoftBusConnection::HandleOutboundConnected()
 {
     if (isConnected_ == true) {
         return;
@@ -96,7 +96,7 @@ void SoftbusConnection::HandleOutboundConnected()
     NotifyConnectionEstablished();
 }
 
-void SoftbusConnection::HandleInboundConnected(const std::string &connectionName)
+void SoftBusConnection::HandleInboundConnected(const std::string &connectionName)
 {
     if (isConnected_ == true) {
         return;
@@ -111,12 +111,12 @@ void SoftbusConnection::HandleInboundConnected(const std::string &connectionName
     NotifyIncomingConnection();
 }
 
-void SoftbusConnection::MarkShutdownByPeer()
+void SoftBusConnection::MarkShutdownByPeer()
 {
     isShutdownByPeer_ = true;
 }
 
-bool SoftbusConnection::SendMessage(const std::vector<uint8_t> &data)
+bool SoftBusConnection::SendMessage(const std::vector<uint8_t> &data)
 {
     if (!isConnected_) {
         IAM_LOGE("Connection not established: %{public}s", connectionName_.c_str());
@@ -131,7 +131,7 @@ bool SoftbusConnection::SendMessage(const std::vector<uint8_t> &data)
     return true;
 }
 
-void SoftbusConnection::NotifyConnectionEstablished()
+void SoftBusConnection::NotifyConnectionEstablished()
 {
     ENSURE_OR_RETURN(!connectionName_.empty());
 
@@ -141,17 +141,17 @@ void SoftbusConnection::NotifyConnectionEstablished()
     manager->ReportConnectionEstablished(connectionName_);
 }
 
-void SoftbusConnection::NotifyConnectionClosed()
+void SoftBusConnection::NotifyConnectionClosed()
 {
     ENSURE_OR_RETURN(!connectionName_.empty());
 
     auto manager = manager_.lock();
     ENSURE_OR_RETURN(manager != nullptr);
 
-    manager->ReportConnectionClosed(connectionName_, closeReason_);
+    manager->ReportConnectionClosed(connectionName_, reason_);
 }
 
-void SoftbusConnection::NotifyIncomingConnection()
+void SoftBusConnection::NotifyIncomingConnection()
 {
     ENSURE_OR_RETURN(isInbound_);
     ENSURE_OR_RETURN(!connectionName_.empty());

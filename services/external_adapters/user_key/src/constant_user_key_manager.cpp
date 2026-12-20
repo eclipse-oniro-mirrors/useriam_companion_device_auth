@@ -73,7 +73,7 @@ public:
         return std::make_unique<Subscription>(nullptr);
     }
 
-    UserKey GetUnlockedActiveUserkey() const override
+    UserKey GetUnlockedActiveUserKey() const override
     {
         return UserKey { DEFAULT_USER_ID, INVALID_SUB_PROFILE_ID };
     }

@@ -30,7 +30,9 @@ void EncodeRemoveHostBindingRequest(const RemoveHostBindingRequest &request, Att
 {
     EncodeHostDeviceKey(request.hostDeviceKey, attributes);
     EncodeCompanionUserKey(request.companionUserKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    // Companions built before the placeholder was dropped still require it and reject the
+    // unbind without it, so the empty field stays on the wire.
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, std::vector<uint8_t> {});
 }
 
 std::optional<RemoveHostBindingRequest> DecodeRemoveHostBindingRequest(const Attributes &attributes)
@@ -42,8 +44,6 @@ std::optional<RemoveHostBindingRequest> DecodeRemoveHostBindingRequest(const Att
     auto companionUserKeyOpt = DecodeCompanionUserKey(attributes);
     ENSURE_OR_RETURN_VAL(companionUserKeyOpt.has_value(), std::nullopt);
     request.companionUserKey = *companionUserKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
     return request;
 }
 

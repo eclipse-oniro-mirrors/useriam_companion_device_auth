@@ -28,7 +28,7 @@ fn masked_display_and_debug_truncate_high_bits_with_prefix_marker() {
     assert_eq!(format!("{}", TemplateId(0x1_0002_00AB)), "0xXXXX00AB");
     assert_eq!(format!("{:?}", TemplateId(0x1_0002_00AB)), "0xXXXX00AB");
     assert_eq!(format!("{}", TemplateId(u64::MAX)), "0xXXXXFFFF");
-    assert_eq!(format!("{:?}", BindingId(u64::MAX)), "0xXXXXFFFF");
+    assert_eq!(format!("{:?}", BindingId(u32::MAX)), "0xXXXXFFFF");
 }
 
 #[test]
@@ -37,7 +37,18 @@ fn id_type_conversions_round_trip() {
     let id = TemplateId::from(raw);
     assert_eq!(u64::from(id), raw);
     assert_eq!(id, TemplateId(raw));
-    assert_eq!(BindingId::from(-1i32).0, u64::MAX);
+    let raw_binding_id: u32 = 0x5678;
+    let binding_id = BindingId::from(raw_binding_id);
+    assert_eq!(u32::from(binding_id), raw_binding_id);
+    assert_eq!(binding_id, BindingId(raw_binding_id));
+    assert_eq!(BindingId::from(-1i32).0, u32::MAX);
+}
+
+#[test]
+fn id_carrier_widths_match_ffi_field_widths() {
+    assert_eq!(std::mem::size_of::<TemplateId>(), std::mem::size_of::<u64>());
+    assert_eq!(std::mem::size_of::<BindingId>(), std::mem::size_of::<u32>());
+    assert_eq!(std::mem::size_of::<BindingId>(), std::mem::size_of::<i32>());
 }
 
 #[test]

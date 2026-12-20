@@ -48,48 +48,44 @@ OpenHarmony开源架构内提供了伴随设备认证的纯软件实现，供开
 ## 目录
 ```undefined
 //base/useriam/companion_device_auth
-├── common                              # 公共头文件
-├── frameworks                          # 接口框架
-│   └── ets/ani                         # ETS/ArkUI Native接口实现
-│   └── js/napi                         # JS/NAPI接口实现
-│   └── native                          # Native接口
-│       └── client                      # C++接口实现
-│       └── ipc                         # IPC通信接口（IDL）
-├── interfaces/inner_api                # Inner API接口
-├── param                               # 系统参数配置
-├── sa_profile                          # 系统服务启动配置文件
-├── services                            # 服务实现
-│   └── common                          # 服务公共头文件
-│   └── companion                       # 伴随设备管理
-│   └── cross_device_comm               # 跨设备通信基础设施
-│   └── cross_device_interaction        # 跨设备业务请求处理
-│   └── fwk_comm                        # UserIAM框架集成适配
-│   └── host_binding                    # 已绑定的主设备管理
-│   └── misc                            # 杂项工具
-│   └── request                         # 请求生命周期管理
-│   └── security_agent                  # 安全代理层
-│       └── cpp                         # C++适配层
-│       └── rust                        # Rust实现
-│           └── commands                # 命令解析
-│           └── common                  # 公共数据结构
-│           └── entry                   # 入口模块和初始化
-│           └── impls                   # 功能模块实现
-│           └── jobs                    # 公共机制
-│           └── request                 # 请求处理
-│           └── traits                  # 功能模块接口
-│           └── utils                   # 工具类
-│   └── service_entry                   # 服务入口
-│   └── singleton                       # 单例管理
-│   └── soft_bus_cross_device_channel   # SoftBus通道实现
-│   └── utils                           # 工具类
-├── test                                # 测试代码
-│   └── fuzztest                        # 模糊测试用例
-│   └── unittest                        # 单元测试用例
+├── common                                  # 公共头文件
+├── figures                                 # 文档图片
+├── frameworks                              # 接口框架
+│   ├── ets/ani                             # ETS/ArkUI Native接口实现
+│   ├── js/napi                             # JS/NAPI接口实现
+│   └── native                              # Native接口
+│       ├── client                          # C++客户端库（IPC代理）
+│       └── ipc                             # IPC通信接口（IDL）
+├── interface                               # Inner API公共接口头文件
+├── param                                   # 系统参数配置
+├── sa_profile                              # 系统服务启动配置文件
+├── services                                # 服务实现
+│   ├── common                              # 服务公共头文件
+│   ├── companion                           # 伴随设备注册管理
+│   ├── cross_device_channels/soft_bus      # SoftBus跨设备通道实现
+│   ├── cross_device_comm                   # 跨设备通信基础设施（通道、路由、设备状态）
+│   ├── cross_device_interaction            # 跨设备业务请求处理（按交互类型划分）
+│   ├── event_bus                           # 事件总线
+│   ├── external_adapters                   # 平台适配层（安全命令、文件存储、账户、系统参数等）
+│   │   └── security_command_adapter/rust   # 安全命令适配Rust实现
+│   ├── fwk_comm                            # UserIAM框架集成（执行器注册）
+│   ├── host_binding                        # 主机设备绑定管理
+│   ├── misc                                # 杂项属性/参数
+│   ├── request                             # 请求生命周期管理
+│   ├── security_agent                      # 安全代理层（C++侧，经cxx桥接Rust）
+│   ├── service_entry                       # 服务入口（SystemAbility）
+│   ├── singleton                           # 单例管理器
+│   └── utils                               # 工具类（定时器、任务运行器等）
+└── test                                    # 测试代码
+    ├── fake                                # 测试替身（定时器、SoftBus、系统参数等）
+    ├── fuzztest                            # 模糊测试用例
+    ├── moduletest                          # 模块测试用例
+    └── unittest                            # 单元测试用例
 ```
 
 ## 接口说明
 
-**表1** 伴随设备管理接口
+**表2** 伴随设备管理接口
 
 | 接口名  | 描述                             |
 | ------ | -------------------------------- |
@@ -97,6 +93,8 @@ OpenHarmony开源架构内提供了伴随设备认证的纯软件实现，供开
 | registerDeviceSelectCallback(callback: DeviceSelectCallback): void | 注册设备选择回调函数，以提供定制化的设备选择逻辑 |
 | unregisterDeviceSelectCallback(): void | 注销当前已注册的设备选择回调函数 |
 | updateEnabledBusinessIds(templateId: Uint8Array, enabledBusinessIds: int[]): Promise<void> | 更新指定模板的已启用业务标识符列表，新范围将在返回的 Promise 解析后生效 |
+| registerPasscodePromptCallback(callback: PasscodePromptCallback): void | 注册口令提示回调，在伴随设备身份校验过程中向用户提示并提交口令 |
+| unregisterPasscodePromptCallback(): void | 注销当前已注册的口令提示回调 |
 | StatusMonitor.getTemplateStatus(): Promise<TemplateStatus[]> | 获取已经添加的伴随设备信息 |
 | StatusMonitor.onTemplateChange(callback: TemplateStatusCallback): void | 注册监听已添加的伴随设备的状态变化 |
 | StatusMonitor.offTemplateChange(callback?: TemplateStatusCallback): void | 注销监听已添加的伴随设备的状态变化 |

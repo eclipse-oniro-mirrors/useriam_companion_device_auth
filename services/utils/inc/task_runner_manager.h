@@ -38,7 +38,7 @@ const std::string RESIDENT_TASK_RUNNER_NAME = "ResidentRunner";
 constexpr size_t MAX_TMP_RUNNERS_PER_OWNER = 3;
 constexpr size_t MAX_TMP_RUNNERS = 12;
 
-constexpr uint32_t MAX_RESIDENT_SYNC_TIMEOUT_SEC = 2;
+constexpr uint32_t DEFAULT_RESIDENT_SYNC_TIMEOUT_SEC = 2;
 
 template <typename T>
 struct ResidentSyncResult {
@@ -59,8 +59,8 @@ private:
     ~TaskRunnerManager() = default;
 
 public:
-    virtual bool RunningOnDefaultTaskRunner() const;
-    void SetRunningOnDefaultTaskRunner(bool value);
+    virtual bool RunningOnResidentThread() const;
+    void SetRunningOnResidentThread(bool value);
     void CheckRunningOnResidentThread(const char *caller);
 
     virtual bool CreateTaskRunner(const std::string &name, const std::string &owner,
@@ -69,22 +69,30 @@ public:
     virtual void DeleteTaskRunner(const std::string &name);
     virtual std::shared_ptr<TaskRunner> GetTaskRunner(const std::string &name);
     virtual void PostTask(const std::string &name, std::function<void()> &&task);
-    virtual void PostTaskOnResident(std::function<void()> &&task);
+    virtual bool PostTaskOnResident(std::function<void()> &&task);
     virtual bool PostOneShotTask(const std::string &owner, TaskBlockPolicy policy, std::function<void()> &&task);
 
     template <typename Func>
     typename ResidentSyncResult<typename std::invoke_result<Func>::type>::type RunTaskOnResidentSync(Func &&func,
-        uint32_t timeoutSec = MAX_RESIDENT_SYNC_TIMEOUT_SEC)
+        uint32_t timeoutSec = DEFAULT_RESIDENT_SYNC_TIMEOUT_SEC)
     {
         using Ret = typename std::invoke_result<Func>::type;
         if constexpr (std::is_void_v<Ret>) {
-            return RunOnResidentSyncInner(std::forward<Func>(func), timeoutSec);
+            std::function<void()> task = std::forward<Func>(func);
+            if (task == nullptr) {
+                return false;
+            }
+            return RunOnResidentSyncInner(std::move(task), timeoutSec);
         } else {
+            std::function<Ret()> task = std::forward<Func>(func);
+            if (task == nullptr) {
+                return std::nullopt;
+            }
             auto resultBox = std::make_shared<std::optional<Ret>>(std::nullopt);
             if (resultBox == nullptr) {
                 return std::nullopt;
             }
-            if (!RunOnResidentSyncInner([func = std::forward<Func>(func), resultBox]() mutable { *resultBox = func(); },
+            if (!RunOnResidentSyncInner([task = std::move(task), resultBox]() mutable { *resultBox = task(); },
                     timeoutSec)) {
                 return std::nullopt;
             }
@@ -95,11 +103,22 @@ public:
 #ifdef ENABLE_TEST
     virtual void ExecuteAll();
     virtual void EnsureAllTaskExecuted();
+
+    // Resident-thread contract observability, implemented only by the test/fake flavor. While
+    // strict mode is armed, RunningOnResidentThread() is true only on the arming thread and
+    // CheckRunningOnResidentThread() records every miss; tests assert the count (0 = no thread
+    // violation). Arming is process-global: arm, act, take the count, then disarm.
+    static void ArmResidentThreadCheck();
+    static void DisarmResidentThreadCheck();
+    static uint32_t TakeResidentThreadCheckViolations();
+    static std::string PeekFirstResidentThreadCheckViolation();
 #endif // ENABLE_TEST
 
 private:
     // Internal seam behind RunTaskOnResidentSync; test/fake overrides this virtual.
     virtual bool RunOnResidentSyncInner(std::function<void()> &&task, uint32_t timeoutSec);
+
+    bool PostTaskToRunner(const std::string &name, std::function<void()> &&task);
 
     std::recursive_mutex mutex_;
     std::map<std::string, std::shared_ptr<TaskRunner>> taskRunnerMap_;

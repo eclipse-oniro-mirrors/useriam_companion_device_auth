@@ -34,11 +34,10 @@ constexpr uint32_t SIZE_64 = 64;
 using CompanionDelegateAuthRequestFuzzFunction = void (*)(std::shared_ptr<CompanionDelegateAuthRequest> &request,
     FuzzedDataProvider &fuzzData);
 
-static void FuzzCompanionBeginDelegateAuth(std::shared_ptr<CompanionDelegateAuthRequest> &request,
-    FuzzedDataProvider &fuzzData)
+static void FuzzStartUserAuth(std::shared_ptr<CompanionDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    (void)request->CompanionBeginDelegateAuth();
+    (void)request->StartUserAuth();
 }
 
 static void FuzzGetMaxConcurrency(std::shared_ptr<CompanionDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -55,9 +54,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<CompanionDelegateAuthRe
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<CompanionDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -107,7 +105,7 @@ static void FuzzGetRequestId(std::shared_ptr<CompanionDelegateAuthRequest> &requ
 }
 
 static const CompanionDelegateAuthRequestFuzzFunction g_fuzzFuncs[] = {
-    FuzzCompanionBeginDelegateAuth,
+    FuzzStartUserAuth,
     FuzzGetMaxConcurrency,
     FuzzShouldCancelOnNewRequest,
     FuzzOnStart,
@@ -126,7 +124,7 @@ void FuzzCompanionDelegateAuthRequest(FuzzedDataProvider &fuzzData)
     std::string connectionName = GenerateFuzzString(fuzzData, SIZE_64);
     int32_t companionUserId = fuzzData.ConsumeIntegral<int32_t>();
     DeviceKey hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    std::vector<uint8_t> startDelegateAuthRequest =
+    std::vector<uint8_t> startDelegateAuthRequestSecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = fuzzData.ConsumeIntegral<uint32_t>() };
@@ -134,7 +132,7 @@ void FuzzCompanionDelegateAuthRequest(FuzzedDataProvider &fuzzData)
     params.connectionName = connectionName;
     params.companionUserKey = UserKey { companionUserId, INVALID_SUB_PROFILE_ID };
     params.hostDeviceKey = hostDeviceKey;
-    params.startDelegateAuthRequest = startDelegateAuthRequest;
+    params.startDelegateAuthRequestSecMessage = startDelegateAuthRequestSecMessage;
     params.delegateAuthParam = delegateAuthParam;
     auto delegateAuthRequest = std::make_shared<CompanionDelegateAuthRequest>(params);
     if (!delegateAuthRequest) {

@@ -23,6 +23,7 @@
 #include "common_message.h"
 #include "companion_issue_token_request.h"
 #include "issue_token_message.h"
+#include "request_aborted_message.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -66,10 +67,10 @@ Attributes MakePreIssueTokenRequest()
     // Emulate the router here so the round-trip decode in OnStart recovers the host device key.
     attrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE, static_cast<int32_t>(HOST_DEVICE_KEY.idType));
     attrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, HOST_DEVICE_KEY.deviceId);
-    PreIssueTokenRequest preIssueRequest = { .hostDeviceKey = HOST_DEVICE_KEY,
+    PreIssueTokenRequest preIssueTokenRequest = { .hostDeviceKey = HOST_DEVICE_KEY,
         .companionUserKey = UserKey { COMPANION_USER_ID },
-        .extraInfo = { 1, 2, 3 } };
-    EncodePreIssueTokenRequest(preIssueRequest, attrs);
+        .secMessage = { 1, 2, 3 } };
+    EncodePreIssueTokenRequest(preIssueTokenRequest, attrs);
     AttachBindingSignatureProof(CONNECTION_NAME, attrs);
     return attrs;
 }
@@ -78,7 +79,7 @@ Attributes MakeIssueTokenRequestAttributes(bool withBindingSignatureProof)
 {
     IssueTokenRequest issueRequest = { .hostDeviceKey = HOST_DEVICE_KEY,
         .companionUserKey = UserKey { COMPANION_USER_ID },
-        .extraInfo = { 1, 2, 3 } };
+        .secMessage = { 1, 2, 3 } };
     Attributes attrs;
     EncodeIssueTokenRequest(issueRequest, attrs);
     // SRC_IDENTIFIER / SRC_IDENTIFIER_TYPE are decode-only: emulate the router fill-on-receive.
@@ -109,8 +110,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_001, TestSize.Level0)
         *receivedResult = static_cast<int32_t>(result.value().result);
     };
 
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -125,7 +126,7 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_001, TestSize.Level0)
         .WillOnce(
             Invoke([&capturedInput](const CompanionPreIssueTokenInput &input, CompanionPreIssueTokenOutput &output) {
                 capturedInput = input;
-                output.preIssueTokenReply = { 1 };
+                output.secMessage = { 1 };
                 return ResultCode::SUCCESS;
             }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, _, _))
@@ -156,8 +157,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_LocalCapabilityNotSupported, Te
 
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply replyCallback = [replyCalled](const Attributes &) { *replyCalled = true; };
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     // Local gate fires before the auth maintain check.
@@ -221,8 +222,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_003, TestSize.Level0)
         *receivedResult = static_cast<int32_t>(result.value().result);
     };
 
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -258,8 +259,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_004, TestSize.Level0)
         *receivedResult = static_cast<int32_t>(result.value().result);
     };
 
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -271,8 +272,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, OnStart_004, TestSize.Level0)
         .WillOnce(Return(SecureProtocolId::DEFAULT));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionPreIssueToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, _, _)).WillOnce(Return(nullptr));
-    // PreIssue succeeded before subscribe failed, so CompleteWithError will call CompanionCancelIssueToken.
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelIssueToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    // PreIssue succeeded before subscribe failed, so CompleteWithError will call CancelRequest.
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     // Mirror InboundRequest::Start(): the guard fires right after OnStart returns (not at test exit),
     // so the failure reply is sent before the assertions below check it.
@@ -360,8 +361,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_001, TestSize.Le
     auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, badRequest, std::move(replyCallback),
         DeviceKey {});
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -374,17 +375,17 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_002, TestSize.Le
     DeviceKey differentDeviceKey = { .idType = DeviceIdType::UNIFIED_DEVICE_ID,
         .deviceId = "different_device_id",
         .deviceUserId = 100 };
-    // Populate preIssueTokenRequest with valid data (with HOST_DEVICE_KEY, not differentDeviceKey)
+    // Populate preIssueTokenRequestSecMessage with valid data (with HOST_DEVICE_KEY, not differentDeviceKey)
     Attributes attrs;
-    PreIssueTokenRequest preIssueRequest = { .hostDeviceKey = HOST_DEVICE_KEY,
+    PreIssueTokenRequest preIssueTokenRequest = { .hostDeviceKey = HOST_DEVICE_KEY,
         .companionUserKey = UserKey { COMPANION_USER_ID },
-        .extraInfo = { 1, 2, 3 } };
-    EncodePreIssueTokenRequest(preIssueRequest, attrs);
+        .secMessage = { 1, 2, 3 } };
+    EncodePreIssueTokenRequest(preIssueTokenRequest, attrs);
     auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, attrs, std::move(replyCallback),
         differentDeviceKey);
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -395,15 +396,15 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_003, TestSize.Le
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CompanionGetSecureProtocolId())
         .WillOnce(Return(SecureProtocolId::INVALID));
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -414,16 +415,16 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_004, TestSize.Le
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CompanionGetSecureProtocolId())
         .WillOnce(Return(SecureProtocolId::DEFAULT));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).WillOnce(Return(std::nullopt));
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -434,8 +435,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_005, TestSize.Le
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
@@ -444,8 +445,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_005, TestSize.Le
         .WillOnce(Return(SecureProtocolId::DEFAULT));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionPreIssueToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -482,7 +483,7 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleAuthMaintainActiveChanged_AbortsH
             abortedSent = true;
             return true;
         }));
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelIssueToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->HandleAuthMaintainActiveChanged(false));
     EXPECT_TRUE(abortedSent);
@@ -494,8 +495,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_001, TestSize.L
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -528,7 +529,7 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_001, TestSize.L
         .WillOnce(Invoke(
             [&capturedInput](const CompanionProcessIssueTokenInput &input, CompanionProcessIssueTokenOutput &output) {
                 capturedInput = input;
-                output.issueTokenReply = { 1 };
+                output.secMessage = { 1 };
                 return ResultCode::SUCCESS;
             }));
     EXPECT_CALL(guard.GetHostBindingManager(), SetHostBindingTokenValid(_, _)).WillOnce(Return(true));
@@ -548,8 +549,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_002, TestSize.L
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -588,8 +589,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_003, TestSize.L
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -633,8 +634,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_004, TestSize.L
     ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
@@ -668,19 +669,21 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleIssueTokenMessage_004, TestSize.L
     request->HandleIssueTokenMessage(attrs, onMessageReply);
 
     EXPECT_TRUE(*replyCalled);
-    EXPECT_EQ(*receivedResult, static_cast<int32_t>(ResultCode::SUCCESS));
+    EXPECT_EQ(*receivedResult, static_cast<int32_t>(ResultCode::GENERAL_ERROR));
 }
 
 HWTEST_F(CompanionIssueTokenRequestTest, CompleteWithError_001, TestSize.Level0)
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
     request->needCancelIssueToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelIssueToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    // A pending reply must be answered with an error reply, never with REQUEST_ABORTED.
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::REQUEST_ABORTED, _, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -689,36 +692,101 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompleteWithError_002, TestSize.Level0)
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
     request->needCancelIssueToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelIssueToken(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
+}
+
+HWTEST_F(CompanionIssueTokenRequestTest, ProcessFailureCancelsPendingRequestOnce, TestSize.Level0)
+{
+    MockGuard guard;
+    ON_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
+        .WillByDefault(Return(std::make_optional(COMPANION_DEVICE_KEY)));
+
+    // A failed Process may have returned before reaching the security layer.
+    OnMessageReply replyCallback = [](const Attributes &reply) {};
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, MakePreIssueTokenRequest(),
+        std::move(replyCallback), HOST_DEVICE_KEY);
+
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillOnce(Return(true));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIsAuthMaintainActive(_))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
+        .WillOnce(Return(std::make_optional(HOST_BINDING_STATUS)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), CompanionGetSecureProtocolId())
+        .WillOnce(Return(SecureProtocolId::DEFAULT));
+    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPreIssueToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, _, _))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+
+    ErrorGuard errorGuard([](ResultCode) {});
+    EXPECT_TRUE(request->OnStart(errorGuard));
+
+    Attributes attrs = MakeIssueTokenRequestAttributes(false);
+    OnMessageReply onMessageReply = [](const Attributes &reply) {};
+
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessIssueToken(_, _))
+        .WillOnce(Return(ResultCode::INVALID_PARAMETERS));
+
+    request->HandleIssueTokenMessage(attrs, onMessageReply);
+
+    EXPECT_FALSE(request->needCancelIssueToken_);
 }
 
 HWTEST_F(CompanionIssueTokenRequestTest, CompleteWithError_003, TestSize.Level0)
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
     request->needCancelIssueToken_ = false;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelIssueToken(_)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(0);
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
+}
+
+HWTEST_F(CompanionIssueTokenRequestTest, CompleteWithError_AbortsHostWhenResultNotSent, TestSize.Level0)
+{
+    // After the PreIssueTokenReply(SUCCESS) is delivered (currentReply_ consumed) the host waits for ISSUE_TOKEN;
+    // a direct CompleteWithError must emit REQUEST_ABORTED carrying the real result so the host aborts promptly
+    // instead of hanging until the 60s timeout.
+    MockGuard guard;
+    OnMessageReply replyCallback = [](const Attributes &reply) {};
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
+        std::move(replyCallback), HOST_DEVICE_KEY);
+    request->currentReply_ = nullptr;
+
+    ResultCode abortedResult = ResultCode::SUCCESS;
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::REQUEST_ABORTED, _, _))
+        .WillOnce(Invoke([&abortedResult](const std::string &, MessageType, const Attributes &attrs, OnMessageReply) {
+            auto abortReq = DecodeRequestAbortedRequest(attrs);
+            EXPECT_TRUE(abortReq.has_value());
+            if (abortReq.has_value()) {
+                abortedResult = abortReq->result;
+            }
+            return true;
+        }));
+
+    ASSERT_NO_THROW(request->CompleteWithError(ResultCode::TIMEOUT));
+    EXPECT_EQ(abortedResult, ResultCode::TIMEOUT);
 }
 
 HWTEST_F(CompanionIssueTokenRequestTest, GetWeakPtr_001, TestSize.Level0)
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     auto weakPtr = request->GetWeakPtr();
@@ -729,8 +797,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, GetMaxConcurrency_001, TestSize.Level0)
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     EXPECT_EQ(request->GetMaxConcurrency(), 10);
@@ -740,13 +808,13 @@ HWTEST_F(CompanionIssueTokenRequestTest, ShouldCancelOnNewRequest_001, TestSize.
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     // std::nullopt doesn't match any device, so shouldn't cancel
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ISSUE_TOKEN_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -754,12 +822,12 @@ HWTEST_F(CompanionIssueTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize.
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -767,8 +835,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleAuthMaintainActiveChanged_001, Te
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     ASSERT_NO_THROW(request->HandleAuthMaintainActiveChanged(true));
@@ -778,8 +846,8 @@ HWTEST_F(CompanionIssueTokenRequestTest, HandleAuthMaintainActiveChanged_002, Te
 {
     MockGuard guard;
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
     ASSERT_NO_THROW(request->HandleAuthMaintainActiveChanged(false));
@@ -796,12 +864,12 @@ HWTEST_F(CompanionIssueTokenRequestTest, CompanionPreIssueToken_006, TestSize.Le
         .WillByDefault(Return(std::make_optional(wrongDeviceKey)));
 
     OnMessageReply replyCallback = [](const Attributes &reply) {};
-    auto preIssueTokenRequest = MakePreIssueTokenRequest();
-    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequest,
+    auto preIssueTokenRequestSecMessage = MakePreIssueTokenRequest();
+    auto request = std::make_shared<CompanionIssueTokenRequest>(CONNECTION_NAME, preIssueTokenRequestSecMessage,
         std::move(replyCallback), HOST_DEVICE_KEY);
 
-    std::vector<uint8_t> preIssueTokenReply;
-    bool result = request->CompanionPreIssueToken(preIssueTokenReply);
+    std::vector<uint8_t> preIssueTokenReplySecMessage;
+    bool result = request->CompanionPreIssueToken(preIssueTokenReplySecMessage);
 
     EXPECT_FALSE(result);
 }

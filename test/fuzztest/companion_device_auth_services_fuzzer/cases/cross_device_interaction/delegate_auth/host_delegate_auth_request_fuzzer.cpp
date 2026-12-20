@@ -47,9 +47,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostDelegateAuthRequest
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -91,10 +90,10 @@ static void FuzzGetPeerInfo(std::shared_ptr<HostDelegateAuthRequest> &request, F
     (void)request->GetDescription();
 }
 
-static void FuzzHostBeginDelegateAuth(std::shared_ptr<HostDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
+static void FuzzSendStartDelegateAuth(std::shared_ptr<HostDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    request->HostBeginDelegateAuth();
+    request->SendStartDelegateAuth();
 }
 
 static void FuzzGetDescription(std::shared_ptr<HostDelegateAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -119,7 +118,7 @@ static const HostDelegateAuthRequestFuzzFunction g_fuzzFuncs[] = {
     FuzzGetWeakPtr,
     FuzzGetRequestInfo,
     FuzzGetPeerInfo,
-    FuzzHostBeginDelegateAuth,
+    FuzzSendStartDelegateAuth,
     FuzzGetDescription,
     FuzzHandleStartDelegateAuthReply,
 };
@@ -129,7 +128,7 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostDelegat
 void FuzzHostDelegateAuthRequest(FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -142,7 +141,7 @@ void FuzzHostDelegateAuthRequest(FuzzedDataProvider &fuzzData)
     };
 
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };

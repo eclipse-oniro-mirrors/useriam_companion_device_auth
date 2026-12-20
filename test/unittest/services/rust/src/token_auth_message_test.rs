@@ -14,12 +14,12 @@
  */
 
 use crate::common::identifiers::TemplateId;
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::TokenAuthMessageTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::log_i;
-use crate::request::token_auth::token_auth_message::{FwkAuthReply, FwkTokenAuthRequest, SecAuthReply};
+use crate::request::common::common_message::FwkAuthReply;
+use crate::request::token_auth::token_auth_message::{FwkTokenAuthRequest, SecTokenAuthReply};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;
@@ -104,7 +104,7 @@ fn fwk_auth_request_decode_test_missing_atl() {
 
     let mut attribute = Attribute::new();
     attribute.set_u64(AttributeKey::AttrScheduleId, 1);
-    attribute.set_u64_slice(AttributeKey::AttrTemplateIdList, &[]);
+    attribute.set_u64_vec(AttributeKey::AttrTemplateIdList, &[]);
 
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
@@ -145,7 +145,7 @@ fn sec_auth_reply_decode_test_miss_message() {
     attribute.set_u32(AttributeKey::AttrResultCode, 0);
     let message = attribute.to_bytes().unwrap();
 
-    let result = SecAuthReply::decode(&message, ProcessorType::Default);
+    let result = SecTokenAuthReply::decode(&message, ProcessorType::Default);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -159,7 +159,7 @@ fn sec_auth_reply_decode_test_try_from_bytes_fail() {
     final_attribute.set_u8_slice(AttributeKey::AttrMessage, attribute.to_bytes().unwrap().as_slice());
     let message = final_attribute.to_bytes().unwrap();
 
-    let result = SecAuthReply::decode(&message, ProcessorType::Default);
+    let result = SecTokenAuthReply::decode(&message, ProcessorType::Default);
     assert_eq!(result, Err(ErrorCode::BadParam));
 }
 
@@ -174,6 +174,6 @@ fn sec_auth_reply_decode_test_miss_hmac() {
     final_attribute.set_u8_slice(AttributeKey::AttrMessage, attribute.to_bytes().unwrap().as_slice());
     let message = final_attribute.to_bytes().unwrap();
 
-    let result = SecAuthReply::decode(&message, ProcessorType::Default);
+    let result = SecTokenAuthReply::decode(&message, ProcessorType::Default);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }

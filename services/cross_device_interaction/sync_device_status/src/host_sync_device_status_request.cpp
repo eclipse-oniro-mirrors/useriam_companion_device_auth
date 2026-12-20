@@ -15,6 +15,8 @@
 
 #include "host_sync_device_status_request.h"
 
+#include <algorithm>
+
 #include "iam_check.h"
 #include "iam_log_tracer.h"
 #include "iam_logger.h"
@@ -22,7 +24,6 @@
 
 #include "adapter_manager.h"
 #include "binding_signature_message.h"
-#include "cda_scope_guard.h"
 #include "common_message.h"
 #include "companion_manager.h"
 #include "companion_sync_device_status_handler.h"
@@ -90,11 +91,10 @@ void HostSyncDeviceStatusRequest::CompleteWithError(ResultCode result)
     if (!AcquireCompletion()) {
         return;
     }
-    cancelCompanionCheckGuard_.reset();
+    CancelCompanionCheckIfNeeded();
     InvokeCallback(result, {});
     IAM_LOGE("%{public}s complete with error result=%{public}d", GetDescription(), result);
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void HostSyncDeviceStatusRequest::CompleteWithSuccess(const SyncDeviceStatus &syncDeviceStatus)
@@ -102,11 +102,23 @@ void HostSyncDeviceStatusRequest::CompleteWithSuccess(const SyncDeviceStatus &sy
     if (!AcquireCompletion()) {
         return;
     }
-    cancelCompanionCheckGuard_.reset();
+    CancelCompanionCheckIfNeeded();
     InvokeCallback(ResultCode::SUCCESS, syncDeviceStatus);
     IAM_LOGI("%{public}s complete with success", GetDescription());
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(ResultCode::SUCCESS);
+}
+
+void HostSyncDeviceStatusRequest::CancelCompanionCheckIfNeeded()
+{
+    if (!needCancelCompanionCheck_) {
+        return;
+    }
+    CancelRequestInput input = { GetRequestId() };
+    ResultCode ret = GetSecurityAgent().CancelRequest(input);
+    if (ret != ResultCode::SUCCESS) {
+        IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), ret);
+    }
+    needCancelCompanionCheck_ = false;
 }
 
 void HostSyncDeviceStatusRequest::BeginCompanionCheck()
@@ -122,25 +134,22 @@ void HostSyncDeviceStatusRequest::BeginCompanionCheck()
         return;
     }
 
-    cancelCompanionCheckGuard_ = std::make_unique<ScopeGuard>(
-        [requestId = GetRequestId()]() { GetSecurityAgent().HostCancelCompanionCheck({ requestId }); });
-    ENSURE_OR_RETURN(cancelCompanionCheckGuard_ != nullptr);
+    needCancelCompanionCheck_ = true;
 
     auto syncRequest = ComposeSyncDeviceStatusRequest(output.salt, output.challenge);
-    ENSURE_OR_RETURN_DESC(GetDescription(), syncRequest != nullptr);
 
-    if (GetCompanionManager().FilterCompanionStatus(hostUserKey_, companionDeviceKey_.AsPhysical()).empty()) {
+    const auto credentials =
+        GetCompanionManager().FilterCompanionStatus(hostUserKey_, companionDeviceKey_.AsPhysical());
+    if (credentials.empty()) {
         IAM_LOGI("%{public}s no credentials, unprotected discovery sync", GetDescription());
         SendSyncDeviceStatusRequest(syncRequest, std::nullopt);
         errorGuard.Cancel();
         return;
     }
 
-    // clang-format off
-    if (GetCompanionManager()
-        .FilterCompanionStatus(hostUserKey_, companionDeviceKey_.AsPhysical(), ProtocolId::VERSION_2)
-        .empty()) {
-        // clang-format on
+    const bool hasV2Credential = std::any_of(credentials.begin(), credentials.end(),
+        [](const CompanionStatus &status) { return status.enrolledProtocolId == ProtocolId::VERSION_2; });
+    if (!hasV2Credential) {
         // V1-only: nothing to sign, and the legacy companion's Rust rejects any list containing V2
         IAM_LOGI("%{public}s v1-only credentials, unprotected v1 sync without challenge round", GetDescription());
         SendSyncDeviceStatusRequest(syncRequest, ProtocolId::VERSION_1);
@@ -159,17 +168,13 @@ void HostSyncDeviceStatusRequest::BeginCompanionCheck()
     errorGuard.Cancel();
 }
 
-std::shared_ptr<Attributes> HostSyncDeviceStatusRequest::ComposeSyncDeviceStatusRequest(
-    const std::vector<uint8_t> &salt, uint64_t challenge)
+SyncDeviceStatusRequest HostSyncDeviceStatusRequest::ComposeSyncDeviceStatusRequest(const std::vector<uint8_t> &salt,
+    uint64_t challenge)
 {
     auto localProfile = GetCrossDeviceCommManager().GetLocalDeviceProfile();
     SyncDeviceStatusRequest request = BuildSyncDeviceStatusRequest(localProfile, salt, challenge);
-    eventCollector_.SetCapabilityList(CapabilityConverter::ToUnderlyingVec(request.hostCapabilityList));
-
-    auto syncRequest = std::make_shared<Attributes>();
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), syncRequest != nullptr, nullptr);
-    EncodeSyncDeviceStatusRequest(request, *syncRequest);
-    return syncRequest;
+    eventCollector_.SetHostCapabilityList(CapabilityConverter::ToUnderlyingVec(request.hostCapabilityList));
+    return request;
 }
 
 SyncDeviceStatusRequest HostSyncDeviceStatusRequest::BuildSyncDeviceStatusRequest(
@@ -185,32 +190,29 @@ SyncDeviceStatusRequest HostSyncDeviceStatusRequest::BuildSyncDeviceStatusReques
     return request;
 }
 
-void HostSyncDeviceStatusRequest::SendSyncDeviceStatusRequest(const std::shared_ptr<Attributes> &request,
+void HostSyncDeviceStatusRequest::SendSyncDeviceStatusRequest(SyncDeviceStatusRequest request,
     std::optional<ProtocolId> selectedProtocolId, const std::optional<SignedSyncPayload> &payload)
 {
-    ENSURE_OR_RETURN_DESC(GetDescription(), request != nullptr);
-    Attributes wireRequest(*request);
+    hostProtocolIdList_ =
+        selectedProtocolId.has_value() ? std::vector<ProtocolId> { *selectedProtocolId } : request.hostProtocolIdList;
+    request.hostProtocolIdList = hostProtocolIdList_;
 
-    auto localProfile = GetCrossDeviceCommManager().GetLocalDeviceProfile();
-    sentProtocolIdList_ =
-        selectedProtocolId.has_value() ? std::vector<ProtocolId> { *selectedProtocolId } : localProfile.hostProtocols;
-
-    wireRequest.SetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST,
-        ProtocolIdConverter::ToUnderlyingVec(sentProtocolIdList_));
+    Attributes wireRequest;
+    EncodeSyncDeviceStatusRequest(request, wireRequest);
 
     if (payload.has_value()) {
         EncodeCompanionUserKey(payload->companionUserKey, wireRequest);
         AttachBindingSignatureAttributes(payload->challenge, payload->signature, wireRequest);
     }
 
-    eventCollector_.SetProtocolIdList(ProtocolIdConverter::ToUnderlyingVec(sentProtocolIdList_));
+    eventCollector_.SetHostProtocolIdList(ProtocolIdConverter::ToUnderlyingVec(hostProtocolIdList_));
     eventCollector_.EnterWait(HostSyncDeviceStatusStages::WAIT_SYNC_DEVICE_STATUS_REPLY);
     // clang-format off
     if (!SendMessage(MessageType::SYNC_DEVICE_STATUS, std::move(wireRequest),
-        [weakSelf = weak_from_this(), request](const Attributes &message) {
+        [weakSelf = weak_from_this()](const Attributes &message) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
-            self->HandleSyncDeviceStatusReply(message, request);
+            self->HandleSyncDeviceStatusReply(message);
         })) {
         // clang-format on
         IAM_LOGE("%{public}s SendMessage failed", GetDescription());
@@ -219,9 +221,8 @@ void HostSyncDeviceStatusRequest::SendSyncDeviceStatusRequest(const std::shared_
 }
 
 void HostSyncDeviceStatusRequest::HandleBindingSignatureChallengeResult(ResultCode resultCode,
-    const BindingSignatureChallengeResult &challengeResult, const std::shared_ptr<Attributes> &request)
+    const BindingSignatureChallengeResult &challengeResult, const SyncDeviceStatusRequest &request)
 {
-    ENSURE_OR_RETURN(request != nullptr);
     if (IsFinished()) {
         return;
     }
@@ -258,18 +259,19 @@ void HostSyncDeviceStatusRequest::HandleBindingSignatureChallengeResult(ResultCo
 }
 
 void HostSyncDeviceStatusRequest::SignAndSendSyncRequest(const BindingSignatureChallengeResult &challengeResult,
-    const CompanionStatus &matched, const std::shared_ptr<Attributes> &request)
+    const CompanionStatus &matched, const SyncDeviceStatusRequest &request)
 {
     IAM_LOGI("%{public}s identity resolved: credential version=V2, peerDeviceId=%{public}s", GetDescription(),
         GetTruncatedString(companionDeviceKey_.deviceId).c_str());
 
-    HostBindingSignInput signInput = {};
+    HostGetBindingSignatureInput signInput = {};
     signInput.templateId = matched.templateId;
     signInput.challenge = challengeResult.challenge;
-    HostBindingSignOutput signOutput = {};
-    ResultCode ret = GetSecurityAgent().HostBindingSign(signInput, signOutput);
+    HostGetBindingSignatureOutput signOutput = {};
+    ResultCode ret = GetSecurityAgent().HostGetBindingSignature(signInput, signOutput);
     if (ret != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s HostBindingSign failed ret=%{public}d", GetDescription(), static_cast<int32_t>(ret));
+        IAM_LOGE("%{public}s HostGetBindingSignature failed ret=%{public}d", GetDescription(),
+            static_cast<int32_t>(ret));
         CompleteWithError(ResultCode::GENERAL_ERROR);
         return;
     }
@@ -278,10 +280,8 @@ void HostSyncDeviceStatusRequest::SignAndSendSyncRequest(const BindingSignatureC
         SignedSyncPayload { challengeResult.companionUserKey, challengeResult.challenge, signOutput.signature });
 }
 
-void HostSyncDeviceStatusRequest::HandleSyncDeviceStatusReply(const Attributes &reply,
-    const std::shared_ptr<Attributes> &request)
+void HostSyncDeviceStatusRequest::HandleSyncDeviceStatusReply(const Attributes &reply)
 {
-    ENSURE_OR_RETURN_DESC(GetDescription(), request != nullptr);
     eventCollector_.ExitWait(HostSyncDeviceStatusStages::DONE_SYNC_DEVICE_STATUS_REPLY);
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
@@ -328,7 +328,7 @@ void HostSyncDeviceStatusRequest::HandleSyncDeviceStatusReply(const Attributes &
     eventCollector_.SetPeerSupportedProtocolIdList(
         ProtocolIdConverter::ToUnderlyingVec(replyData.companionSupportedProtocolIdList));
     eventCollector_.SetSelectedProtocolId(ProtocolIdConverter::ToUnderlying(selectedProtocolId));
-    eventCollector_.SetSecureProtocolId(static_cast<uint16_t>(syncDeviceStatus.secureProtocolId));
+    eventCollector_.SetSecureProtocolId(SecureProtocolIdConverter::ToUnderlying(syncDeviceStatus.secureProtocolId));
 
     errorGuard.Cancel();
     CompleteWithSuccess(syncDeviceStatus);
@@ -339,7 +339,7 @@ void HostSyncDeviceStatusRequest::HandlePeerFailureReply(const SyncDeviceStatusR
         static_cast<int32_t>(replyData.result));
     if (replyData.result == ResultCode::BINDING_SIGNATURE_VERIFY_FAILED ||
         replyData.result == ResultCode::NOT_ENROLLED) {
-        InvalidateCompanion(replyData.companionUserKey);
+        InvalidateCompanion(replyData.companionUserKey, replyData.result);
     }
     ResultCode reportCode = (replyData.result == ResultCode::PROTOCOL_NEGOTIATION_FAILED ||
                                 replyData.result == ResultCode::SECURE_PROTOCOL_NOT_SUPPORTED ||
@@ -356,16 +356,16 @@ SyncDeviceStatus HostSyncDeviceStatusRequest::BuildSyncDeviceStatus(const SyncDe
 {
     SyncDeviceStatus syncDeviceStatus = {};
     syncDeviceStatus.needSync = true;
-    syncDeviceStatus.companionCapabilityList = selectedCompanionCapabilityList;
-    syncDeviceStatus.businessIdList = reply.businessIdList;
+    syncDeviceStatus.selectedCompanionCapabilityList = selectedCompanionCapabilityList;
+    syncDeviceStatus.companionSupportedBusinessIds = reply.companionSupportedBusinessIds;
     syncDeviceStatus.secureProtocolId = reply.secureProtocolId;
     syncDeviceStatus.deviceUserName = reply.deviceUserName;
     syncDeviceStatus.deviceName = reply.deviceName;
-    syncDeviceStatus.deviceUserKey = reply.companionDeviceKey.AsUserKey();
+    syncDeviceStatus.companionUserKey = reply.companionDeviceKey.AsUserKey();
     syncDeviceStatus.deviceSubProfileName = reply.deviceSubProfileName;
     syncDeviceStatus.maxAuthTrustLevel = reply.maxAuthTrustLevel;
-    syncDeviceStatus.selectedProtocolId = ProtocolIdConverter::ToUnderlying(selectedProtocolId);
-    syncDeviceStatus.freshBindingProtocolId = ProtocolIdConverter::ToUnderlying(freshBindingProtocolId);
+    syncDeviceStatus.selectedProtocolId = selectedProtocolId;
+    syncDeviceStatus.freshBindingProtocolId = freshBindingProtocolId;
     return syncDeviceStatus;
 }
 
@@ -377,23 +377,35 @@ std::optional<CompanionStatus> HostSyncDeviceStatusRequest::QueryCompanionStatus
     return GetCompanionManager().GetCompanionStatus(hostUserKey_, peerKey);
 }
 
-void HostSyncDeviceStatusRequest::InvalidateCompanion(const std::optional<UserKey> &companionUserKey)
+void HostSyncDeviceStatusRequest::InvalidateCompanion(const std::optional<UserKey> &companionUserKey,
+    ResultCode peerResult)
 {
+    std::string reason;
+    if (peerResult == ResultCode::NOT_ENROLLED) {
+        reason = "peer reported binding not enrolled";
+    } else if (peerResult == ResultCode::BINDING_SIGNATURE_VERIFY_FAILED) {
+        reason = "peer rejected binding signature";
+    } else {
+        IAM_LOGW("%{public}s unexpected peer result %{public}d, skip credential invalidation", GetDescription(),
+            static_cast<int32_t>(peerResult));
+        return;
+    }
+
     if (!companionUserKey.has_value()) {
         IAM_LOGW("%{public}s refusal carries no peer identity, skip credential invalidation", GetDescription());
         return;
     }
     auto companionStatus = QueryCompanionStatus(*companionUserKey);
     if (!companionStatus.has_value()) {
-        IAM_LOGW("%{public}s peer rejected binding signature, no local credential found", GetDescription());
+        IAM_LOGW("%{public}s %{public}s, no local credential found", GetDescription(), reason.c_str());
         return;
     }
     if (!companionStatus->isValid) {
-        IAM_LOGI("%{public}s peer rejected binding signature, credential already invalid", GetDescription());
+        IAM_LOGI("%{public}s %{public}s, credential already invalid", GetDescription(), reason.c_str());
         return;
     }
-    IAM_LOGE("%{public}s peer rejected binding signature, invalidate credential", GetDescription());
-    GetCompanionManager().SetTemplateInvalid(companionStatus->templateId, "peer rejected binding signature");
+    IAM_LOGE("%{public}s %{public}s, invalidate credential", GetDescription(), reason.c_str());
+    GetCompanionManager().SetTemplateInvalid(companionStatus->templateId, reason);
 }
 
 ResultCode HostSyncDeviceStatusRequest::ValidateReplyParameters(const SyncDeviceStatusReply &reply) const
@@ -401,7 +413,7 @@ ResultCode HostSyncDeviceStatusRequest::ValidateReplyParameters(const SyncDevice
     if (reply.companionProofProtocolIdList.empty()) {
         return ResultCode::PROTOCOL_NEGOTIATION_FAILED;
     }
-    if (IntersectLists(reply.companionProofProtocolIdList, sentProtocolIdList_).empty()) {
+    if (IntersectLists(reply.companionProofProtocolIdList, hostProtocolIdList_).empty()) {
         return ResultCode::PROTOCOL_NEGOTIATION_FAILED;
     }
     if (IntersectLists(reply.companionProofProtocolIdList, reply.companionSupportedProtocolIdList).size() !=
@@ -429,7 +441,7 @@ bool HostSyncDeviceStatusRequest::EndCompanionCheck(const SyncDeviceStatusReply 
         return false;
     }
 
-    if (reply.companionCheckResponse.empty()) {
+    if (reply.secMessage.empty()) {
         // a bound peer must always prove itself, V1 and V2 alike; silence invalidates
         IAM_LOGE("%{public}s bound peer returned no proof, invalidate", GetDescription());
         GetCompanionManager().SetTemplateInvalid(companionStatus->templateId, "bound peer returned no proof");
@@ -438,9 +450,6 @@ bool HostSyncDeviceStatusRequest::EndCompanionCheck(const SyncDeviceStatusReply 
 
     HostEndCompanionCheckOutput checkOutput = {};
     ResultCode ret = HostEndCompanionCheck(companionStatus->templateId, reply, checkOutput);
-    if (cancelCompanionCheckGuard_ != nullptr) {
-        cancelCompanionCheckGuard_->Cancel();
-    }
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s authenticated companion check failed ret=%{public}d", GetDescription(),
             static_cast<int32_t>(ret));
@@ -454,6 +463,7 @@ bool HostSyncDeviceStatusRequest::EndCompanionCheck(const SyncDeviceStatusReply 
         // invalidation does not fail the round: it still concludes as discovery from this reply
         return false;
     }
+    needCancelCompanionCheck_ = false;
     outCapabilities = CapabilityConverter::FromUnderlyingVec(checkOutput.companionCapabilityList);
     return true;
 }
@@ -470,8 +480,7 @@ uint32_t HostSyncDeviceStatusRequest::GetMaxConcurrency() const
     return 100; // Spec: max 100 concurrent HostSyncDeviceStatusRequest (Rust limited to 10 by CA)
 }
 
-bool HostSyncDeviceStatusRequest::ShouldCancelOnNewRequest([[maybe_unused]] const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostSyncDeviceStatusRequest::ShouldCancelOnNewRequest([[maybe_unused]] const IRequest &newRequest) const
 {
     // Spec: not preempted by any request type
     return false;
@@ -484,7 +493,7 @@ HostEndCompanionCheckInput HostSyncDeviceStatusRequest::BuildHostEndCompanionChe
     input.requestId = GetRequestId();
     input.templateId = templateId;
     input.secureProtocolId = reply.secureProtocolId;
-    input.companionCheckResponse = reply.companionCheckResponse;
+    input.secMessage = reply.secMessage;
     return input;
 }
 

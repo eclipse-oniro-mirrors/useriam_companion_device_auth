@@ -42,13 +42,13 @@ CompanionRevokeTokenRequest::CompanionRevokeTokenRequest(const UserKey &companio
     eventCollector_.SetHostDeviceKey(hostDeviceKey);
     eventCollector_.SetCompanionUserKey(companionUserKey_);
     eventCollector_.SetTriggerReason(triggerReason);
-    eventCollector_.SetConnectionName(GetConnectionName());
 }
 
 void CompanionRevokeTokenRequest::OnConnected()
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
+    eventCollector_.SetConnectionName(GetConnectionName());
     SendRevokeTokenRequest();
 }
 
@@ -112,22 +112,25 @@ void CompanionRevokeTokenRequest::HandleRevokeTokenReply(const Attributes &messa
 
 void CompanionRevokeTokenRequest::CompleteWithError(ResultCode result)
 {
-    if (!AcquireCompletion()) {
-        return;
-    }
-    IAM_LOGI("%{public}s: revoke token request failed, result=%{public}d", GetDescription(), result);
-    eventCollector_.Report(result);
-    Destroy();
+    Complete(result);
 }
 
 void CompanionRevokeTokenRequest::CompleteWithSuccess()
 {
+    Complete(ResultCode::SUCCESS);
+}
+
+void CompanionRevokeTokenRequest::Complete(ResultCode result)
+{
     if (!AcquireCompletion()) {
         return;
     }
-    IAM_LOGI("%{public}s complete with success", GetDescription());
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    if (result == ResultCode::SUCCESS) {
+        IAM_LOGI("%{public}s complete with success", GetDescription());
+    } else {
+        IAM_LOGI("%{public}s: revoke token request failed, result=%{public}d", GetDescription(), result);
+    }
+    ReportAndDestroy(result);
 }
 
 uint32_t CompanionRevokeTokenRequest::GetMaxConcurrency() const
@@ -135,13 +138,17 @@ uint32_t CompanionRevokeTokenRequest::GetMaxConcurrency() const
     return 10; // Spec: max 10 concurrent CompanionRevokeTokenRequest
 }
 
-bool CompanionRevokeTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool CompanionRevokeTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
-    // Spec: new CompanionRevokeTokenRequest preempts existing one
+    // Spec: new CompanionRevokeTokenRequest to same device preempts existing one
     if (newRequest.GetRequestType() == RequestType::COMPANION_REVOKE_TOKEN_REQUEST) {
-        IAM_LOGI("%{public}s: preempted by new CompanionRevokeToken", GetDescription());
-        return true;
+        auto currentPeerDevice = GetPeerDeviceKey();
+        auto newPeerDevice = newRequest.GetPeerDeviceKey();
+        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
+            currentPeerDevice.value() == newPeerDevice.value()) {
+            IAM_LOGI("%{public}s: preempted by new CompanionRevokeToken to same device", GetDescription());
+            return true;
+        }
     }
 
     return false;

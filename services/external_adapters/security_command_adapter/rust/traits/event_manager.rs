@@ -23,7 +23,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::EventManager as u16;
 #[repr(i32)]
 pub enum EventType {
     #[default]
-    Empty = 0,
+    Invalid = 0,
     Command = 1,
     Error = 2,
     BigData = 3,

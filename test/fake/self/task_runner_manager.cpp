@@ -21,7 +21,10 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <utility>
 
 namespace OHOS {
 namespace UserIam {
@@ -30,6 +33,16 @@ namespace CompanionDeviceAuth {
 namespace {
 auto g_pendingTasks = std::make_shared<std::map<uint64_t, TaskRunner::Task>>();
 auto g_nextTaskId = std::make_shared<std::atomic<uint64_t>>(0);
+
+// Resident-thread contract observability (audit T01-12). Lenient mode (default) keeps the
+// legacy "everything is resident" behavior so existing cases are untouched. While a test has
+// armed strict mode, RunningOnResidentThread() is true only on the arming thread and every
+// failing CheckRunningOnResidentThread() call is recorded for assertions.
+std::recursive_mutex g_checkMutex;
+bool g_strictCheck = false;
+std::thread::id g_residentThreadId;
+uint32_t g_violationCount = 0;
+std::string g_firstViolationCaller;
 } // namespace
 
 TaskRunnerManager &TaskRunnerManager::GetInstance()
@@ -40,14 +53,47 @@ TaskRunnerManager &TaskRunnerManager::GetInstance()
 
 TaskRunnerManager::TaskRunnerManager() = default;
 
-bool TaskRunnerManager::RunningOnDefaultTaskRunner() const
+bool TaskRunnerManager::RunningOnResidentThread() const
 {
-    return true;
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    if (!g_strictCheck) {
+        return true;
+    }
+    return std::this_thread::get_id() == g_residentThreadId;
 }
 
-void TaskRunnerManager::SetRunningOnDefaultTaskRunner(bool value)
+void TaskRunnerManager::SetRunningOnResidentThread(bool value)
 {
     (void)value;
+}
+
+void TaskRunnerManager::ArmResidentThreadCheck()
+{
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    g_strictCheck = true;
+    g_residentThreadId = std::this_thread::get_id();
+    g_violationCount = 0;
+    g_firstViolationCaller.clear();
+}
+
+void TaskRunnerManager::DisarmResidentThreadCheck()
+{
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    g_strictCheck = false;
+}
+
+uint32_t TaskRunnerManager::TakeResidentThreadCheckViolations()
+{
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    uint32_t count = g_violationCount;
+    g_violationCount = 0;
+    return count;
+}
+
+std::string TaskRunnerManager::PeekFirstResidentThreadCheckViolation()
+{
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    return g_firstViolationCaller;
 }
 
 // The fake is a deterministic queue for UT/FUZZ: posted tasks wait in g_pendingTasks until
@@ -86,10 +132,11 @@ void TaskRunnerManager::PostTask(const std::string &name, std::function<void()> 
     (*g_pendingTasks)[taskId] = std::move(task);
 }
 
-void TaskRunnerManager::PostTaskOnResident(std::function<void()> &&task)
+bool TaskRunnerManager::PostTaskOnResident(std::function<void()> &&task)
 {
     uint64_t taskId = (*g_nextTaskId)++;
     (*g_pendingTasks)[taskId] = std::move(task);
+    return true;
 }
 
 bool TaskRunnerManager::RunOnResidentSyncInner(std::function<void()> &&task, uint32_t timeoutSec)
@@ -110,8 +157,16 @@ bool TaskRunnerManager::PostOneShotTask(const std::string &owner, TaskBlockPolic
 
 void TaskRunnerManager::CheckRunningOnResidentThread(const char *caller)
 {
-    (void)caller;
-    return;
+    std::lock_guard<std::recursive_mutex> lock(g_checkMutex);
+    if (!g_strictCheck) {
+        return;
+    }
+    if (std::this_thread::get_id() != g_residentThreadId) {
+        ++g_violationCount;
+        if (g_firstViolationCaller.empty() && caller != nullptr) {
+            g_firstViolationCaller = caller;
+        }
+    }
 }
 
 void TaskRunnerManager::ExecuteAll()

@@ -48,9 +48,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostIssueTokenRequest> 
     if (fuzzData.ConsumeBool()) {
         newPeerDevice = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t subsequentSameTypeCount = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newRequestType, newPeerDevice);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, subsequentSameTypeCount);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostIssueTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -84,10 +83,10 @@ static void FuzzGetWeakPtr(std::shared_ptr<HostIssueTokenRequest> &request, Fuzz
     (void)request->GetWeakPtr();
 }
 
-static void FuzzHostPreIssueToken(std::shared_ptr<HostIssueTokenRequest> &request, FuzzedDataProvider &fuzzData)
+static void FuzzSendPreIssueToken(std::shared_ptr<HostIssueTokenRequest> &request, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    (void)request->HostPreIssueToken();
+    (void)request->SendPreIssueToken();
 }
 
 static void FuzzSendPreIssueTokenRequest(std::shared_ptr<HostIssueTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -132,7 +131,7 @@ static const HostIssueTokenRequestFuzzFunction g_fuzzFuncs[] = {
     FuzzCompleteWithError,
     FuzzCompleteWithSuccess,
     FuzzGetWeakPtr,
-    FuzzHostPreIssueToken,
+    FuzzSendPreIssueToken,
     FuzzSendPreIssueTokenRequest,
     FuzzSendIssueTokenRequest,
     FuzzHandlePreIssueTokenReply,
@@ -147,12 +146,12 @@ void FuzzHostIssueTokenRequest(FuzzedDataProvider &fuzzData)
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
     uint32_t lockStateAuthTypeValue = fuzzData.ConsumeIntegral<uint32_t>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     DeviceKey companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
 
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { hostUserId, INVALID_SUB_PROFILE_ID }, templateId,
-        lockStateAuthTypeValue, fwkMsg, companionDeviceKey);
+        lockStateAuthTypeValue, fwkMessage, companionDeviceKey);
     if (!request) {
         return;
     }

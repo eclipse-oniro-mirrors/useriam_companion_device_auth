@@ -93,11 +93,6 @@ std::optional<TemplateId> ContinuousAuthSubscription::GetTemplateId() const
     return templateId_;
 }
 
-std::weak_ptr<ContinuousAuthSubscription> ContinuousAuthSubscription::GetWeakPtr()
-{
-    return weak_from_this();
-}
-
 void ContinuousAuthSubscription::OnCallbackAdded(const sptr<IIpcContinuousAuthStatusCallback> &callback)
 {
     ENSURE_OR_RETURN(callback != nullptr);
@@ -114,17 +109,6 @@ void ContinuousAuthSubscription::OnCallbackAdded(const sptr<IIpcContinuousAuthSt
         if (ret != ERR_OK) {
             IAM_LOGE("OnContinuousAuthStatusChange failed, ret %{public}d", ret);
         }
-    });
-}
-
-void ContinuousAuthSubscription::OnCallbackRemoteDied(const sptr<IIpcContinuousAuthStatusCallback> &callback)
-{
-    ENSURE_OR_RETURN(callback != nullptr);
-
-    TaskRunnerManager::GetInstance().PostTaskOnResident([callback, weakManager = subscriptionManager_]() {
-        auto manager = weakManager.lock();
-        ENSURE_OR_RETURN(manager != nullptr);
-        manager->RemoveContinuousAuthStatusCallback(callback);
     });
 }
 

@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef DEVICE_RESYNC_SCHEDULER_H
-#define DEVICE_RESYNC_SCHEDULER_H
+#ifndef COMPANION_DEVICE_AUTH_DEVICE_RESYNC_SCHEDULER_H
+#define COMPANION_DEVICE_AUTH_DEVICE_RESYNC_SCHEDULER_H
 
 #include <cstdint>
 #include <map>
@@ -60,10 +60,11 @@ private:
     std::unique_ptr<Subscription> unlockedActiveUserKeySubscription_;
     std::unique_ptr<Subscription> deviceNameSubscription_;
     std::unique_ptr<Subscription> deviceStatusSubscription_;
+    std::shared_ptr<Subscription> peerSyncSubscription_;
 };
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // DEVICE_RESYNC_SCHEDULER_H
+#endif // COMPANION_DEVICE_AUTH_DEVICE_RESYNC_SCHEDULER_H

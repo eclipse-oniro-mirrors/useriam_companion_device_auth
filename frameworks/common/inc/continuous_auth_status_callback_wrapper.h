@@ -16,32 +16,21 @@
 #ifndef CONTINUOUS_AUTH_STATUS_CALLBACK_WRAPPER_H
 #define CONTINUOUS_AUTH_STATUS_CALLBACK_WRAPPER_H
 
+#include "callback_wrapper.h"
 #include "icontinuous_auth_status_callback.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 template <typename T>
-class ContinuousAuthStatusCallbackWrapper : public IContinuousAuthStatusCallback {
+class ContinuousAuthStatusCallbackWrapper : public IContinuousAuthStatusCallback, public CallbackWrapper<T> {
 public:
-    ContinuousAuthStatusCallbackWrapper(T callback) : callback_(callback)
+    ContinuousAuthStatusCallbackWrapper(T callback) : CallbackWrapper<T>(callback)
     {
     }
     ~ContinuousAuthStatusCallbackWrapper() = default;
 
     void OnContinuousAuthStatusChange(const bool isAuthPassed, const std::optional<int32_t> authTrustLevel) override;
-
-    bool operator==(const ContinuousAuthStatusCallbackWrapper &other) const
-    {
-        return callback_ == other.GetCallback();
-    }
-    const T &GetCallback() const
-    {
-        return callback_;
-    }
-
-private:
-    T callback_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

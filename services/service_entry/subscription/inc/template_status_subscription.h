@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_TEMPLATE_STATUS_SUBSCRIPTION_H
-#define COMPANION_DEVICE_TEMPLATE_STATUS_SUBSCRIPTION_H
+#ifndef COMPANION_DEVICE_AUTH_TEMPLATE_STATUS_SUBSCRIPTION_H
+#define COMPANION_DEVICE_AUTH_TEMPLATE_STATUS_SUBSCRIPTION_H
 
 #include <cstdint>
 #include <memory>
@@ -42,14 +42,12 @@ public:
     ~TemplateStatusSubscription();
 
     UserId GetUserId() const;
-    std::weak_ptr<TemplateStatusSubscription> GetWeakPtr() override;
-    void HandleCompanionStatusChange(const std::vector<CompanionStatus> &companionStatusList);
     void OnCallbackAdded(const sptr<IIpcTemplateStatusCallback> &callback) override;
-    void OnCallbackRemoteDied(const sptr<IIpcTemplateStatusCallback> &callback) override;
 
 private:
     TemplateStatusSubscription(UserId userId, std::weak_ptr<SubscriptionManager> subscriptionManager);
     bool Initialize();
+    void HandleCompanionStatusChange(const std::vector<CompanionStatus> &companionStatusList);
 
     UserId userId_;
     std::weak_ptr<SubscriptionManager> subscriptionManager_;
@@ -61,4 +59,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_TEMPLATE_STATUS_SUBSCRIPTION_H
+#endif // COMPANION_DEVICE_AUTH_TEMPLATE_STATUS_SUBSCRIPTION_H

@@ -45,12 +45,12 @@ IpcDeviceStatus ConvertToIpcDeviceStatus(const DeviceStatus &status)
 }
 
 IpcTemplateStatus ConvertToIpcTemplateStatus(const CompanionStatus &companionStatus,
-    const std::optional<int64_t> &templateConfirmSinceMs)
+    const std::optional<SteadyTimeMs> &subscribeTimeMs)
 {
     IpcTemplateStatus ipcStatus {};
     ipcStatus.templateId = companionStatus.templateId;
-    ipcStatus.isConfirmed = templateConfirmSinceMs.has_value() &&
-        (companionStatus.companionDeviceStatus.lastSyncTimeMs >= static_cast<uint64_t>(templateConfirmSinceMs.value()));
+    ipcStatus.isConfirmed = subscribeTimeMs.has_value() &&
+        (companionStatus.companionDeviceStatus.lastSyncTimeMs >= subscribeTimeMs.value());
     ipcStatus.isValid = companionStatus.isValid;
     ipcStatus.localUserId = companionStatus.hostUserKey.userId;
     ipcStatus.addedTime = companionStatus.addedTime;

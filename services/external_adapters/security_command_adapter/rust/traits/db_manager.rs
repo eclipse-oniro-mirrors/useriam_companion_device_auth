@@ -13,15 +13,11 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{AuthTrustLevel, ErrorCode, is_valid_device_id_type, ProcessorType};
+use crate::common::constants::{AuthTrustLevel, ProcessorType};
 use crate::common::identifiers::{BindingId, TemplateId};
 use crate::common::secret::{SecretBox32, SecretVec};
-use crate::entry::companion_device_auth_ffi::DeviceKeyFfi;
-use crate::log_e;
-use crate::traits::log_trace::RustFileId;
 use crate::String;
 use crate::Vec;
-pub(crate) const FILE_ID: u16 = RustFileId::DbManager as u16;
 
 #[derive(Debug, Clone, Eq, PartialEq, Default)]
 pub struct DeviceKey {
@@ -29,24 +25,6 @@ pub struct DeviceKey {
     pub device_id_type: i32,
     pub user_id: i32,
     pub sub_profile_id: i32,
-}
-
-impl TryFrom<&DeviceKeyFfi> for DeviceKey {
-    type Error = ErrorCode;
-
-    fn try_from(ffi_key: &DeviceKeyFfi) -> Result<Self, ErrorCode> {
-        if !is_valid_device_id_type(ffi_key.device_id_type) {
-            log_e!("invalid device_id_type: {}", ffi_key.device_id_type);
-            return Err(ErrorCode::BadParam);
-        }
-        let device_id = ffi_key.device_id.to_string()?;
-        Ok(DeviceKey {
-            device_id,
-            device_id_type: ffi_key.device_id_type,
-            user_id: ffi_key.user_id,
-            sub_profile_id: ffi_key.sub_profile_id,
-        })
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -86,7 +64,7 @@ pub struct HostBinding {
     pub device_key: DeviceKey,
     pub binding_id: BindingId,
     pub user_info: UserInfo,
-    pub binding_time: u64,
+    pub added_time: u64,
     pub last_used_time: u64,
     pub enrolled_protocol_id: u16,
     pub secure_protocol_id: u16,
@@ -120,7 +98,7 @@ pub struct CompanionDeviceProfile {
     pub device_model_info: String,
     pub device_name: String,
     pub device_user_name: String,
-    pub business_ids: Vec<i32>,
+    pub enabled_business_ids: Vec<i32>,
     pub device_type: i32,
     pub supported_business_ids: Vec<i32>,
     pub device_sub_profile_name: String,

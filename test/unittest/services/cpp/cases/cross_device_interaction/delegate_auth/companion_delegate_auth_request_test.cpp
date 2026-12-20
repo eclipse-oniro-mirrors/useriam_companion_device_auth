@@ -52,7 +52,7 @@ std::shared_ptr<CompanionDelegateAuthRequest> CreateRequest(const CompanionDeleg
     params.connectionName = CONNECTION_NAME;
     params.companionUserKey = UserKey { COMPANION_USER_ID, INVALID_SUB_PROFILE_ID };
     params.hostDeviceKey = HOST_DEVICE_KEY;
-    params.startDelegateAuthRequest = START_DELEGATE_AUTH_REQUEST;
+    params.startDelegateAuthRequestSecMessage = START_DELEGATE_AUTH_REQUEST;
     params.delegateAuthParam = delegateAuthParam;
     params.bindingSignatureProof = bindingSignatureProof;
     return std::make_shared<CompanionDelegateAuthRequest>(params);
@@ -78,10 +78,10 @@ HWTEST_F(CompanionDelegateAuthRequestTest, OnStart_001, TestSize.Level0)
         .WillOnce(Return(SecureProtocolId::DEFAULT));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillOnce(Return(std::make_optional(HOST_BINDING_STATUS)));
-    CompanionDelegateAuthBeginInput capturedInput = {};
+    CompanionBeginDelegateAuthInput capturedInput = {};
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginDelegateAuth(_, _))
         .WillOnce(
-            [&capturedInput](const CompanionDelegateAuthBeginInput &input, CompanionDelegateAuthBeginOutput &output) {
+            [&capturedInput](const CompanionBeginDelegateAuthInput &input, CompanionBeginDelegateAuthOutput &output) {
                 capturedInput = input;
                 output.atl = ATL3;
                 return ResultCode::SUCCESS;
@@ -174,25 +174,25 @@ HWTEST_F(CompanionDelegateAuthRequestTest, OnStart_004, TestSize.Level0)
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(CompanionDelegateAuthRequestTest, CompanionBeginDelegateAuth_001, TestSize.Level0)
+HWTEST_F(CompanionDelegateAuthRequestTest, StartUserAuth_001, TestSize.Level0)
 {
     MockGuard guard;
 
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
 
-    // Local device key missing -> CompanionBeginDelegateAuth returns early; binding and security
+    // Local device key missing -> StartUserAuth returns early; binding and security
     // agent must never be reached.
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_)).WillOnce(Return(std::nullopt));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).Times(0);
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginDelegateAuth(_, _)).Times(0);
 
-    bool result = request->CompanionBeginDelegateAuth();
+    bool result = request->StartUserAuth();
 
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(CompanionDelegateAuthRequestTest, CompanionBeginDelegateAuth_002, TestSize.Level0)
+HWTEST_F(CompanionDelegateAuthRequestTest, StartUserAuth_002, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -200,19 +200,19 @@ HWTEST_F(CompanionDelegateAuthRequestTest, CompanionBeginDelegateAuth_002, TestS
     auto request = CreateRequest(delegateAuthParam);
 
     // Binding resolves and the security agent succeeds, but the agent output leaves atl invalid
-    // (0) -> CompanionBeginDelegateAuth must fail.
+    // (0) -> StartUserAuth must fail.
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
         .WillRepeatedly(Return(std::make_optional(COMPANION_DEVICE_KEY)));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillOnce(Return(std::make_optional(HOST_BINDING_STATUS)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginDelegateAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
-    bool result = request->CompanionBeginDelegateAuth();
+    bool result = request->StartUserAuth();
 
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(CompanionDelegateAuthRequestTest, SecurityAgentBeginDelegateAuth_001, TestSize.Level0)
+HWTEST_F(CompanionDelegateAuthRequestTest, CallCompanionBeginDelegateAuth_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -223,7 +223,7 @@ HWTEST_F(CompanionDelegateAuthRequestTest, SecurityAgentBeginDelegateAuth_001, T
 
     uint64_t challenge = 0;
     Atl atl = 0;
-    bool result = request->SecurityAgentBeginDelegateAuth(challenge, atl);
+    bool result = request->CallCompanionBeginDelegateAuth(challenge, atl);
 
     EXPECT_FALSE(result);
 }
@@ -235,13 +235,13 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_001, TestSiz
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
 
-    Attributes extraInfoAttrs;
+    Attributes authTokenAttrs;
     std::vector<uint8_t> authToken = { 1, 2, 3 };
-    extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
-    std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
+    authTokenAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
+    std::vector<uint8_t> authTokenBytes = authTokenAttrs.Serialize();
 
     EXPECT_CALL(guard.GetSecurityAgent(),
-        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        CompanionEndDelegateAuth(Field(&CompanionEndDelegateAuthInput::authToken, authTokenBytes), _))
         .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _))
         .WillOnce(Invoke([](const std::string &, MessageType, const Attributes &, OnMessageReply callback) {
@@ -252,7 +252,7 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_001, TestSiz
             return true;
         }));
 
-    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, extraInfo));
+    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, authTokenBytes));
 }
 
 HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_002, TestSize.Level0)
@@ -262,9 +262,9 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_002, TestSiz
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
 
-    std::vector<uint8_t> badExtraInfo = { 1, 2, 3 };
+    std::vector<uint8_t> badAuthToken = { 1, 2, 3 };
 
-    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, badExtraInfo));
+    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, badAuthToken));
 }
 
 HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_003, TestSize.Level0)
@@ -274,16 +274,19 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_003, TestSiz
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
 
-    Attributes extraInfoAttrs;
+    Attributes authTokenAttrs;
     std::vector<uint8_t> authToken = { 1, 2, 3 };
-    extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
-    std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
+    authTokenAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
+    std::vector<uint8_t> authTokenBytes = authTokenAttrs.Serialize();
 
+    request->needEndDelegateAuth_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetSecurityAgent(),
-        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        CompanionEndDelegateAuth(Field(&CompanionEndDelegateAuthInput::authToken, authTokenBytes), _))
         .WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, extraInfo));
+    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, authTokenBytes));
 }
 
 HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_004, TestSize.Level0)
@@ -293,13 +296,13 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_004, TestSiz
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
 
-    Attributes extraInfoAttrs;
+    Attributes authTokenAttrs;
     std::vector<uint8_t> authToken = { 1, 2, 3 };
-    extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
-    std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
+    authTokenAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
+    std::vector<uint8_t> authTokenBytes = authTokenAttrs.Serialize();
 
     EXPECT_CALL(guard.GetSecurityAgent(),
-        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        CompanionEndDelegateAuth(Field(&CompanionEndDelegateAuthInput::authToken, authTokenBytes), _))
         .WillOnce(Return(ResultCode::SUCCESS));
     // On the failure path the request first tries SendDelegateAuthResult (SendMessage) and, since that
     // fails (resultSent_ stays false), CompleteWithError then sends REQUEST_ABORTED via SendRequestAborted
@@ -309,7 +312,46 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_004, TestSiz
         .WillOnce(Return(false))
         .WillOnce(Return(false));
 
-    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, extraInfo));
+    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, authTokenBytes));
+}
+
+HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_005, TestSize.Level0)
+{
+    MockGuard guard;
+
+    CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
+    auto request = CreateRequest(delegateAuthParam);
+    request->needEndDelegateAuth_ = true;
+
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionEndDelegateAuth(Field(&CompanionEndDelegateAuthInput::resultCode, ResultCode::CANCELED), _))
+        .WillOnce(Return(ResultCode::SUCCESS));
+    ResultCode sentResult = ResultCode::SUCCESS;
+    std::vector<uint8_t> delegateAuthResultExtraInfo;
+    OnMessageReply pendingReply;
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _))
+        .WillOnce(Invoke([&sentResult, &delegateAuthResultExtraInfo, &pendingReply](const std::string &, MessageType,
+                             const Attributes &message, OnMessageReply callback) {
+            int32_t result = static_cast<int32_t>(ResultCode::SUCCESS);
+            EXPECT_TRUE(message.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result));
+            sentResult = static_cast<ResultCode>(result);
+            EXPECT_TRUE(message.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, delegateAuthResultExtraInfo));
+            pendingReply = std::move(callback);
+            return true;
+        }));
+
+    ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::CANCELED, {}));
+
+    EXPECT_EQ(sentResult, ResultCode::CANCELED);
+    EXPECT_TRUE(delegateAuthResultExtraInfo.empty());
+    EXPECT_FALSE(request->needEndDelegateAuth_);
+
+    Attributes replyMessage;
+    EncodeSendDelegateAuthResultReply(SendDelegateAuthResultReply { .result = ResultCode::CANCELED }, replyMessage);
+    ASSERT_NE(pendingReply, nullptr);
+    pendingReply(replyMessage);
+
+    EXPECT_TRUE(request->IsFinished());
 }
 
 HWTEST_F(CompanionDelegateAuthRequestTest, HandleSendDelegateAuthResultReply_001, TestSize.Level0)
@@ -377,14 +419,14 @@ HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_002, TestSize.Level
 HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_003, TestSize.Level0)
 {
     // needEndDelegateAuth_ = true, contextId_ = nullopt
-    // Should call SecurityAgentEndDelegateAuth for cleanup
+    // Should call CancelRequest for cleanup
     MockGuard guard;
 
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
     auto request = CreateRequest(delegateAuthParam);
     request->needEndDelegateAuth_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -392,7 +434,7 @@ HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_003, TestSize.Level
 HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_004, TestSize.Level0)
 {
     // needEndDelegateAuth_ = true AND contextId_ set
-    // Should cancel auth context AND call SecurityAgentEndDelegateAuth for cleanup
+    // Should cancel auth context AND call CancelRequest for cleanup
     MockGuard guard;
 
     CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
@@ -401,14 +443,14 @@ HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_004, TestSize.Level
     request->needEndDelegateAuth_ = true;
 
     EXPECT_CALL(guard.GetUserAuthAdapter(), CancelAuthentication(_)).WillOnce(Return(ResultCode::SUCCESS));
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
 
 HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_005, TestSize.Level0)
 {
-    // needEndDelegateAuth_ = true, SecurityAgentEndDelegateAuth returns error
+    // needEndDelegateAuth_ = true, CancelRequest returns error
     // Should still complete without crash
     MockGuard guard;
 
@@ -416,7 +458,22 @@ HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_005, TestSize.Level
     auto request = CreateRequest(delegateAuthParam);
     request->needEndDelegateAuth_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+
+    ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
+}
+
+HWTEST_F(CompanionDelegateAuthRequestTest, CompleteWithError_CallsCancelRequest, TestSize.Level0)
+{
+    // needEndDelegateAuth_ = true → cancel goes through CancelRequest, not CompanionEndDelegateAuth
+    MockGuard guard;
+
+    CompanionDelegateAuthParam delegateAuthParam = { .remoteTokenId = 0 };
+    auto request = CreateRequest(delegateAuthParam);
+    request->needEndDelegateAuth_ = true;
+
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(1).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).Times(0);
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -559,13 +616,13 @@ HWTEST_F(CompanionDelegateAuthRequestTest, ShouldCancelOnNewRequest_001, TestSiz
 
     // Different device (nullopt) should not preempt
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_DELEGATE_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 
     // Same device should preempt
     auto newRequest2 = std::make_shared<MockIRequest>(RequestType::COMPANION_DELEGATE_AUTH_REQUEST);
     newRequest2->SetPeerDeviceKey(HOST_DEVICE_KEY);
-    result = request->ShouldCancelOnNewRequest(*newRequest2, 0);
+    result = request->ShouldCancelOnNewRequest(*newRequest2);
     EXPECT_TRUE(result);
 }
 
@@ -577,7 +634,7 @@ HWTEST_F(CompanionDelegateAuthRequestTest, ShouldCancelOnNewRequest_002, TestSiz
     auto request = CreateRequest(delegateAuthParam);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

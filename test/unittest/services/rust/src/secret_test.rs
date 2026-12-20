@@ -147,6 +147,42 @@ fn secret_box_try_from_vec_wipes_oversized_allocation_test() {
     assert_eq!(probe::take(), 1);
 }
 
+// The SK birth path: the engine hands over a SecretVec and the box copies out of it.
+#[test]
+fn secret_box_try_from_secret_vec_error_wipes_source_test() {
+    let _guard = ut_registry_guard!();
+    for len in [0, SHARE_KEY_LEN - 1, SHARE_KEY_LEN + 1] {
+        let mut bytes = vec![0x42; SHARE_KEY_LEN.max(len)];
+        bytes.truncate(len);
+        probe::take();
+        assert!(SecretBox32::try_from(SecretVec::from(bytes)).is_err());
+        assert_eq!(probe::take(), 1);
+    }
+}
+
+#[test]
+fn secret_box_try_from_secret_vec_wipes_exact_allocation_test() {
+    let bytes = SecretVec::from(vec![0x42; SHARE_KEY_LEN]);
+    probe::take();
+    let key = SecretBox32::try_from(bytes).unwrap();
+    assert_eq!(probe::take(), 1);
+    assert_eq!(key.as_slice(), &[0x42; SHARE_KEY_LEN]);
+    drop(key);
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
+fn secret_box_try_from_secret_vec_wipes_oversized_allocation_test() {
+    let mut bytes = vec![0x42; SHARE_KEY_LEN * 2];
+    bytes.truncate(SHARE_KEY_LEN);
+    probe::take();
+    let key = SecretBox32::try_from(SecretVec::from(bytes)).unwrap();
+    assert_eq!(probe::take(), 1);
+    assert_eq!(key.as_slice(), &[0x42; SHARE_KEY_LEN]);
+    drop(key);
+    assert_eq!(probe::take(), 1);
+}
+
 #[test]
 fn secret_vec_from_slice_copies_test() {
     let mut source = [0x42; SHARE_KEY_LEN];

@@ -115,12 +115,12 @@ HWTEST_F(HostBindingTest, Create_001, TestSize.Level0)
     EXPECT_CALL(crossDeviceMgr, SubscribeDeviceStatus(_, _, _)).WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(crossDeviceMgr, SubscribeIsAuthMaintainActive(_)).WillOnce(Return(ByMove(MakeSubscription())));
 
-    auto binding = HostBinding::Create(persistedStatus);
+    auto hostBinding = HostBinding::Create(persistedStatus);
 
-    EXPECT_NE(nullptr, binding);
-    EXPECT_EQ(UINT32_12345, binding->GetBindingId());
-    EXPECT_EQ(INT32_100, binding->GetCompanionUserKey().userId);
-    EXPECT_EQ("test_device_id", binding->GetHostDeviceKey().deviceId);
+    EXPECT_NE(nullptr, hostBinding);
+    EXPECT_EQ(UINT32_12345, hostBinding->GetBindingId());
+    EXPECT_EQ(INT32_100, hostBinding->GetCompanionUserKey().userId);
+    EXPECT_EQ("test_device_id", hostBinding->GetHostDeviceKey().deviceId);
 }
 
 HWTEST_F(HostBindingTest, Create_002, TestSize.Level0)
@@ -164,9 +164,9 @@ HWTEST_F(HostBindingTest, Create_002, TestSize.Level0)
 
     EXPECT_CALL(crossDeviceMgr, SubscribeDeviceStatus(_, _, _)).WillOnce(Return(nullptr));
 
-    auto binding = HostBinding::Create(persistedStatus);
+    auto hostBinding = HostBinding::Create(persistedStatus);
 
-    EXPECT_EQ(nullptr, binding);
+    EXPECT_EQ(nullptr, hostBinding);
 }
 
 HWTEST_F(HostBindingTest, Create_003, TestSize.Level0)
@@ -211,9 +211,9 @@ HWTEST_F(HostBindingTest, Create_003, TestSize.Level0)
     EXPECT_CALL(crossDeviceMgr, SubscribeDeviceStatus(_, _, _)).WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(crossDeviceMgr, SubscribeIsAuthMaintainActive(_)).WillOnce(Return(nullptr));
 
-    auto binding = HostBinding::Create(persistedStatus);
+    auto hostBinding = HostBinding::Create(persistedStatus);
 
-    EXPECT_EQ(nullptr, binding);
+    EXPECT_EQ(nullptr, hostBinding);
 }
 
 HWTEST_F(HostBindingTest, HandleDeviceStatusChanged_001, TestSize.Level0)
@@ -255,16 +255,16 @@ HWTEST_F(HostBindingTest, HandleDeviceStatusChanged_001, TestSize.Level0)
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
     DeviceKey deviceKey = persistedStatus.hostDeviceKey;
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     auto deviceStatus = MakeDeviceStatus(deviceKey, true);
     std::vector<DeviceStatus> statusList { deviceStatus };
     ON_CALL(crossDeviceMgr, IsPhysicalOnline(_)).WillByDefault(Return(true));
-    binding->HandleDeviceStatusChanged(statusList);
+    hostBinding->HandleDeviceStatusChanged(statusList);
 
-    EXPECT_TRUE(binding->isHostPhysicalOnline_);
-    EXPECT_EQ("TestDevice", binding->GetStatus().hostDeviceStatus.deviceName);
+    EXPECT_TRUE(hostBinding->isHostPhysicalOnline_);
+    EXPECT_EQ("TestDevice", hostBinding->GetStatus().hostDeviceStatus.deviceName);
 }
 
 HWTEST_F(HostBindingTest, HandleDeviceStatusChanged_002, TestSize.Level0)
@@ -306,16 +306,16 @@ HWTEST_F(HostBindingTest, HandleDeviceStatusChanged_002, TestSize.Level0)
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
     DeviceKey deviceKey = persistedStatus.hostDeviceKey;
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->isHostPhysicalOnline_ = true;
+    hostBinding->isHostPhysicalOnline_ = true;
 
     ON_CALL(crossDeviceMgr, IsPhysicalOnline(_)).WillByDefault(Return(false));
     std::vector<DeviceStatus> emptyStatusList;
-    binding->HandleDeviceStatusChanged(emptyStatusList);
+    hostBinding->HandleDeviceStatusChanged(emptyStatusList);
 
-    EXPECT_FALSE(binding->isHostPhysicalOnline_);
+    EXPECT_FALSE(hostBinding->isHostPhysicalOnline_);
 }
 
 // The host device is subscribed without sync, so it is absent from the synced-only reported list
@@ -353,17 +353,17 @@ HWTEST_F(HostBindingTest, HandleDeviceStatusChanged_003, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->status_.isTokenValid = true;
+    hostBinding->status_.isTokenValid = true;
 
     ON_CALL(crossDeviceMgr, IsPhysicalOnline(_)).WillByDefault(Return(true));
     std::vector<DeviceStatus> emptyStatusList;
-    binding->HandleDeviceStatusChanged(emptyStatusList);
+    hostBinding->HandleDeviceStatusChanged(emptyStatusList);
 
-    EXPECT_TRUE(binding->isHostPhysicalOnline_);
-    EXPECT_TRUE(binding->GetStatus().isTokenValid);
+    EXPECT_TRUE(hostBinding->isHostPhysicalOnline_);
+    EXPECT_TRUE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, HandleHostDeviceStatusUpdate_001, TestSize.Level0)
@@ -405,18 +405,18 @@ HWTEST_F(HostBindingTest, HandleHostDeviceStatusUpdate_001, TestSize.Level0)
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
     DeviceKey deviceKey = persistedStatus.hostDeviceKey;
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     auto deviceStatus = MakeDeviceStatus(deviceKey, true);
-    binding->HandleHostDeviceStatusUpdate(deviceStatus);
+    hostBinding->HandleHostDeviceStatusUpdate(deviceStatus);
 
     // The report is stored verbatim, isOnline included (it mirrors the sync state); the binding's
     // own online decision lives in isHostPhysicalOnline_ and is not taken over.
-    auto status = binding->GetStatus();
+    auto status = hostBinding->GetStatus();
     EXPECT_TRUE(status.hostDeviceStatus.isOnline);
     EXPECT_EQ("TestDevice", status.hostDeviceStatus.deviceName);
-    EXPECT_FALSE(binding->isHostPhysicalOnline_);
+    EXPECT_FALSE(hostBinding->isHostPhysicalOnline_);
 }
 
 HWTEST_F(HostBindingTest, HandleHostDeviceOffline_001, TestSize.Level0)
@@ -457,16 +457,16 @@ HWTEST_F(HostBindingTest, HandleHostDeviceOffline_001, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->isHostPhysicalOnline_ = true;
-    binding->status_.isTokenValid = true;
+    hostBinding->isHostPhysicalOnline_ = true;
+    hostBinding->status_.isTokenValid = true;
 
-    binding->HandleHostDeviceOffline();
+    hostBinding->HandleHostDeviceOffline();
 
-    EXPECT_FALSE(binding->isHostPhysicalOnline_);
-    EXPECT_FALSE(binding->GetStatus().isTokenValid);
+    EXPECT_FALSE(hostBinding->isHostPhysicalOnline_);
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, HandleHostDeviceOffline_002, TestSize.Level0)
@@ -507,14 +507,14 @@ HWTEST_F(HostBindingTest, HandleHostDeviceOffline_002, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->isHostPhysicalOnline_ = false;
+    hostBinding->isHostPhysicalOnline_ = false;
 
-    binding->HandleHostDeviceOffline();
+    hostBinding->HandleHostDeviceOffline();
 
-    EXPECT_FALSE(binding->isHostPhysicalOnline_);
+    EXPECT_FALSE(hostBinding->isHostPhysicalOnline_);
 }
 
 HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_001, TestSize.Level0)
@@ -555,12 +555,12 @@ HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_001, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->HandleAuthMaintainActiveChanged(true);
+    hostBinding->HandleAuthMaintainActiveChanged(true);
 
-    EXPECT_TRUE(binding->GetStatus().localAuthMaintainActive);
+    EXPECT_TRUE(hostBinding->GetStatus().localAuthMaintainActive);
 }
 
 HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_002, TestSize.Level0)
@@ -605,17 +605,17 @@ HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_002, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->status_.localAuthMaintainActive = true;
-    binding->status_.isTokenValid = true;
-    binding->status_.hostDeviceStatus.atlRevokeDelayMs = 0;
+    hostBinding->status_.localAuthMaintainActive = true;
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->status_.hostDeviceStatus.atlRevokeDelayMs = 0;
 
-    binding->HandleAuthMaintainActiveChanged(false);
+    hostBinding->HandleAuthMaintainActiveChanged(false);
 
-    EXPECT_FALSE(binding->GetStatus().localAuthMaintainActive);
-    EXPECT_FALSE(binding->GetStatus().isTokenValid);
+    EXPECT_FALSE(hostBinding->GetStatus().localAuthMaintainActive);
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_003, TestSize.Level0)
@@ -656,14 +656,14 @@ HWTEST_F(HostBindingTest, HandleAuthMaintainActiveChanged_003, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->status_.localAuthMaintainActive = true;
+    hostBinding->status_.localAuthMaintainActive = true;
 
-    binding->HandleAuthMaintainActiveChanged(true);
+    hostBinding->HandleAuthMaintainActiveChanged(true);
 
-    EXPECT_TRUE(binding->GetStatus().localAuthMaintainActive);
+    EXPECT_TRUE(hostBinding->GetStatus().localAuthMaintainActive);
 }
 
 HWTEST_F(HostBindingTest, SetTokenValid_001, TestSize.Level0)
@@ -704,12 +704,12 @@ HWTEST_F(HostBindingTest, SetTokenValid_001, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->SetTokenValid(true, "unknown");
+    hostBinding->SetTokenValid(true, "unknown");
 
-    EXPECT_TRUE(binding->GetStatus().isTokenValid);
+    EXPECT_TRUE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, SetTokenValid_002, TestSize.Level0)
@@ -750,15 +750,15 @@ HWTEST_F(HostBindingTest, SetTokenValid_002, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _)).WillOnce(Return(nullptr));
 
-    binding->status_.isTokenValid = true;
-    binding->SetTokenValid(false, "unknown");
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->SetTokenValid(false, "unknown");
 
-    EXPECT_FALSE(binding->GetStatus().isTokenValid);
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, SetTokenValid_003, TestSize.Level0)
@@ -799,8 +799,8 @@ HWTEST_F(HostBindingTest, SetTokenValid_003, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillOnce(Invoke(
@@ -809,10 +809,10 @@ HWTEST_F(HostBindingTest, SetTokenValid_003, TestSize.Level0)
             }));
     EXPECT_CALL(requestMgr, Start(_)).WillOnce(Return(false));
 
-    binding->status_.isTokenValid = true;
-    binding->SetTokenValid(false, "unknown");
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->SetTokenValid(false, "unknown");
 
-    EXPECT_FALSE(binding->GetStatus().isTokenValid);
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, SetTokenValid_004, TestSize.Level0)
@@ -853,8 +853,8 @@ HWTEST_F(HostBindingTest, SetTokenValid_004, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillOnce(Invoke(
@@ -863,10 +863,10 @@ HWTEST_F(HostBindingTest, SetTokenValid_004, TestSize.Level0)
             }));
     EXPECT_CALL(requestMgr, Start(_)).WillOnce(Return(true));
 
-    binding->status_.isTokenValid = true;
-    binding->SetTokenValid(false, "unknown");
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->SetTokenValid(false, "unknown");
 
-    EXPECT_FALSE(binding->GetStatus().isTokenValid);
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, SetTokenValid_005, TestSize.Level0)
@@ -907,14 +907,138 @@ HWTEST_F(HostBindingTest, SetTokenValid_005, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->SetTokenValid(true, "unknown");
+    hostBinding->SetTokenValid(true, "unknown");
 
     RelativeTimer::GetInstance().ExecuteAll();
 
-    EXPECT_TRUE(binding->GetStatus().isTokenValid);
+    EXPECT_TRUE(hostBinding->GetStatus().isTokenValid);
+}
+
+HWTEST_F(HostBindingTest, SetTokenValid_006, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto &crossDeviceMgr = guard.GetCrossDeviceCommManager();
+    EXPECT_CALL(crossDeviceMgr, SubscribeDeviceStatus(_, _, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(crossDeviceMgr, SubscribeIsAuthMaintainActive(_))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    ON_CALL(crossDeviceMgr, GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
+    ON_CALL(crossDeviceMgr, GetAllDeviceStatus(_)).WillByDefault(Return(std::vector<DeviceStatus> {}));
+    ON_CALL(crossDeviceMgr, IsAuthMaintainActive()).WillByDefault(Return(true));
+
+    auto &companionMgr = guard.GetCompanionManager();
+    CompanionStatus mockCompanionStatus = {};
+    mockCompanionStatus.templateId = UINT32_12345;
+    mockCompanionStatus.hostUserKey.userId = INT32_100;
+    mockCompanionStatus.companionDeviceStatus.deviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
+    mockCompanionStatus.companionDeviceStatus.deviceKey.deviceId = "test_device_id";
+    mockCompanionStatus.companionDeviceStatus.deviceKey.deviceUserId = INT32_200;
+    mockCompanionStatus.companionDeviceStatus.deviceName = "test_device";
+    mockCompanionStatus.companionDeviceStatus.deviceUserName = "test_user";
+    mockCompanionStatus.isValid = true;
+    mockCompanionStatus.tokenAuthAtl = std::nullopt;
+    ON_CALL(companionMgr, GetCompanionStatus(_, _)).WillByDefault(Return(mockCompanionStatus));
+    ON_CALL(companionMgr, SetCompanionTokenAuthAtl(_, _, _)).WillByDefault(Return(true));
+
+    auto &requestFactory = guard.GetRequestFactory();
+    ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _)).WillByDefault(Return(nullptr));
+    auto resyncRequest = std::make_shared<MockIRequest>();
+    ON_CALL(requestFactory, CreateCompanionRequestResyncRequest(_, _)).WillByDefault(Return(resyncRequest));
+
+    auto &requestMgr = guard.GetRequestManager();
+    ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
+
+    auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+
+    // Two genuine invalidations (re-enable between them) each fire the full revoke+request sequence;
+    // a redundant SetTokenValid(false) with unchanged state fires nothing.
+    EXPECT_CALL(guard.GetSecurityAgent(), CompanionRevokeToken(_)).Times(2).WillRepeatedly(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
+        .Times(2)
+        .WillRepeatedly(Invoke(
+            [](const UserKey &companionUserKey, const DeviceKey &hostDeviceKey, const std::string &triggerReason) {
+                return std::make_shared<CompanionRevokeTokenRequest>(companionUserKey, hostDeviceKey, triggerReason);
+            }));
+    EXPECT_CALL(requestMgr, Start(_)).Times(2).WillRepeatedly(Return(true));
+
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->SetTokenValid(false, "unknown");
+    hostBinding->SetTokenValid(true, "unknown");
+    hostBinding->SetTokenValid(false, "host binding destroyed");
+
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
+}
+
+HWTEST_F(HostBindingTest, SetTokenValid_007, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto &crossDeviceMgr = guard.GetCrossDeviceCommManager();
+    EXPECT_CALL(crossDeviceMgr, SubscribeDeviceStatus(_, _, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(crossDeviceMgr, SubscribeIsAuthMaintainActive(_))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    ON_CALL(crossDeviceMgr, GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
+    ON_CALL(crossDeviceMgr, GetAllDeviceStatus(_)).WillByDefault(Return(std::vector<DeviceStatus> {}));
+    ON_CALL(crossDeviceMgr, IsAuthMaintainActive()).WillByDefault(Return(true));
+
+    auto &companionMgr = guard.GetCompanionManager();
+    CompanionStatus mockCompanionStatus = {};
+    mockCompanionStatus.templateId = UINT32_12345;
+    mockCompanionStatus.hostUserKey.userId = INT32_100;
+    mockCompanionStatus.companionDeviceStatus.deviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
+    mockCompanionStatus.companionDeviceStatus.deviceKey.deviceId = "test_device_id";
+    mockCompanionStatus.companionDeviceStatus.deviceKey.deviceUserId = INT32_200;
+    mockCompanionStatus.companionDeviceStatus.deviceName = "test_device";
+    mockCompanionStatus.companionDeviceStatus.deviceUserName = "test_user";
+    mockCompanionStatus.isValid = true;
+    mockCompanionStatus.tokenAuthAtl = std::nullopt;
+    ON_CALL(companionMgr, GetCompanionStatus(_, _)).WillByDefault(Return(mockCompanionStatus));
+    ON_CALL(companionMgr, SetCompanionTokenAuthAtl(_, _, _)).WillByDefault(Return(true));
+
+    auto &requestFactory = guard.GetRequestFactory();
+    ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _)).WillByDefault(Return(nullptr));
+    auto resyncRequest = std::make_shared<MockIRequest>();
+    ON_CALL(requestFactory, CreateCompanionRequestResyncRequest(_, _)).WillByDefault(Return(resyncRequest));
+
+    auto &requestMgr = guard.GetRequestManager();
+    ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
+
+    auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+
+    // A failed local revoke must not suppress the REVOKE_TOKEN notification: the host is still told to
+    // release its binding-side state, and a later invalidation retries the revoke.
+    EXPECT_CALL(guard.GetSecurityAgent(), CompanionRevokeToken(_))
+        .Times(2)
+        .WillRepeatedly(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
+        .Times(2)
+        .WillRepeatedly(Invoke(
+            [](const UserKey &companionUserKey, const DeviceKey &hostDeviceKey, const std::string &triggerReason) {
+                return std::make_shared<CompanionRevokeTokenRequest>(companionUserKey, hostDeviceKey, triggerReason);
+            }));
+    EXPECT_CALL(requestMgr, Start(_)).Times(2).WillRepeatedly(Return(true));
+
+    hostBinding->status_.isTokenValid = true;
+    hostBinding->SetTokenValid(false, "unknown");
+
+    // The re-enable + second invalidation goes through the full revoke+notify sequence again.
+    hostBinding->SetTokenValid(true, "unknown");
+    hostBinding->SetTokenValid(false, "auth maintain inactive");
+
+    EXPECT_FALSE(hostBinding->GetStatus().isTokenValid);
 }
 
 HWTEST_F(HostBindingTest, Destructor_001, TestSize.Level0)
@@ -954,12 +1078,12 @@ HWTEST_F(HostBindingTest, Destructor_001, TestSize.Level0)
     ON_CALL(requestMgr, Start(_)).WillByDefault(Return(true));
 
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    binding->status_.isTokenValid = true;
+    hostBinding->status_.isTokenValid = true;
 
-    binding.reset();
+    hostBinding.reset();
 }
 
 // HostBinding propagates companionSubProfileId from persisted status
@@ -1002,10 +1126,10 @@ HWTEST_F(HostBindingTest, Create_PropagatesCompanionSubProfileId, TestSize.Level
     auto persistedStatus = MakePersistedStatus(UINT32_12345, INT32_100, "test_device_id", INT32_200);
     persistedStatus.companionUserKey.subProfileId = 42;
 
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    EXPECT_EQ(binding->GetCompanionUserKey().subProfileId, 42);
+    EXPECT_EQ(hostBinding->GetCompanionUserKey().subProfileId, 42);
 }
 
 } // namespace

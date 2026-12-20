@@ -23,6 +23,7 @@
 #include "host_mix_auth_request.h"
 #include "host_single_mix_auth_request.h"
 #include "host_token_auth_request.h"
+#include "iam_para2str.h"
 #include "service_common.h"
 #include "task_runner_manager.h"
 
@@ -532,7 +533,7 @@ HWTEST_F(HostMixAuthRequestTest, ShouldCancelOnNewRequest_001, TestSize.Level0)
 
     // HostMixAuthRequest does not preempt on any request type
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_MIX_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -546,7 +547,7 @@ HWTEST_F(HostMixAuthRequestTest, ShouldCancelOnNewRequest_002, TestSize.Level0)
     auto request = std::make_shared<HostMixAuthRequest>(params, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -580,7 +581,7 @@ HWTEST_F(HostMixAuthRequestTest, Start_WithTokenId, TestSize.Level0)
     CompanionStatus validStatus = { .isValid = true };
     EXPECT_CALL(guard.GetCompanionManager(), GetCompanionStatus(TEMPLATE_ID)).WillRepeatedly(Return(validStatus));
 
-    EXPECT_CALL(guard.GetMiscManager(), GetDeviceDeviceSelectResult(_, _, _))
+    EXPECT_CALL(guard.GetMiscManager(), GetDeviceSelectResult(_, _, _))
         .WillOnce([](uint32_t tokenId, SelectPurpose purpose, DeviceSelectResultHandler &&handler) {
             handler({}, std::nullopt);
             return true;
@@ -621,8 +622,7 @@ HWTEST_F(HostMixAuthRequestTest, HandleDeviceSelectResult_NotSyncedButPhysicalOn
 
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
-    EXPECT_CALL(guard.GetMiscManager(),
-        GetDeviceDeviceSelectResult(Eq(TOKEN_ID), Eq(SelectPurpose::SELECT_AUTH_DEVICE), _))
+    EXPECT_CALL(guard.GetMiscManager(), GetDeviceSelectResult(Eq(TOKEN_ID), Eq(SelectPurpose::SELECT_AUTH_DEVICE), _))
         .WillOnce([](uint32_t tokenId, SelectPurpose purpose, DeviceSelectResultHandler &&handler) {
             handler({ SELECTED_DEVICE_KEY }, std::nullopt);
             return true;
@@ -636,7 +636,8 @@ HWTEST_F(HostMixAuthRequestTest, HandleDeviceSelectResult_NotSyncedButPhysicalOn
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_FALSE(*callbackCalled);
-    EXPECT_EQ(request->selectedDevices_, std::vector<DeviceKey> { SELECTED_DEVICE_KEY });
+    EXPECT_EQ(request->desc_.deviceIdList_,
+        std::vector<std::string> { GetTruncatedString(SELECTED_DEVICE_KEY.deviceId) });
 }
 
 // Device selection: selected device not physical online is filtered out with NO_VALID_CREDENTIAL.
@@ -667,8 +668,7 @@ HWTEST_F(HostMixAuthRequestTest, HandleDeviceSelectResult_PhysicalOfflineFiltere
 
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(false));
 
-    EXPECT_CALL(guard.GetMiscManager(),
-        GetDeviceDeviceSelectResult(Eq(TOKEN_ID), Eq(SelectPurpose::SELECT_AUTH_DEVICE), _))
+    EXPECT_CALL(guard.GetMiscManager(), GetDeviceSelectResult(Eq(TOKEN_ID), Eq(SelectPurpose::SELECT_AUTH_DEVICE), _))
         .WillOnce([](uint32_t tokenId, SelectPurpose purpose, DeviceSelectResultHandler &&handler) {
             handler({ SELECTED_DEVICE_KEY }, std::nullopt);
             return true;
@@ -681,7 +681,7 @@ HWTEST_F(HostMixAuthRequestTest, HandleDeviceSelectResult_PhysicalOfflineFiltere
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*callbackCalled);
     EXPECT_EQ(*callbackResult, ResultCode::NO_VALID_CREDENTIAL);
-    EXPECT_TRUE(request->selectedDevices_.empty());
+    EXPECT_TRUE(request->desc_.deviceIdList_.empty());
 }
 
 HWTEST_F(HostMixAuthRequestTest, CompleteWithSuccess_WithAuthScene, TestSize.Level0)

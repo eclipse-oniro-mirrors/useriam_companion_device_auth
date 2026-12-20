@@ -35,10 +35,10 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 HostIssueTokenRequest::HostIssueTokenRequest(const UserKey &hostUserKey, TemplateId templateId,
-    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg, const DeviceKey &companionDeviceKey)
+    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage, const DeviceKey &companionDeviceKey)
     : OutboundRequest(RequestType::HOST_ISSUE_TOKEN_REQUEST, ConnectionMode::BACKGROUND, 0, DEFAULT_REQUEST_TIMEOUT_MS),
       hostUserKey_(hostUserKey),
-      fwkUnlockMsg_(fwkUnlockMsg)
+      fwkUnlockMessage_(fwkUnlockMessage)
 {
     templateId_ = templateId;
     SetPeerDeviceKey(companionDeviceKey);
@@ -75,11 +75,15 @@ bool HostIssueTokenRequest::OnStart(ErrorGuard &errorGuard)
     }
 
     const DeviceKey &companionDeviceKey = companionStatus->companionDeviceStatus.deviceKey;
-    if (!EnsureCompanionAuthMaintainActive(companionDeviceKey, errorGuard)) {
-        return false;
-    }
+    bool subscribeAuthMaintainRet = BaseRequest::CheckAndSubscribeAuthMaintainActive(companionDeviceKey,
+        SyncDemand::BACKGROUND, [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            self->HandlePeerDeviceStatusChanged(deviceStatusList);
+        });
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), subscribeAuthMaintainRet, false);
 
-    if (TryRefreshToken(*companionStatus, errorGuard)) {
+    if (TryCompleteWithRefreshedToken(*companionStatus, errorGuard)) {
         return true;
     }
 
@@ -101,16 +105,16 @@ void HostIssueTokenRequest::OnConnected()
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
-    HostPreIssueToken();
+    SendPreIssueToken();
 }
 
-void HostIssueTokenRequest::HostPreIssueToken()
+void HostIssueTokenRequest::SendPreIssueToken()
 {
     ENSURE_OR_RETURN_DESC(GetDescription(), templateId_.has_value());
     HostPreIssueTokenInput input = {};
     input.requestId = GetRequestId();
     input.templateId = *templateId_;
-    input.fwkUnlockMsg = fwkUnlockMsg_;
+    input.fwkUnlockMessage = fwkUnlockMessage_;
     HostPreIssueTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().HostPreIssueToken(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -120,7 +124,7 @@ void HostIssueTokenRequest::HostPreIssueToken()
     }
     needCancelIssueToken_ = true;
 
-    bool sendRet = SendPreIssueTokenRequest(output.preIssueTokenRequest);
+    bool sendRet = SendPreIssueTokenRequest(output.secMessage);
     if (!sendRet) {
         IAM_LOGE("%{public}s SendPreIssueTokenRequest failed", GetDescription());
         CompleteWithError(ResultCode::COMMUNICATION_ERROR);
@@ -128,25 +132,17 @@ void HostIssueTokenRequest::HostPreIssueToken()
     }
 }
 
-bool HostIssueTokenRequest::SendPreIssueTokenRequest(const std::vector<uint8_t> &preIssueTokenRequest)
+bool HostIssueTokenRequest::SendPreIssueTokenRequest(const std::vector<uint8_t> &preIssueTokenRequestSecMessage)
 {
-    DeviceKey hostDeviceKey = {};
-    auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), false);
-    hostDeviceKey = localDeviceKey.value();
-    hostDeviceKey.deviceUserId = hostUserKey_.userId;
-    hostDeviceKey.deviceSubProfileId = hostUserKey_.subProfileId;
+    auto hostDeviceKey = BuildHostDeviceKey(hostUserKey_);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), hostDeviceKey.has_value(), false);
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), false);
-    PreIssueTokenRequest requestMsg = { .hostDeviceKey = hostDeviceKey,
-        .companionUserKey = UserKey { peerDeviceKey->deviceUserId, peerDeviceKey->deviceSubProfileId },
-        .extraInfo = preIssueTokenRequest };
-    Attributes request = {};
-    EncodePreIssueTokenRequest(requestMsg, request);
-    eventCollector_.EnterWait(HostIssueTokenStages::WAIT_PRE_ISSUE_TOKEN_REPLY);
-
-    bool sendRet = SendMessage(MessageType::PRE_ISSUE_TOKEN, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &message) {
+    PreIssueTokenRequest requestMsg = { .hostDeviceKey = *hostDeviceKey,
+        .companionUserKey = peerDeviceKey->AsUserKey(),
+        .secMessage = preIssueTokenRequestSecMessage };
+    bool sendRet = SendRequest(MessageType::PRE_ISSUE_TOKEN, HostIssueTokenStages::WAIT_PRE_ISSUE_TOKEN_REPLY,
+        requestMsg, &EncodePreIssueTokenRequest, [weakSelf = weak_from_this()](const Attributes &message) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandlePreIssueTokenReply(message);
@@ -182,7 +178,7 @@ void HostIssueTokenRequest::HandlePreIssueTokenReply(const Attributes &message)
     HostBeginIssueTokenInput input = {};
     input.requestId = GetRequestId();
     input.secureProtocolId = secureProtocolId_;
-    input.preIssueTokenReply = reply.extraInfo;
+    input.secMessage = reply.secMessage;
     HostBeginIssueTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().HostBeginIssueToken(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -190,7 +186,7 @@ void HostIssueTokenRequest::HandlePreIssueTokenReply(const Attributes &message)
         errorGuard.UpdateErrorCode(ret);
         return;
     }
-    bool sendRet = SendIssueTokenRequest(output.issueTokenRequest);
+    bool sendRet = SendIssueTokenRequest(output.secMessage);
     if (!sendRet) {
         IAM_LOGE("%{public}s SendIssueTokenRequest failed", GetDescription());
         errorGuard.UpdateErrorCode(ResultCode::COMMUNICATION_ERROR);
@@ -199,25 +195,17 @@ void HostIssueTokenRequest::HandlePreIssueTokenReply(const Attributes &message)
     errorGuard.Cancel();
 }
 
-bool HostIssueTokenRequest::SendIssueTokenRequest(const std::vector<uint8_t> &issueTokenRequest)
+bool HostIssueTokenRequest::SendIssueTokenRequest(const std::vector<uint8_t> &issueTokenRequestSecMessage)
 {
-    DeviceKey hostDeviceKey = {};
-    auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), false);
-    hostDeviceKey = localDeviceKey.value();
-    hostDeviceKey.deviceUserId = hostUserKey_.userId;
-    hostDeviceKey.deviceSubProfileId = hostUserKey_.subProfileId;
+    auto hostDeviceKey = BuildHostDeviceKey(hostUserKey_);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), hostDeviceKey.has_value(), false);
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), false);
-    IssueTokenRequest requestMsg = { .hostDeviceKey = hostDeviceKey,
-        .companionUserKey = UserKey { peerDeviceKey->deviceUserId, peerDeviceKey->deviceSubProfileId },
-        .extraInfo = issueTokenRequest };
-    Attributes request = {};
-    EncodeIssueTokenRequest(requestMsg, request);
-    eventCollector_.EnterWait(HostIssueTokenStages::WAIT_ISSUE_TOKEN_REPLY);
-
-    bool sendRet = SendMessage(MessageType::ISSUE_TOKEN, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &message) {
+    IssueTokenRequest requestMsg = { .hostDeviceKey = *hostDeviceKey,
+        .companionUserKey = peerDeviceKey->AsUserKey(),
+        .secMessage = issueTokenRequestSecMessage };
+    bool sendRet = SendRequest(MessageType::ISSUE_TOKEN, HostIssueTokenStages::WAIT_ISSUE_TOKEN_REPLY, requestMsg,
+        &EncodeIssueTokenRequest, [weakSelf = weak_from_this()](const Attributes &message) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandleIssueTokenReply(message);
@@ -229,12 +217,12 @@ bool HostIssueTokenRequest::SendIssueTokenRequest(const std::vector<uint8_t> &is
     return true;
 }
 
-ResultCode HostIssueTokenRequest::SecurityAgentEndIssueToken(const std::vector<uint8_t> &issueTokenReply, Atl &atl)
+ResultCode HostIssueTokenRequest::CallHostEndIssueToken(const std::vector<uint8_t> &issueTokenReplySecMessage, Atl &atl)
 {
     HostEndIssueTokenInput input = {};
     input.requestId = GetRequestId();
     input.secureProtocolId = secureProtocolId_;
-    input.issueTokenReply = issueTokenReply;
+    input.secMessage = issueTokenReplySecMessage;
     HostEndIssueTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().HostEndIssueToken(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -267,7 +255,7 @@ void HostIssueTokenRequest::HandleIssueTokenReply(const Attributes &message)
         return;
     }
     Atl atl = 0;
-    ResultCode ret = SecurityAgentEndIssueToken(reply.extraInfo, atl);
+    ResultCode ret = CallHostEndIssueToken(reply.secMessage, atl);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s HostEndIssueToken failed ret=%{public}d", GetDescription(), ret);
         errorGuard.UpdateErrorCode(ret);
@@ -276,9 +264,11 @@ void HostIssueTokenRequest::HandleIssueTokenReply(const Attributes &message)
     needCancelIssueToken_ = false;
     eventCollector_.SetAtl(atl);
     ENSURE_OR_RETURN_DESC(GetDescription(), templateId_.has_value());
-    bool setTokenAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, atl);
-    if (!setTokenAtlRet) {
+    bool setTokenAuthAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, atl);
+    if (!setTokenAuthAtlRet) {
         IAM_LOGE("%{public}s SetCompanionTokenAuthAtl failed", GetDescription());
+        errorGuard.UpdateErrorCode(ResultCode::GENERAL_ERROR);
+        return;
     }
     errorGuard.Cancel();
     CompleteWithSuccess();
@@ -294,24 +284,20 @@ bool HostIssueTokenRequest::RequireSyncedDevice() const
     return true;
 }
 
-void HostIssueTokenRequest::Destroy()
-{
-    deviceStatusSubscription_.reset();
-    OutboundRequest::Destroy();
-}
-
-bool HostIssueTokenRequest::TryRefreshToken(const CompanionStatus &companionStatus, ErrorGuard &errorGuard)
+bool HostIssueTokenRequest::TryCompleteWithRefreshedToken(const CompanionStatus &companionStatus,
+    ErrorGuard &errorGuard)
 {
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), templateId_.has_value(), false);
-    if (!companionStatus.companionDeviceStatus.refreshToken || !companionStatus.tokenAuthAtl.has_value()) {
-        IAM_LOGI("%{public}s skip token refresh: refreshToken=%{public}d, hasTokenAuthAtl=%{public}d", GetDescription(),
-            companionStatus.companionDeviceStatus.refreshToken, companionStatus.tokenAuthAtl.has_value());
+    if (!companionStatus.companionDeviceStatus.isTokenRefreshEnabled || !companionStatus.tokenAuthAtl.has_value()) {
+        IAM_LOGI("%{public}s skip token refresh: isTokenRefreshEnabled=%{public}d, hasTokenAuthAtl=%{public}d",
+            GetDescription(), companionStatus.companionDeviceStatus.isTokenRefreshEnabled,
+            companionStatus.tokenAuthAtl.has_value());
         return false;
     }
 
     HostRefreshTokenInput input = {};
     input.templateId = *templateId_;
-    input.fwkMsg = fwkUnlockMsg_;
+    input.fwkUnlockMessage = fwkUnlockMessage_;
     HostRefreshTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().HostRefreshToken(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -325,34 +311,10 @@ bool HostIssueTokenRequest::TryRefreshToken(const CompanionStatus &companionStat
 
     IAM_LOGI("%{public}s token still valid (atl=%{public}d), refresh", GetDescription(), output.cachedAtl);
     eventCollector_.SetAtl(output.cachedAtl);
-    bool setTokenAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, output.cachedAtl);
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), setTokenAtlRet, false);
+    bool setTokenAuthAtlRet = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, output.cachedAtl);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), setTokenAuthAtlRet, false);
     errorGuard.Cancel();
     CompleteWithSuccess(TOKEN_REFRESH_SUCCESS);
-    return true;
-}
-
-bool HostIssueTokenRequest::EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard)
-{
-    auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(deviceKey);
-    if (!deviceStatus.has_value()) {
-        IAM_LOGE("%{public}s failed to get device status", GetDescription());
-        return false;
-    }
-    if (!deviceStatus->isAuthMaintainActive.value_or(true)) {
-        IAM_LOGE("%{public}s device not in auth maintain active state", GetDescription());
-        return false;
-    }
-    deviceStatusSubscription_ = GetCrossDeviceCommManager().SubscribeDeviceStatus(deviceKey, SyncDemand::BACKGROUND,
-        [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
-            auto self = weakSelf.lock();
-            ENSURE_OR_RETURN(self != nullptr);
-            self->HandlePeerDeviceStatusChanged(deviceStatusList);
-        });
-    if (deviceStatusSubscription_ == nullptr) {
-        IAM_LOGE("%{public}s failed to subscribe device status", GetDescription());
-        return false;
-    }
     return true;
 }
 
@@ -384,15 +346,14 @@ void HostIssueTokenRequest::CompleteWithError(ResultCode result)
     }
     IAM_LOGI("%{public}s: issue token request failed, result=%{public}d", GetDescription(), result);
     if (needCancelIssueToken_) {
-        HostCancelIssueTokenInput input = { GetRequestId() };
-        ResultCode ret = GetSecurityAgent().HostCancelIssueToken(input);
+        CancelRequestInput input = { GetRequestId() };
+        ResultCode ret = GetSecurityAgent().CancelRequest(input);
         if (ret != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s HostCancelIssueToken failed ret=%{public}d", GetDescription(), ret);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), ret);
         }
         needCancelIssueToken_ = false;
     }
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void HostIssueTokenRequest::CompleteWithSuccess(ResultCode result)
@@ -401,8 +362,7 @@ void HostIssueTokenRequest::CompleteWithSuccess(ResultCode result)
         return;
     }
     IAM_LOGI("%{public}s complete with success, result=%{public}d", GetDescription(), result);
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 uint32_t HostIssueTokenRequest::GetMaxConcurrency() const
@@ -416,12 +376,9 @@ bool HostIssueTokenRequest::CanStart(const std::vector<std::shared_ptr<IRequest>
         return false;
     }
     // Spec: HostIssueTokenRequest cannot run while HostTokenAuthRequest is active on the same device
-    auto currentPeerDevice = GetPeerDeviceKey();
     for (const auto &req : prevRequests) {
         if (req != nullptr && req->GetRequestType() == RequestType::HOST_TOKEN_AUTH_REQUEST) {
-            auto reqPeerDevice = req->GetPeerDeviceKey();
-            if (currentPeerDevice.has_value() && reqPeerDevice.has_value() &&
-                currentPeerDevice.value() == reqPeerDevice.value()) {
+            if (IsSamePeerDevice(*req)) {
                 IAM_LOGI("%{public}s: blocked by HostTokenAuth on same device", GetDescription());
                 return false;
             }
@@ -430,8 +387,7 @@ bool HostIssueTokenRequest::CanStart(const std::vector<std::shared_ptr<IRequest>
     return true;
 }
 
-bool HostIssueTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostIssueTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new HostAddCompanionRequest preempts HostIssueTokenRequest
     if (newRequest.GetRequestType() == RequestType::HOST_ADD_COMPANION_REQUEST) {
@@ -441,14 +397,9 @@ bool HostIssueTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
 
     // Spec: new HostIssueTokenRequest to same device preempts existing one
     // Only preempt when both peerDeviceKeys are valid and equal
-    if (newRequest.GetRequestType() == RequestType::HOST_ISSUE_TOKEN_REQUEST) {
-        auto currentPeerDevice = GetPeerDeviceKey();
-        auto newPeerDevice = newRequest.GetPeerDeviceKey();
-        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
-            currentPeerDevice.value() == newPeerDevice.value()) {
-            IAM_LOGI("%{public}s: preempted by new HostIssueToken to same device", GetDescription());
-            return true;
-        }
+    if (newRequest.GetRequestType() == RequestType::HOST_ISSUE_TOKEN_REQUEST && IsSamePeerDevice(newRequest)) {
+        IAM_LOGI("%{public}s: preempted by new HostIssueToken to same device", GetDescription());
+        return true;
     }
 
     return false;

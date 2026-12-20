@@ -40,7 +40,7 @@ struct FreezeCommand {
 struct PendingEntry {
     int32_t userId { 0 };
     uint32_t lockStateAuthTypeValue { 0 };
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     SteadyTimeMs createTimeMs { 0 };
 };
 
@@ -49,7 +49,7 @@ public:
     PendingIssueTokenManager() = default;
     ~PendingIssueTokenManager() = default;
 
-    void Defer(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &extraInfo);
+    void Defer(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &fwkUnlockMessage);
     void CancelByUserId(int32_t userId);
 
 private:

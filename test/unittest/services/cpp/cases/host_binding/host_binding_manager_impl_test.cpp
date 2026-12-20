@@ -81,8 +81,9 @@ void SetupManagerCreationMocks(MockGuard &guard)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -137,8 +138,9 @@ HWTEST_F(HostBindingManagerImplTest, Create_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -183,8 +185,9 @@ HWTEST_F(HostBindingManagerImplTest, Initialize_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -209,11 +212,11 @@ HWTEST_F(HostBindingManagerImplTest, GetHostBindingStatusById_001, TestSize.Leve
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
     manager->activeUserKey_.userId = activeUserId_;
-    ResultCode ret = manager->AddBindingInternal(binding);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 
     auto status = manager->GetHostBindingStatus(12345);
@@ -250,8 +253,9 @@ HWTEST_F(HostBindingManagerImplTest, GetHostBindingStatusById_002, TestSize.Leve
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -276,10 +280,10 @@ HWTEST_F(HostBindingManagerImplTest, GetHostBindingStatusByDeviceUser_001, TestS
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    ResultCode ret = manager->AddBindingInternal(binding);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 
     DeviceKey deviceKey;
@@ -304,10 +308,10 @@ HWTEST_F(HostBindingManagerImplTest, GetHostBindingStatusByDeviceUser_003, TestS
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
     persistedStatus.companionUserKey.subProfileId = 1;
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    ResultCode ret = manager->AddBindingInternal(binding);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 
     DeviceKey deviceKey;
@@ -352,8 +356,9 @@ HWTEST_F(HostBindingManagerImplTest, GetHostBindingStatusByDeviceUser_002, TestS
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -402,8 +407,9 @@ HWTEST_F(HostBindingManagerImplTest, GetAllHostBindingStatus_001, TestSize.Level
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -418,10 +424,10 @@ HWTEST_F(HostBindingManagerImplTest, GetAllHostBindingStatus_001, TestSize.Level
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    manager->AddBindingInternal(binding);
+    manager->AddHostBindingInternal(hostBinding);
 
     auto statusList = manager->GetAllHostBindingStatus();
     EXPECT_EQ(1u, statusList.size());
@@ -455,8 +461,9 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -526,8 +533,9 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_002, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -577,7 +585,7 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_003, TestSize.Level0)
     EXPECT_CALL(securityAgent, CompanionBeginAddHostBinding(_, _))
         .WillOnce(
             DoAll(Invoke([](const CompanionBeginAddHostBindingInput &, CompanionBeginAddHostBindingOutput &output) {
-                output.addHostBindingReply.clear();
+                output.secMessage.clear();
                 output.hostBindingStatus.bindingId = 0;
                 output.hostBindingStatus.companionUserKey.subProfileId = INVALID_SUB_PROFILE_ID;
             }),
@@ -602,7 +610,7 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_004, TestSize.Level0)
     EXPECT_CALL(securityAgent, CompanionBeginAddHostBinding(_, _))
         .WillOnce(
             DoAll(Invoke([](const CompanionBeginAddHostBindingInput &, CompanionBeginAddHostBindingOutput &output) {
-                output.addHostBindingReply = { 1, 2, 3, 4 };
+                output.secMessage = { 1, 2, 3, 4 };
                 output.hostBindingStatus.bindingId = 12345;
                 output.hostBindingStatus.companionUserKey.userId = 100;
                 output.hostBindingStatus.hostDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
@@ -618,7 +626,7 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_004, TestSize.Level0)
         { 1, UserKey { activeUserId, INVALID_SUB_PROFILE_ID }, SecureProtocolId::DEFAULT, request }, output);
 
     EXPECT_EQ(ResultCode::SUCCESS, ret);
-    EXPECT_EQ(4u, output.addHostBindingReply.size());
+    EXPECT_EQ(4u, output.secMessage.size());
 }
 
 HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_005, TestSize.Level0)
@@ -629,15 +637,15 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_005, TestSize.Level0)
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12346, activeUserId, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     auto &securityAgent = guard.GetSecurityAgent();
     EXPECT_CALL(securityAgent, CompanionBeginAddHostBinding(_, _))
         .WillOnce(
             DoAll(Invoke([](const CompanionBeginAddHostBindingInput &, CompanionBeginAddHostBindingOutput &output) {
-                output.addHostBindingReply = { 1, 2, 3, 4 };
+                output.secMessage = { 1, 2, 3, 4 };
                 output.hostBindingStatus.bindingId = 12345;
                 output.hostBindingStatus.companionUserKey.userId = 100;
                 output.hostBindingStatus.hostDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
@@ -669,7 +677,7 @@ HWTEST_F(HostBindingManagerImplTest, BeginAddHostBinding_006, TestSize.Level0)
     EXPECT_CALL(securityAgent, CompanionBeginAddHostBinding(_, _))
         .WillOnce(
             DoAll(Invoke([](const CompanionBeginAddHostBindingInput &, CompanionBeginAddHostBindingOutput &output) {
-                output.addHostBindingReply = { 1, 2, 3, 4 };
+                output.secMessage = { 1, 2, 3, 4 };
                 output.hostBindingStatus.bindingId = 12345;
                 output.hostBindingStatus.companionUserKey.userId = 100;
                 output.hostBindingStatus.hostDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
@@ -718,8 +726,9 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -734,7 +743,7 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_001, TestSize.Level0)
     EXPECT_CALL(securityAgent, CompanionEndAddHostBinding(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     EndAddHostBindingInput input = { .requestId = 1, .resultCode = ResultCode::SUCCESS, .bindingId = 0 };
-    EndAddHostBindingOutput output = {};
+    CompanionEndAddHostBindingOutput output = {};
     ResultCode ret = manager->EndAddHostBinding(input, output);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
 }
@@ -747,13 +756,13 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_004_TokenFailurePreserves
     ASSERT_NE(nullptr, manager);
     auto &securityAgent = guard.GetSecurityAgent();
 
-    // Pre-populate bindings_ with a binding that has the same ID passed to EndAddHostBinding.
+    // Pre-populate hostBindings_ with a binding that has the same ID passed to EndAddHostBinding.
     constexpr BindingId testBindingId = 42;
     auto persistedStatus = MakePersistedStatus(testBindingId, 100, "device-abc", 100);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(binding, nullptr);
-    manager->bindings_.push_back(binding);
-    ASSERT_FALSE(manager->bindings_.empty());
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(hostBinding, nullptr);
+    manager->hostBindings_.push_back(hostBinding);
+    ASSERT_FALSE(manager->hostBindings_.empty());
 
     // CompanionEndAddHostBinding failure must preserve the binding: the host may already have
     // persisted its credential, and a token-distribution failure must not split the two devices.
@@ -761,11 +770,11 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_004_TokenFailurePreserves
     EXPECT_CALL(securityAgent, CompanionRemoveHostBinding(_)).Times(0);
 
     EndAddHostBindingInput input = { .requestId = 1, .resultCode = ResultCode::SUCCESS, .bindingId = testBindingId };
-    EndAddHostBindingOutput output = {};
+    CompanionEndAddHostBindingOutput output = {};
     ResultCode ret = manager->EndAddHostBinding(input, output);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
     // Binding is preserved (Rust end() never deletes bindings, only distributes tokens).
-    EXPECT_FALSE(manager->bindings_.empty());
+    EXPECT_FALSE(manager->hostBindings_.empty());
 }
 
 HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_002, TestSize.Level0)
@@ -796,8 +805,9 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_002, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -812,7 +822,7 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_002, TestSize.Level0)
     EXPECT_CALL(securityAgent, CompanionEndAddHostBinding(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
     EndAddHostBindingInput input = { .requestId = 1, .resultCode = ResultCode::SUCCESS, .bindingId = 0 };
-    EndAddHostBindingOutput output = {};
+    CompanionEndAddHostBindingOutput output = {};
     ResultCode ret = manager->EndAddHostBinding(input, output);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 }
@@ -840,19 +850,19 @@ HWTEST_F(HostBindingManagerImplTest, EndAddHostBinding_003, TestSize.Level0)
     auto manager = CreateManager(guard, activeUserId_);
     ASSERT_NE(nullptr, manager);
 
-    // Pre-populate bindings_ with a binding that has the same ID passed to EndAddHostBinding.
+    // Pre-populate hostBindings_ with a binding that has the same ID passed to EndAddHostBinding.
     constexpr BindingId testBindingId = 12345;
     auto persistedStatus = MakePersistedStatus(testBindingId, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(securityAgent, CompanionEndAddHostBinding(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
     EndAddHostBindingInput input = { .requestId = 1,
         .resultCode = ResultCode::GENERAL_ERROR,
         .bindingId = testBindingId };
-    EndAddHostBindingOutput output = {};
+    CompanionEndAddHostBindingOutput output = {};
     ResultCode ret = manager->EndAddHostBinding(input, output);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
     // Binding is preserved: a non-SUCCESS code here comes from local cleanup (the host only ever
@@ -888,8 +898,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -934,9 +945,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_002, TestSize.Level0)
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     DeviceKey deviceKey;
     deviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
@@ -944,9 +955,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_002, TestSize.Level0)
     deviceKey.deviceUserId = 200;
 
     ON_CALL(securityAgent, CompanionGetPersistedHostBindingStatus(_, _))
-        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &in,
-                                  CompanionGetPersistedHostBindingStatusOutput &out) {
-            out.hostBindingStatusList = { MakePersistedStatus(12345, in.userKey.userId, "device-1", 200) };
+        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &input,
+                                  CompanionGetPersistedHostBindingStatusOutput &output) {
+            output.hostBindingStatusList = { MakePersistedStatus(12345, input.userKey.userId, "device-1", 200) };
             return ResultCode::SUCCESS;
         }));
     EXPECT_CALL(securityAgent, CompanionRemoveHostBinding(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
@@ -979,9 +990,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_003, TestSize.Level0)
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     DeviceKey deviceKey;
     deviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
@@ -989,9 +1000,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_003, TestSize.Level0)
     deviceKey.deviceUserId = 200;
 
     ON_CALL(securityAgent, CompanionGetPersistedHostBindingStatus(_, _))
-        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &in,
-                                  CompanionGetPersistedHostBindingStatusOutput &out) {
-            out.hostBindingStatusList = { MakePersistedStatus(12345, in.userKey.userId, "device-1", 200) };
+        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &input,
+                                  CompanionGetPersistedHostBindingStatusOutput &output) {
+            output.hostBindingStatusList = { MakePersistedStatus(12345, input.userKey.userId, "device-1", 200) };
             return ResultCode::SUCCESS;
         }));
     EXPECT_CALL(securityAgent, CompanionRemoveHostBinding(_)).WillOnce(Return(ResultCode::SUCCESS));
@@ -1029,9 +1040,10 @@ HWTEST_F(HostBindingManagerImplTest, RemoveHostBinding_004, TestSize.Level0)
     constexpr int32_t nonActiveUserId = 200;
     constexpr BindingId nonActiveBindingId = 67890;
     ON_CALL(securityAgent, CompanionGetPersistedHostBindingStatus(_, _))
-        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &in,
-                                  CompanionGetPersistedHostBindingStatusOutput &out) {
-            out.hostBindingStatusList = { MakePersistedStatus(nonActiveBindingId, in.userKey.userId, "device-1", 200) };
+        .WillByDefault(Invoke([](const CompanionGetPersistedHostBindingStatusInput &input,
+                                  CompanionGetPersistedHostBindingStatusOutput &output) {
+            output.hostBindingStatusList = { MakePersistedStatus(nonActiveBindingId, input.userKey.userId, "device-1",
+                200) };
             return ResultCode::SUCCESS;
         }));
     EXPECT_CALL(securityAgent, CompanionRemoveHostBinding(_)).WillOnce(Return(ResultCode::SUCCESS));
@@ -1074,8 +1086,9 @@ HWTEST_F(HostBindingManagerImplTest, SetHostBindingTokenValid_001, TestSize.Leve
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1103,9 +1116,9 @@ HWTEST_F(HostBindingManagerImplTest, SetHostBindingTokenValid_002, TestSize.Leve
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     bool result = manager->SetHostBindingTokenValid(12345, true);
     EXPECT_TRUE(result);
@@ -1143,8 +1156,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_001, TestSize.Level0
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1159,9 +1173,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_001, TestSize.Level0
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     manager->OnActiveUserKeyChanged(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID });
 
@@ -1197,8 +1211,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_002, TestSize.Level0
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1213,9 +1228,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_002, TestSize.Level0
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(securityAgent, CompanionGetPersistedHostBindingStatus(_, _)).WillOnce(Return(ResultCode::SUCCESS));
 
@@ -1253,8 +1268,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_003, TestSize.Level0
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1269,9 +1285,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_003, TestSize.Level0
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     manager->OnActiveUserKeyChanged(UserKey { INVALID_USER_ID, INVALID_SUB_PROFILE_ID });
 
@@ -1307,8 +1323,9 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_004, TestSize.Level0
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1369,7 +1386,7 @@ HWTEST_F(HostBindingManagerImplTest, OnActiveUserKeyChanged_005, TestSize.Level0
     EXPECT_TRUE(manager->GetHostBindingStatus(12345).has_value());
 }
 
-HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_001, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, AddHostBindingInternal_001, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1397,8 +1414,9 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1410,11 +1428,11 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_001, TestSize.Level0)
     auto manager = HostBindingManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    ResultCode ret = manager->AddBindingInternal(nullptr);
+    ResultCode ret = manager->AddHostBindingInternal(nullptr);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
 }
 
-HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_002, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, AddHostBindingInternal_002, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1442,8 +1460,9 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_002, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1458,14 +1477,14 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_002, TestSize.Level0)
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
 
-    ResultCode ret = manager->AddBindingInternal(binding);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 }
 
-HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_003, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, AddHostBindingInternal_003, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1493,8 +1512,9 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_003, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1509,17 +1529,17 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_003, TestSize.Level0)
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding1 = HostBinding::Create(persistedStatus);
-    auto binding2 = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding1);
-    ASSERT_NE(nullptr, binding2);
+    auto hostBinding1 = HostBinding::Create(persistedStatus);
+    auto hostBinding2 = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding1);
+    ASSERT_NE(nullptr, hostBinding2);
 
-    manager->AddBindingInternal(binding1);
-    ResultCode ret = manager->AddBindingInternal(binding2);
+    manager->AddHostBindingInternal(hostBinding1);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding2);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
 }
 
-HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_004, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, AddHostBindingInternal_004, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1530,20 +1550,20 @@ HWTEST_F(HostBindingManagerImplTest, AddBindingInternal_004, TestSize.Level0)
     auto status1 = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
     auto status2 = MakePersistedStatus(12346, activeUserId_, "device-1", 200);
 
-    auto binding1 = HostBinding::Create(status1);
-    auto binding2 = HostBinding::Create(status2);
-    ASSERT_NE(nullptr, binding1);
-    ASSERT_NE(nullptr, binding2);
+    auto hostBinding1 = HostBinding::Create(status1);
+    auto hostBinding2 = HostBinding::Create(status2);
+    ASSERT_NE(nullptr, hostBinding1);
+    ASSERT_NE(nullptr, hostBinding2);
 
-    manager->AddBindingInternal(binding1);
-    ResultCode ret = manager->AddBindingInternal(binding2);
+    manager->AddHostBindingInternal(hostBinding1);
+    ResultCode ret = manager->AddHostBindingInternal(hostBinding2);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
 
     EXPECT_FALSE(manager->GetHostBindingStatus(12345).has_value());
     EXPECT_TRUE(manager->GetHostBindingStatus(12346).has_value());
 }
 
-HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_001, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, RemoveHostBindingInternal_001, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1571,8 +1591,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1584,11 +1605,11 @@ HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_001, TestSize.Level0)
     auto manager = HostBindingManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    ResultCode ret = manager->RemoveBindingInternal(12345);
+    ResultCode ret = manager->RemoveHostBindingInternal(12345);
     EXPECT_EQ(ResultCode::GENERAL_ERROR, ret);
 }
 
-HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_002, TestSize.Level0)
+HWTEST_F(HostBindingManagerImplTest, RemoveHostBindingInternal_002, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
@@ -1616,8 +1637,9 @@ HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_002, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1632,11 +1654,11 @@ HWTEST_F(HostBindingManagerImplTest, RemoveBindingInternal_002, TestSize.Level0)
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
-    ResultCode ret = manager->RemoveBindingInternal(12345);
+    ResultCode ret = manager->RemoveHostBindingInternal(12345);
     EXPECT_EQ(ResultCode::SUCCESS, ret);
     EXPECT_FALSE(manager->GetHostBindingStatus(12345).has_value());
 }
@@ -1669,8 +1691,9 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_001, TestSize.Leve
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1685,9 +1708,9 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_001, TestSize.Leve
     manager->activeUserKey_.userId = 999;
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_002, TestSize.Level0)
@@ -1718,8 +1741,9 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_002, TestSize.Leve
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1734,16 +1758,15 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_002, TestSize.Leve
     manager->activeUserKey_.userId = activeUserId_;
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_003, TestSize.Level0)
 {
     MockGuard guard;
     int32_t activeUserId_ = 100;
-    (void)activeUserId_;
     auto &userKeyMgr = guard.GetUserKeyManager();
     ON_CALL(userKeyMgr, SubscribeUnlockedActiveUserKey(_)).WillByDefault(Invoke([](UnlockedActiveUserKeyCallback &&) {
         return MakeSubscription();
@@ -1767,8 +1790,9 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_003, TestSize.Leve
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1783,16 +1807,16 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_003, TestSize.Leve
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _)).WillOnce(Return(nullptr));
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_004, TestSize.Level0)
@@ -1826,21 +1850,22 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_004, TestSize.Leve
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillOnce(Invoke([this](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     EXPECT_CALL(requestMgr, Start(_)).WillOnce(Return(false));
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_005, TestSize.Level0)
@@ -1874,21 +1899,22 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_005, TestSize.Leve
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillOnce(Invoke([this](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     EXPECT_CALL(requestMgr, Start(_)).WillOnce(Return(true));
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_SkipWhenObtainTokenDisabled, TestSize.Level0)
@@ -1906,16 +1932,16 @@ HWTEST_F(HostBindingManagerImplTest, StartObtainTokenRequests_SkipWhenObtainToke
     ASSERT_NE(nullptr, manager);
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    manager->AddHostBindingInternal(hostBinding);
 
     EXPECT_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _)).Times(0);
 
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     manager->StartObtainTokenRequests(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }, lockStateAuthTypeValue,
-        fwkMsg);
+        fwkUnlockMessage);
 }
 
 HWTEST_F(HostBindingManagerImplTest, RevokeTokens_001, TestSize.Level0)
@@ -1946,8 +1972,9 @@ HWTEST_F(HostBindingManagerImplTest, RevokeTokens_001, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -1992,8 +2019,9 @@ HWTEST_F(HostBindingManagerImplTest, RevokeTokens_002, TestSize.Level0)
     auto &requestFactory = guard.GetRequestFactory();
     ON_CALL(requestFactory, CreateCompanionObtainTokenRequest(_, _, _))
         .WillByDefault(Invoke([](const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
-            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
+            return std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }));
     ON_CALL(requestFactory, CreateCompanionRevokeTokenRequest(_, _, _))
         .WillByDefault(Invoke(
@@ -2022,10 +2050,10 @@ HWTEST_F(HostBindingManagerImplTest, RevokeTokens_003, TestSize.Level0)
     manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(12345, activeUserId_, "device-1", 200);
-    auto binding = HostBinding::Create(persistedStatus);
-    ASSERT_NE(nullptr, binding);
-    binding->SetTokenValid(true, "unknown");
-    manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    ASSERT_NE(nullptr, hostBinding);
+    hostBinding->SetTokenValid(true, "unknown");
+    manager->AddHostBindingInternal(hostBinding);
 
     manager->RevokeTokens(activeUserId_);
 

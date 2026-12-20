@@ -166,6 +166,9 @@ void BlockedStateSyncScheduler::OnBlockedQueryResult(UserId userId, bool blocked
     IAM_LOGI("blocked sync user %{public}d blocked=%{public}d needTry=%{public}d", userId, blocked, needTry);
     ENSURE_OR_RETURN(blockedSyncTimer_ != nullptr);
     if (needTry) {
+        // Exhaustion policy: the scheduler outlives the retry budget — after OnFailure() returns
+        // false no further retries are scheduled until the next blocked transition resets the
+        // timer (Reset() below) or an SA availability change restores the budget.
         blockedSyncTimer_->OnFailure();
     } else {
         blockedSyncTimer_->Reset();

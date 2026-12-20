@@ -13,14 +13,12 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_HOST_MIX_AUTH_REQUEST_H
-#define COMPANION_DEVICE_HOST_MIX_AUTH_REQUEST_H
+#ifndef COMPANION_DEVICE_AUTH_HOST_MIX_AUTH_REQUEST_H
+#define COMPANION_DEVICE_AUTH_HOST_MIX_AUTH_REQUEST_H
 
 #include <unordered_map>
 
 #include "base_request.h"
-#include "host_delegate_auth_request.h"
-#include "host_token_auth_request.h"
 #include "request_factory.h"
 #include "request_manager.h"
 #include "task_runner_manager.h"
@@ -36,15 +34,15 @@ public:
     bool Cancel(ResultCode resultCode) override final;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 private:
     void CompleteWithError(ResultCode result) override;
-    void CompleteWithSuccess(TemplateId templateId, const std::vector<uint8_t> &extraInfo);
+    void CompleteWithSuccess(TemplateId templateId, const std::vector<uint8_t> &fwkResultMessage);
     void Destroy() override;
-    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
 
-    void HandleAuthResult(TemplateId templateId, ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void HandleAuthResult(TemplateId templateId, ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
     void CancelInFlightSubRequests();
 
     bool AnyTemplateValid() const;
@@ -54,7 +52,7 @@ private:
     std::vector<TemplateId> GetFilteredTemplateList(const std::vector<DeviceKey> &selectedDevices);
     void StartAuthWithTemplateList(const std::vector<TemplateId> &templateList);
 
-    std::vector<uint8_t> fwkMsg_;
+    std::vector<uint8_t> fwkMessage_;
     UserKey hostUserKey_;
     std::vector<TemplateId> templateIdList_;
     std::optional<uint32_t> tokenId_;
@@ -64,7 +62,6 @@ private:
     UserAuth::AuthScene authScene_ { UserAuth::AUTH_SCENE_DEFAULT };
     std::string title_;
     WidgetAuthParam widgetAuthParam_;
-    std::vector<DeviceKey> selectedDevices_;
     bool deviceSelectResultHandled_ = false;
     bool isDeviceSelected_ = false;
     FwkResultCallback requestCallback_;
@@ -76,4 +73,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_HOST_SINGLE_MIX_AUTH_REQUEST_H
+#endif // COMPANION_DEVICE_AUTH_HOST_MIX_AUTH_REQUEST_H

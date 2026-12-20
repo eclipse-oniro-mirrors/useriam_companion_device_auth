@@ -14,6 +14,8 @@
  */
 
 #include <memory>
+#include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -101,6 +103,51 @@ HWTEST_F(TaskRunnerManagerTest, RunTaskOnResidentSync_ValueCallable_ReturnsOptio
     auto result = trm.RunTaskOnResidentSync([]() { return 0xABCD; });
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(*result, 0xABCD);
+}
+
+// Invoking an empty std::function aborts under -fno-exceptions; the guard lives in the header
+// template, so it is the same code in the test and product flavors.
+HWTEST_F(TaskRunnerManagerTest, RunTaskOnResidentSync_EmptyCallableRejected, TestSize.Level0)
+{
+    MockGuard guard;
+    auto &trm = TaskRunnerManager::GetInstance();
+
+    EXPECT_FALSE(trm.RunTaskOnResidentSync(std::function<void()> {}));
+    EXPECT_FALSE(trm.RunTaskOnResidentSync(std::function<int32_t()> {}).has_value());
+}
+
+// Resident-thread contract observability (audit T01-12): strict mode records violations of
+// CHECK_RUNNING_ON_RESIDENT_THREAD so tests can assert a clean count; lenient mode (default)
+// never records, keeping legacy case behavior unchanged.
+HWTEST_F(TaskRunnerManagerTest, ResidentThreadCheck_LenientModeNeverRecords, TestSize.Level0)
+{
+    auto &trm = TaskRunnerManager::GetInstance();
+    trm.DisarmResidentThreadCheck();
+
+    std::thread foreign([]() { TaskRunnerManager::GetInstance().CheckRunningOnResidentThread("lenient_foreign"); });
+    foreign.join();
+    trm.CheckRunningOnResidentThread("lenient_local");
+
+    EXPECT_EQ(trm.TakeResidentThreadCheckViolations(), 0U);
+}
+
+HWTEST_F(TaskRunnerManagerTest, ResidentThreadCheck_StrictModeRecordsOnlyForeignViolations, TestSize.Level0)
+{
+    auto &trm = TaskRunnerManager::GetInstance();
+    trm.ArmResidentThreadCheck();
+
+    std::thread foreign([]() { TaskRunnerManager::GetInstance().CheckRunningOnResidentThread("strict_foreign"); });
+    foreign.join();
+    trm.CheckRunningOnResidentThread("strict_local");
+
+    EXPECT_EQ(trm.TakeResidentThreadCheckViolations(), 1U);
+    EXPECT_NE(trm.PeekFirstResidentThreadCheckViolation().find("strict_foreign"), std::string::npos);
+
+    // The local (arming-thread) check never records; taking resets the counter.
+    trm.CheckRunningOnResidentThread("strict_local_again");
+    EXPECT_EQ(trm.TakeResidentThreadCheckViolations(), 0U);
+
+    trm.DisarmResidentThreadCheck();
 }
 
 } // namespace

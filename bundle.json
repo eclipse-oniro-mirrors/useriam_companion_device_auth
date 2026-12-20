@@ -27,7 +27,8 @@
     ],
     "features":[
       "companion_device_auth_enable_auth_state_maintain_simulation",
-      "companion_device_auth_enable_multiple_os_account_sub_profiles"
+      "companion_device_auth_enable_multiple_os_account_sub_profiles",
+      "companion_device_auth_enable_companion_v2"
     ],
     "hisysevent_config": [
       "//base/useriam/companion_device_auth/hisysevent.yaml"
@@ -36,10 +37,8 @@
     "ram":"7271KB",
     "deps":{
       "components":[
-        "ability_base",
         "ability_runtime",
         "access_token",
-        "ace_engine",
         "bounds_checking_function",
         "common_event_service",
         "c_utils",
@@ -52,7 +51,6 @@
         "init",
         "ipc",
         "json",
-        "jsoncpp",
         "napi",
         "node",
         "openssl",
@@ -94,7 +92,9 @@
               "set_device_select_result_callback.h",
               "itemplate_status_callback.h",
               "iavailable_device_status_callback.h",
-              "icontinuous_auth_status_callback.h"
+              "icontinuous_auth_status_callback.h",
+              "ipasscode_prompt_callback.h",
+              "ipasscode_submit_callback.h"
             ]
           }
         },

@@ -92,7 +92,9 @@ HWTEST_F(TemplateStatusSubscriptionTest, GetUserId_001, TestSize.Level0)
     EXPECT_EQ(subscription->GetUserId(), userId);
 }
 
-HWTEST_F(TemplateStatusSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
+// The production remote-died path is the manager-wired deathHandler_: firing it must route into
+// SubscriptionManager::RemoveTemplateStatusCallback and drop the subscription from the manager map.
+HWTEST_F(TemplateStatusSubscriptionTest, DeathHandler_001, TestSize.Level0)
 {
     MockGuard guard;
     auto subscriptionManager = SubscriptionManager::Create();
@@ -101,8 +103,18 @@ HWTEST_F(TemplateStatusSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
     auto subscription = TemplateStatusSubscription::Create(userId, subscriptionManager);
     ASSERT_NE(subscription, nullptr);
 
-    auto weakPtr = subscription->GetWeakPtr();
-    EXPECT_FALSE(weakPtr.expired());
+    sptr<MockIIpcTemplateStatusCallback> callback = sptr<MockIIpcTemplateStatusCallback>::MakeSptr();
+    ASSERT_NE(callback, nullptr);
+
+    // GetOrCreateTemplateStatusSubscription only wires the handler from AddTemplateStatusCallback.
+    (void)subscriptionManager->AddTemplateStatusCallback(userId, CallerInfo {}, callback);
+    ASSERT_FALSE(subscriptionManager->templateStatusSubscriptions_.empty());
+
+    auto stored = subscriptionManager->templateStatusSubscriptions_.begin()->second;
+    ASSERT_NE(stored, nullptr);
+    stored->deathHandler_(callback);
+
+    EXPECT_TRUE(subscriptionManager->templateStatusSubscriptions_.empty());
 }
 
 HWTEST_F(TemplateStatusSubscriptionTest, OnCallbackAdded_001, TestSize.Level0)

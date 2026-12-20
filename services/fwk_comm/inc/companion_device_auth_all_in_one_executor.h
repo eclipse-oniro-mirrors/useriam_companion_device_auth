@@ -43,7 +43,7 @@ public:
 
     FwkResultCode GetExecutorInfo(FwkExecutorInfo &info) override;
     FwkResultCode OnRegisterFinish(const std::vector<uint64_t> &templateIdList,
-        const std::vector<uint8_t> &frameworkPublicKey, const std::vector<uint8_t> &extraInfo) override;
+        const std::vector<uint8_t> &fwkPublicKey, const std::vector<uint8_t> &fwkMessage) override;
     FwkResultCode SendMessage(uint64_t scheduleId, int32_t srcRole, const std::vector<uint8_t> &msg) override;
     FwkResultCode Enroll(uint64_t scheduleId, const FwkEnrollParam &param,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
@@ -51,7 +51,7 @@ public:
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
     FwkResultCode Delete(const std::vector<uint64_t> &templateIdList) override;
     FwkResultCode Cancel(uint64_t scheduleId) override;
-    FwkResultCode SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &extraInfo,
+    FwkResultCode SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
     FwkResultCode GetProperty(const std::vector<uint64_t> &templateIdList, const std::vector<FwkAttributeKey> &keys,
         FwkProperty &property) override;
@@ -68,7 +68,7 @@ protected:
 
 private:
     FwkResultCode RunOnResidentSync(std::function<FwkResultCode()> func,
-        uint32_t timeoutSec = MAX_RESIDENT_SYNC_TIMEOUT_SEC);
+        uint32_t timeoutSec = DEFAULT_RESIDENT_SYNC_TIMEOUT_SEC);
 
     std::shared_ptr<CompanionDeviceAuthAllInOneExecutorInner> inner_;
 };

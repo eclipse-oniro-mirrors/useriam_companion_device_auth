@@ -28,19 +28,19 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 // Framework interaction input/output structs
-struct SetActiveUserInput {
+struct SyncUserKeysInput {
     UserKey userKey;
-    std::vector<UserKey> validUserIds;
+    std::vector<UserKey> validUserKeys;
 };
 
-struct HostGetExecutorInfoOutput {
+struct GetExecutorInfoOutput {
     SecureExecutorInfo executorInfo;
 };
 
-struct RegisterFinishInput {
+struct OnRegisterFinishInput {
     std::vector<TemplateId> templateIdList;
     std::vector<uint8_t> fwkPublicKey;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
 };
 
 struct HostGetPersistedCompanionStatusInput {
@@ -74,15 +74,11 @@ struct HostEndCompanionCheckInput {
     RequestId requestId;
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> companionCheckResponse;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndCompanionCheckOutput {
     std::vector<uint16_t> companionCapabilityList;
-};
-
-struct HostCancelCompanionCheckInput {
-    RequestId requestId;
 };
 
 struct BindingSignatureProof {
@@ -92,7 +88,7 @@ struct BindingSignatureProof {
 
 struct CompanionProcessCheckInput {
     BindingId bindingId;
-    std::vector<uint16_t> companionProofProtocolList;
+    std::vector<uint16_t> companionProofProtocolIdList;
     std::vector<uint16_t> companionCapabilityList;
     SecureProtocolId secureProtocolId;
     std::vector<uint8_t> salt;
@@ -101,18 +97,18 @@ struct CompanionProcessCheckInput {
 };
 
 struct CompanionProcessCheckOutput {
-    std::vector<uint8_t> companionCheckResponse;
+    std::vector<uint8_t> secMessage;
 };
 
 // Add companion device input/output structs
-struct HostGetInitKeyNegotiationRequestInput {
+struct HostGetInitKeyNegotiationInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
     ProtocolId selectedProtocolId { ProtocolId::INVALID };
 };
 
-struct HostGetInitKeyNegotiationRequestOutput {
-    std::vector<uint8_t> initKeyNegotiationRequest;
+struct HostGetInitKeyNegotiationOutput {
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostBeginAddCompanionInput {
@@ -120,16 +116,15 @@ struct HostBeginAddCompanionInput {
     ScheduleId scheduleId;
     DeviceKey hostDeviceKey;
     DeviceKey companionDeviceKey;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
     SecureProtocolId secureProtocolId;
     std::vector<uint16_t> hostCapabilityList;
     std::vector<uint16_t> hostProtocolIdList;
-    std::vector<uint16_t> companionCapabilityList;
-    std::vector<uint8_t> initKeyNegotiationReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostBeginAddCompanionOutput {
-    std::vector<uint8_t> addHostBindingRequest;
+    std::vector<uint8_t> secMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
 };
 
@@ -138,49 +133,44 @@ struct HostEndAddCompanionInput {
     PersistedCompanionStatus companionStatus;
     SecureProtocolId secureProtocolId;
     std::vector<BusinessId> supportedBusinessIds;
-    std::vector<uint8_t> addHostBindingReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndAddCompanionOutput {
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkResultMessage;
     TemplateId templateId;
-    std::vector<uint8_t> tokenData;
-    Atl tokenAtl;
+    std::vector<uint8_t> secMessage;
+    Atl tokenAuthAtl;
     Atl maxAtl;
     int32_t esl;
     int64_t addedTime;
     std::vector<uint16_t> enrolledCapabilityList;
 };
 
-struct HostCancelAddCompanionInput {
-    RequestId requestId;
-};
-
 struct CompanionInitKeyNegotiationInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint16_t> companionSupportedProtocolList;
+    std::vector<uint16_t> companionSupportedProtocolIdList;
     std::vector<uint16_t> companionCapabilityList;
     ProtocolId selectedProtocolId { ProtocolId::INVALID };
     DeviceKey companionDeviceKey;
     DeviceKey hostDeviceKey;
-    std::vector<uint8_t> initKeyNegotiationRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionInitKeyNegotiationOutput {
-    RequestId requestId;
-    std::vector<uint8_t> initKeyNegotiationReply;
+    std::vector<uint8_t> secMessage;
     SelectedAlgorithms selectedAlgorithms;
 };
 
 struct CompanionBeginAddHostBindingInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> addHostBindingRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionBeginAddHostBindingOutput {
-    std::vector<uint8_t> addHostBindingReply;
+    std::vector<uint8_t> secMessage;
     std::optional<BindingId> replacedBindingId;
     PersistedHostBindingStatus hostBindingStatus;
 };
@@ -188,7 +178,7 @@ struct CompanionBeginAddHostBindingOutput {
 struct CompanionEndAddHostBindingInput {
     RequestId requestId;
     ResultCode resultCode;
-    std::vector<uint8_t> tokenData; // Encrypted token data sent by Host (optional, only when successful)
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionEndAddHostBindingOutput {
@@ -214,167 +204,147 @@ struct HostBeginDelegateAuthInput {
     RequestId requestId;
     ScheduleId scheduleId;
     TemplateId templateId;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
 };
 
 struct HostBeginDelegateAuthOutput {
-    std::vector<uint8_t> startDelegateAuthRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndDelegateAuthInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> delegateAuthResult;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndDelegateAuthOutput {
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkResultMessage;
     AuthType authType;
     Atl atl;
 };
 
-struct HostCancelDelegateAuthInput {
-    RequestId requestId;
-};
-
-struct CompanionDelegateAuthBeginInput {
+struct CompanionBeginDelegateAuthInput {
     RequestId requestId;
     BindingId bindingId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> startDelegateAuthRequest;
+    std::vector<uint8_t> secMessage;
     BindingSignatureProof bindingSignatureProof;
 };
 
-struct CompanionDelegateAuthBeginOutput {
+struct CompanionBeginDelegateAuthOutput {
     uint64_t challenge;
     Atl atl;
 };
 
-struct CompanionDelegateAuthEndInput {
+struct CompanionEndDelegateAuthInput {
     RequestId requestId;
     ResultCode resultCode;
     std::vector<uint8_t> authToken;
 };
 
-struct CompanionDelegateAuthEndOutput {
+struct CompanionEndDelegateAuthOutput {
     int32_t authType;
     Atl atl;
-    std::vector<uint8_t> delegateAuthResult;
+    std::vector<uint8_t> secMessage;
 };
 
 // Issue token input/output structs
 struct HostPreIssueTokenInput {
     RequestId requestId;
     TemplateId templateId;
-    std::vector<uint8_t> fwkUnlockMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 };
 
 struct HostPreIssueTokenOutput {
-    std::vector<uint8_t> preIssueTokenRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostBeginIssueTokenInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> preIssueTokenReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostBeginIssueTokenOutput {
-    std::vector<uint8_t> issueTokenRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndIssueTokenInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> issueTokenReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndIssueTokenOutput {
     Atl atl;
 };
 
-struct HostCancelIssueTokenInput {
-    RequestId requestId;
-};
-
 struct CompanionPreIssueTokenInput {
     RequestId requestId;
     BindingId bindingId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> preIssueTokenRequest;
+    std::vector<uint8_t> secMessage;
     BindingSignatureProof bindingSignatureProof;
 };
 
 struct CompanionPreIssueTokenOutput {
-    std::vector<uint8_t> preIssueTokenReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionProcessIssueTokenInput {
     RequestId requestId;
     BindingId bindingId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> issueTokenRequest;
+    std::vector<uint8_t> secMessage;
     BindingSignatureProof bindingSignatureProof;
 };
 
 struct CompanionProcessIssueTokenOutput {
     Atl atl;
-    std::vector<uint8_t> issueTokenReply;
-};
-
-struct CompanionCancelIssueTokenInput {
-    RequestId requestId;
+    std::vector<uint8_t> secMessage;
 };
 
 // Obtain token input/output structs
-struct HostProcessPreObtainTokenInput {
+struct HostPreObtainTokenInput {
     RequestId requestId;
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
 };
 
-struct HostProcessPreObtainTokenOutput {
-    std::vector<uint8_t> preObtainTokenReply;
+struct HostPreObtainTokenOutput {
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionBeginObtainTokenInput {
     RequestId requestId;
     BindingId bindingId;
-    std::vector<uint8_t> fwkUnlockMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> preObtainTokenReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionBeginObtainTokenOutput {
     Atl atl;
-    std::vector<uint8_t> obtainTokenRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct CompanionEndObtainTokenInput {
     RequestId requestId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> obtainTokenReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostProcessObtainTokenInput {
     RequestId requestId;
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> obtainTokenRequest;
+    std::vector<uint8_t> secMessage;
     Atl atl { 0 };
 };
 
 struct HostProcessObtainTokenOutput {
-    std::vector<uint8_t> obtainTokenReply;
+    std::vector<uint8_t> secMessage;
     Atl atl;
-};
-
-struct HostCancelObtainTokenInput {
-    RequestId requestId;
-};
-
-struct CompanionCancelObtainTokenInput {
-    RequestId requestId;
 };
 
 // Token auth input/output structs
@@ -383,40 +353,40 @@ struct HostBeginTokenAuthInput {
     ScheduleId scheduleId;
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
     bool isDeviceSelected = false;
 };
 
 struct HostBeginTokenAuthOutput {
-    std::vector<uint8_t> tokenAuthRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndTokenAuthInput {
     RequestId requestId;
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> tokenAuthReply;
+    std::vector<uint8_t> secMessage;
 };
 
 struct HostEndTokenAuthOutput {
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkResultMessage;
 };
 
 struct CompanionProcessTokenAuthInput {
     BindingId bindingId;
     SecureProtocolId secureProtocolId;
-    std::vector<uint8_t> tokenAuthRequest;
+    std::vector<uint8_t> secMessage;
     BindingSignatureProof bindingSignatureProof;
 };
 
 struct CompanionProcessTokenAuthOutput {
-    std::vector<uint8_t> tokenAuthReply;
+    std::vector<uint8_t> secMessage;
 };
 
 // Refresh token input/output structs
 struct HostRefreshTokenInput {
     TemplateId templateId;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 };
 
 struct HostRefreshTokenOutput {
@@ -443,16 +413,20 @@ struct HostSetCompanionInvalidInput {
     TemplateId templateId;
 };
 
-struct HostBindingSignInput {
+struct HostGetBindingSignatureInput {
     TemplateId templateId;
     std::vector<uint8_t> challenge;
 };
 
-struct HostBindingSignOutput {
+struct HostGetBindingSignatureOutput {
     std::vector<uint8_t> signature;
 };
 
 struct CompanionGenerateBindingSignatureChallengeOutput {
+    std::vector<uint8_t> challenge;
+};
+
+struct CompanionPurgeBindingSignatureChallengeInput {
     std::vector<uint8_t> challenge;
 };
 
@@ -473,29 +447,31 @@ struct CompanionRevokeTokenInput {
     BindingId bindingId;
 };
 
+struct CancelRequestInput {
+    RequestId requestId;
+};
+
 class ISecurityAgent {
 public:
     virtual ~ISecurityAgent() = default;
 
     // Framework interaction
-    virtual ResultCode SetActiveUser(const SetActiveUserInput &input) = 0;
-    virtual ResultCode HostGetExecutorInfo(HostGetExecutorInfoOutput &output) = 0;
-    virtual ResultCode HostOnRegisterFinish(const RegisterFinishInput &input) = 0;
+    virtual ResultCode SyncUserKeys(const SyncUserKeysInput &input) = 0;
+    virtual ResultCode GetExecutorInfo(GetExecutorInfoOutput &output) = 0;
+    virtual ResultCode OnRegisterFinish(const OnRegisterFinishInput &input) = 0;
 
     // Companion check
     virtual ResultCode HostBeginCompanionCheck(const HostBeginCompanionCheckInput &input,
         HostBeginCompanionCheckOutput &output) = 0;
     virtual ResultCode HostEndCompanionCheck(const HostEndCompanionCheckInput &input,
         HostEndCompanionCheckOutput &output) = 0;
-    virtual ResultCode HostCancelCompanionCheck(const HostCancelCompanionCheckInput &input) = 0;
 
     virtual ResultCode CompanionProcessCheck(const CompanionProcessCheckInput &input,
         CompanionProcessCheckOutput &output) = 0;
 
     // Add companion device (binding)
-    virtual ResultCode HostGetInitKeyNegotiationRequest(const HostGetInitKeyNegotiationRequestInput &input,
-        HostGetInitKeyNegotiationRequestOutput &output) = 0;
-    virtual ResultCode HostCancelAddCompanion(const HostCancelAddCompanionInput &input) = 0;
+    virtual ResultCode HostGetInitKeyNegotiation(const HostGetInitKeyNegotiationInput &input,
+        HostGetInitKeyNegotiationOutput &output) = 0;
 
     virtual ResultCode CompanionInitKeyNegotiation(const CompanionInitKeyNegotiationInput &input,
         CompanionInitKeyNegotiationOutput &output) = 0;
@@ -505,37 +481,31 @@ public:
         HostBeginDelegateAuthOutput &output) = 0;
     virtual ResultCode HostEndDelegateAuth(const HostEndDelegateAuthInput &input,
         HostEndDelegateAuthOutput &output) = 0;
-    virtual ResultCode HostCancelDelegateAuth(const HostCancelDelegateAuthInput &input) = 0;
 
-    virtual ResultCode CompanionBeginDelegateAuth(const CompanionDelegateAuthBeginInput &input,
-        CompanionDelegateAuthBeginOutput &output) = 0;
-    virtual ResultCode CompanionEndDelegateAuth(const CompanionDelegateAuthEndInput &input,
-        CompanionDelegateAuthEndOutput &output) = 0;
+    virtual ResultCode CompanionBeginDelegateAuth(const CompanionBeginDelegateAuthInput &input,
+        CompanionBeginDelegateAuthOutput &output) = 0;
+    virtual ResultCode CompanionEndDelegateAuth(const CompanionEndDelegateAuthInput &input,
+        CompanionEndDelegateAuthOutput &output) = 0;
 
     // Issue token
     virtual ResultCode HostPreIssueToken(const HostPreIssueTokenInput &input, HostPreIssueTokenOutput &output) = 0;
     virtual ResultCode HostBeginIssueToken(const HostBeginIssueTokenInput &input,
         HostBeginIssueTokenOutput &output) = 0;
     virtual ResultCode HostEndIssueToken(const HostEndIssueTokenInput &input, HostEndIssueTokenOutput &output) = 0;
-    virtual ResultCode HostCancelIssueToken(const HostCancelIssueTokenInput &input) = 0;
 
     virtual ResultCode CompanionPreIssueToken(const CompanionPreIssueTokenInput &input,
         CompanionPreIssueTokenOutput &output) = 0;
     virtual ResultCode CompanionProcessIssueToken(const CompanionProcessIssueTokenInput &input,
         CompanionProcessIssueTokenOutput &output) = 0;
-    virtual ResultCode CompanionCancelIssueToken(const CompanionCancelIssueTokenInput &input) = 0;
 
     // Obtain token
-    virtual ResultCode HostProcessPreObtainToken(const HostProcessPreObtainTokenInput &input,
-        HostProcessPreObtainTokenOutput &output) = 0;
+    virtual ResultCode HostPreObtainToken(const HostPreObtainTokenInput &input, HostPreObtainTokenOutput &output) = 0;
     virtual ResultCode HostProcessObtainToken(const HostProcessObtainTokenInput &input,
         HostProcessObtainTokenOutput &output) = 0;
-    virtual ResultCode HostCancelObtainToken(const HostCancelObtainTokenInput &input) = 0;
 
     virtual ResultCode CompanionBeginObtainToken(const CompanionBeginObtainTokenInput &input,
         CompanionBeginObtainTokenOutput &output) = 0;
     virtual ResultCode CompanionEndObtainToken(const CompanionEndObtainTokenInput &input) = 0;
-    virtual ResultCode CompanionCancelObtainToken(const CompanionCancelObtainTokenInput &input) = 0;
 
     // Token auth
     virtual ResultCode HostBeginTokenAuth(const HostBeginTokenAuthInput &input, HostBeginTokenAuthOutput &output) = 0;
@@ -562,10 +532,16 @@ public:
     virtual ResultCode HostUpdateCompanionEnabledBusinessIds(
         const HostUpdateCompanionEnabledBusinessIdsInput &input) = 0;
     virtual ResultCode HostSetCompanionInvalid(const HostSetCompanionInvalidInput &input) = 0;
-    virtual ResultCode HostBindingSign(const HostBindingSignInput &input, HostBindingSignOutput &output) = 0;
+    virtual ResultCode HostGetBindingSignature(const HostGetBindingSignatureInput &input,
+        HostGetBindingSignatureOutput &output) = 0;
+
+    // Companion binding signature challenge
     virtual ResultCode CompanionGenerateBindingSignatureChallenge(
         CompanionGenerateBindingSignatureChallengeOutput &output) = 0;
-    virtual ResultCode CompanionPurgeBindingSignatureChallenge(const std::vector<uint8_t> &challenge) = 0;
+    virtual ResultCode CompanionPurgeBindingSignatureChallenge(
+        const CompanionPurgeBindingSignatureChallengeInput &input) = 0;
+
+    // Revoke token
     virtual ResultCode HostRevokeToken(const HostRevokeTokenInput &input) = 0;
 
     // Companion — Host binding data management
@@ -577,6 +553,9 @@ public:
         CompanionEndAddHostBindingOutput &output) = 0;
     virtual ResultCode CompanionRemoveHostBinding(const CompanionRemoveHostBindingInput &input) = 0;
     virtual ResultCode CompanionRevokeToken(const CompanionRevokeTokenInput &input) = 0;
+
+    // Common request context management
+    virtual ResultCode CancelRequest(const CancelRequestInput &input) = 0;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

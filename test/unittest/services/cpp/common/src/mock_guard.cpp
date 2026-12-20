@@ -42,7 +42,7 @@
 #include "mock_request_manager.h"
 #include "mock_sa_manager_adapter.h"
 #include "mock_security_agent.h"
-#include "mock_soft_bus_adapter.h"
+#include "mock_soft_bus_socket_adapter.h"
 #include "mock_system_param_manager.h"
 #include "mock_time_keeper.h"
 #include "mock_user_auth_adapter.h"
@@ -176,7 +176,7 @@ void MockGuard::SetupMiscManagerDefaults()
     ON_CALL(*miscManager_, GetNextGlobalId()).WillByDefault(InvokeWithoutArgs([globalIdCounter]() -> uint64_t {
         return ++(*globalIdCounter);
     }));
-    ON_CALL(*miscManager_, GetDeviceDeviceSelectResult(_, _, _)).WillByDefault(Return(false));
+    ON_CALL(*miscManager_, GetDeviceSelectResult(_, _, _)).WillByDefault(Return(false));
     ON_CALL(*miscManager_, IsCompanionAuthBlocked()).WillByDefault(Return(false));
     ON_CALL(*miscManager_, SubscribeCompanionAuthBlockedChange(_))
         .WillByDefault(Invoke([](CompanionAuthBlockedCallback &&) { return std::make_unique<Subscription>([]() {}); }));
@@ -188,7 +188,7 @@ void MockGuard::SetupUserKeyManagerDefaults()
     ON_CALL(*userKeyManager_, SubscribeActiveUserId(_)).WillByDefault(Invoke([](ActiveUserIdCallback &&) {
         return std::make_unique<Subscription>([]() {});
     }));
-    ON_CALL(*userKeyManager_, GetUnlockedActiveUserkey()).WillByDefault(Return(UserKey { 0, INVALID_SUB_PROFILE_ID }));
+    ON_CALL(*userKeyManager_, GetUnlockedActiveUserKey()).WillByDefault(Return(UserKey { 0, INVALID_SUB_PROFILE_ID }));
     // clang-format off
     ON_CALL(*userKeyManager_, SubscribeUnlockedActiveUserKey(_))
         .WillByDefault(Invoke([](UnlockedActiveUserKeyCallback &&) {
@@ -246,7 +246,7 @@ void MockGuard::SetupCrossDeviceCommManagerDefaults()
     ON_CALL(*crossDeviceCommManager_, SubscribeConnectionStatus(_, _))
         .WillByDefault(Invoke(
             [](const std::string &, OnConnectionStatusChange &&) { return std::make_unique<Subscription>([]() {}); }));
-    ON_CALL(*crossDeviceCommManager_, SubscribeIncomingConnection(_, _))
+    ON_CALL(*crossDeviceCommManager_, SubscribeIncomingMessage(_, _))
         .WillByDefault(Invoke([](MessageType, OnMessage &&) { return std::make_unique<Subscription>([]() {}); }));
     ON_CALL(*crossDeviceCommManager_, SendMessage(_, _, _, _)).WillByDefault(Return(false));
     ON_CALL(*crossDeviceCommManager_, SubscribeMessage(_, _, _))
@@ -315,20 +315,20 @@ void MockGuard::SetupHostBindingManagerDefaults()
 
 void MockGuard::SetupSecurityAgentDefaults()
 {
-    ON_CALL(*securityAgent_, SetActiveUser(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostGetExecutorInfo(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostOnRegisterFinish(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, SyncUserKeys(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, GetExecutorInfo(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, OnRegisterFinish(_)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostGetPersistedCompanionStatus(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, CompanionGetPersistedHostBindingStatus(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostBeginCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostEndCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostCancelCompanionCheck(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, CompanionProcessCheck(_, _))
         .WillByDefault(Invoke([](const CompanionProcessCheckInput &, CompanionProcessCheckOutput &output) {
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
-    ON_CALL(*securityAgent_, HostGetInitKeyNegotiationRequest(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, HostGetInitKeyNegotiation(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostBeginAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     // SetCompanionTokenAuthAtl(nullopt) now always cleans the security layer, so disable paths
     // hit this even without an activated token; default to success unless a test overrides it.

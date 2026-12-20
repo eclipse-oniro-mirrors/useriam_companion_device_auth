@@ -26,9 +26,9 @@ namespace CompanionDeviceAuth {
 
 class MockSecurityAgent : public ISecurityAgent {
 public:
-    MOCK_METHOD(ResultCode, SetActiveUser, (const SetActiveUserInput &input), (override));
-    MOCK_METHOD(ResultCode, HostGetExecutorInfo, (HostGetExecutorInfoOutput & output), (override));
-    MOCK_METHOD(ResultCode, HostOnRegisterFinish, (const RegisterFinishInput &input), (override));
+    MOCK_METHOD(ResultCode, SyncUserKeys, (const SyncUserKeysInput &input), (override));
+    MOCK_METHOD(ResultCode, GetExecutorInfo, (GetExecutorInfoOutput & output), (override));
+    MOCK_METHOD(ResultCode, OnRegisterFinish, (const OnRegisterFinishInput &input), (override));
     MOCK_METHOD(ResultCode, HostGetPersistedCompanionStatus,
         (const HostGetPersistedCompanionStatusInput &input, HostGetPersistedCompanionStatusOutput &output), (override));
     MOCK_METHOD(ResultCode, CompanionGetPersistedHostBindingStatus,
@@ -40,18 +40,15 @@ public:
         (const HostBeginCompanionCheckInput &input, HostBeginCompanionCheckOutput &output), (override));
     MOCK_METHOD(ResultCode, HostEndCompanionCheck,
         (const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &output), (override));
-    MOCK_METHOD(ResultCode, HostCancelCompanionCheck, (const HostCancelCompanionCheckInput &input), (override));
     MOCK_METHOD(ResultCode, CompanionProcessCheck,
         (const CompanionProcessCheckInput &input, CompanionProcessCheckOutput &output), (override));
 
-    MOCK_METHOD(ResultCode, HostGetInitKeyNegotiationRequest,
-        (const HostGetInitKeyNegotiationRequestInput &input, HostGetInitKeyNegotiationRequestOutput &output),
-        (override));
+    MOCK_METHOD(ResultCode, HostGetInitKeyNegotiation,
+        (const HostGetInitKeyNegotiationInput &input, HostGetInitKeyNegotiationOutput &output), (override));
     MOCK_METHOD(ResultCode, HostBeginAddCompanion,
         (const HostBeginAddCompanionInput &input, HostBeginAddCompanionOutput &output), (override));
     MOCK_METHOD(ResultCode, HostEndAddCompanion,
         (const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output), (override));
-    MOCK_METHOD(ResultCode, HostCancelAddCompanion, (const HostCancelAddCompanionInput &input), (override));
 
     MOCK_METHOD(ResultCode, CompanionInitKeyNegotiation,
         (const CompanionInitKeyNegotiationInput &input, CompanionInitKeyNegotiationOutput &output), (override));
@@ -68,11 +65,10 @@ public:
         (const HostBeginDelegateAuthInput &input, HostBeginDelegateAuthOutput &output), (override));
     MOCK_METHOD(ResultCode, HostEndDelegateAuth,
         (const HostEndDelegateAuthInput &input, HostEndDelegateAuthOutput &output), (override));
-    MOCK_METHOD(ResultCode, HostCancelDelegateAuth, (const HostCancelDelegateAuthInput &input), (override));
     MOCK_METHOD(ResultCode, CompanionBeginDelegateAuth,
-        (const CompanionDelegateAuthBeginInput &input, CompanionDelegateAuthBeginOutput &output), (override));
+        (const CompanionBeginDelegateAuthInput &input, CompanionBeginDelegateAuthOutput &output), (override));
     MOCK_METHOD(ResultCode, CompanionEndDelegateAuth,
-        (const CompanionDelegateAuthEndInput &input, CompanionDelegateAuthEndOutput &output), (override));
+        (const CompanionEndDelegateAuthInput &input, CompanionEndDelegateAuthOutput &output), (override));
 
     MOCK_METHOD(ResultCode, HostPreIssueToken, (const HostPreIssueTokenInput &input, HostPreIssueTokenOutput &output),
         (override));
@@ -80,23 +76,20 @@ public:
         (const HostBeginIssueTokenInput &input, HostBeginIssueTokenOutput &output), (override));
     MOCK_METHOD(ResultCode, HostEndIssueToken, (const HostEndIssueTokenInput &input, HostEndIssueTokenOutput &output),
         (override));
-    MOCK_METHOD(ResultCode, HostCancelIssueToken, (const HostCancelIssueTokenInput &input), (override));
 
     MOCK_METHOD(ResultCode, CompanionPreIssueToken,
         (const CompanionPreIssueTokenInput &input, CompanionPreIssueTokenOutput &output), (override));
     MOCK_METHOD(ResultCode, CompanionProcessIssueToken,
         (const CompanionProcessIssueTokenInput &input, CompanionProcessIssueTokenOutput &output), (override));
-    MOCK_METHOD(ResultCode, CompanionCancelIssueToken, (const CompanionCancelIssueTokenInput &input), (override));
 
-    MOCK_METHOD(ResultCode, HostProcessPreObtainToken,
-        (const HostProcessPreObtainTokenInput &input, HostProcessPreObtainTokenOutput &output), (override));
+    MOCK_METHOD(ResultCode, HostPreObtainToken,
+        (const HostPreObtainTokenInput &input, HostPreObtainTokenOutput &output), (override));
     MOCK_METHOD(ResultCode, HostProcessObtainToken,
         (const HostProcessObtainTokenInput &input, HostProcessObtainTokenOutput &output), (override));
-    MOCK_METHOD(ResultCode, HostCancelObtainToken, (const HostCancelObtainTokenInput &input), (override));
     MOCK_METHOD(ResultCode, CompanionBeginObtainToken,
         (const CompanionBeginObtainTokenInput &input, CompanionBeginObtainTokenOutput &output), (override));
     MOCK_METHOD(ResultCode, CompanionEndObtainToken, (const CompanionEndObtainTokenInput &input), (override));
-    MOCK_METHOD(ResultCode, CompanionCancelObtainToken, (const CompanionCancelObtainTokenInput &input), (override));
+    MOCK_METHOD(ResultCode, CancelRequest, (const CancelRequestInput &input), (override));
 
     MOCK_METHOD(ResultCode, HostBeginTokenAuth,
         (const HostBeginTokenAuthInput &input, HostBeginTokenAuthOutput &output), (override));
@@ -115,12 +108,12 @@ public:
     MOCK_METHOD(ResultCode, HostUpdateCompanionEnabledBusinessIds,
         (const HostUpdateCompanionEnabledBusinessIdsInput &input), (override));
     MOCK_METHOD(ResultCode, HostSetCompanionInvalid, (const HostSetCompanionInvalidInput &input), (override));
-    MOCK_METHOD(ResultCode, HostBindingSign, (const HostBindingSignInput &input, HostBindingSignOutput &output),
-        (override));
+    MOCK_METHOD(ResultCode, HostGetBindingSignature,
+        (const HostGetBindingSignatureInput &input, HostGetBindingSignatureOutput &output), (override));
     MOCK_METHOD(ResultCode, CompanionGenerateBindingSignatureChallenge,
         (CompanionGenerateBindingSignatureChallengeOutput & output), (override));
-    MOCK_METHOD(ResultCode, CompanionPurgeBindingSignatureChallenge, (const std::vector<uint8_t> &challenge),
-        (override));
+    MOCK_METHOD(ResultCode, CompanionPurgeBindingSignatureChallenge,
+        (const CompanionPurgeBindingSignatureChallengeInput &input), (override));
     MOCK_METHOD(ResultCode, HostCheckTemplateEnrolled,
         (const HostCheckTemplateEnrolledInput &input, HostCheckTemplateEnrolledOutput &output), (override));
 

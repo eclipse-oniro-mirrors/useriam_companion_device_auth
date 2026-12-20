@@ -31,12 +31,12 @@ namespace CompanionDeviceAuth {
 class HostIssueTokenRequest : public std::enable_shared_from_this<HostIssueTokenRequest>, public OutboundRequest {
 public:
     HostIssueTokenRequest(const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg, const DeviceKey &companionDeviceKey);
+        const std::vector<uint8_t> &fwkUnlockMessage, const DeviceKey &companionDeviceKey);
     ~HostIssueTokenRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
     bool CanStart(const std::vector<std::shared_ptr<IRequest>> &prevRequests) const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -44,25 +44,22 @@ protected:
     void CompleteWithError(ResultCode result) override;
     std::weak_ptr<OutboundRequest> GetWeakPtr() override;
     bool RequireSyncedDevice() const override;
-    void Destroy() override;
 
 private:
-    void HostPreIssueToken();
-    bool SendPreIssueTokenRequest(const std::vector<uint8_t> &preIssueTokenRequest);
-    bool SendIssueTokenRequest(const std::vector<uint8_t> &issueTokenRequest);
+    void SendPreIssueToken();
+    bool SendPreIssueTokenRequest(const std::vector<uint8_t> &preIssueTokenRequestSecMessage);
+    bool SendIssueTokenRequest(const std::vector<uint8_t> &issueTokenRequestSecMessage);
     void HandlePreIssueTokenReply(const Attributes &message);
     void HandleIssueTokenReply(const Attributes &message);
-    ResultCode SecurityAgentEndIssueToken(const std::vector<uint8_t> &issueTokenReply, Atl &atl);
-    bool TryRefreshToken(const CompanionStatus &companionStatus, ErrorGuard &errorGuard);
-    bool EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard);
+    ResultCode CallHostEndIssueToken(const std::vector<uint8_t> &issueTokenReplySecMessage, Atl &atl);
+    bool TryCompleteWithRefreshedToken(const CompanionStatus &companionStatus, ErrorGuard &errorGuard);
     void HandlePeerDeviceStatusChanged(const std::vector<DeviceStatus> &deviceStatusList);
     void CompleteWithSuccess(ResultCode result = ResultCode::SUCCESS);
 
     UserKey hostUserKey_;
-    std::vector<uint8_t> fwkUnlockMsg_;
+    std::vector<uint8_t> fwkUnlockMessage_;
     bool needCancelIssueToken_ = false;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::DEFAULT;
-    std::unique_ptr<Subscription> deviceStatusSubscription_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

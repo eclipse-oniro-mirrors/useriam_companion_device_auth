@@ -50,22 +50,6 @@ std::optional<RequestAbortedRequest> DecodeRequestAbortedRequest(const Attribute
     return request;
 }
 
-void EncodeRequestAbortedReply(const RequestAbortedReply &reply, Attributes &attributes)
-{
-    attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(reply.result));
-}
-
-std::optional<RequestAbortedReply> DecodeRequestAbortedReply(const Attributes &attributes)
-{
-    int32_t resultCode = 0;
-    bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, resultCode);
-    ENSURE_OR_RETURN_VAL(getResultRet, std::nullopt);
-
-    RequestAbortedReply reply {};
-    reply.result = static_cast<ResultCode>(resultCode);
-    return reply;
-}
-
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS

@@ -49,28 +49,9 @@ static void FuzzDecodeRequestAbortedRequest(FuzzedDataProvider &fuzzData)
     (void)requestOpt;
 }
 
-static void FuzzEncodeRequestAbortedReply(FuzzedDataProvider &fuzzData)
-{
-    RequestAbortedReply reply;
-    reply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegralInRange<uint32_t>(
-        static_cast<uint32_t>(ResultCode::SUCCESS), static_cast<uint32_t>(ResultCode::GENERAL_ERROR)));
-
-    Attributes attr;
-    EncodeRequestAbortedReply(reply, attr);
-}
-
-static void FuzzDecodeRequestAbortedReply(FuzzedDataProvider &fuzzData)
-{
-    Attributes attr = GenerateFuzzAttributes(fuzzData);
-    auto replyOpt = DecodeRequestAbortedReply(attr);
-    (void)replyOpt;
-}
-
 static const RequestAbortedMessageFuzzFunction g_fuzzFuncs[] = {
     FuzzEncodeRequestAbortedRequest,
     FuzzDecodeRequestAbortedRequest,
-    FuzzEncodeRequestAbortedReply,
-    FuzzDecodeRequestAbortedReply,
 };
 
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(RequestAbortedMessageFuzzFunction);

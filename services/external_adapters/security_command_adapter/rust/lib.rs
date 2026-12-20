@@ -24,9 +24,6 @@ pub mod entry;
 pub mod impls;
 pub mod jobs;
 pub mod request;
-#[cfg(any(test, feature = "test-utils"))]
-pub mod test_utils;
-#[macro_use]
 pub mod traits;
 pub mod utils;
 
@@ -43,14 +40,9 @@ pub(crate) use std::{
     boxed::Box, ffi::CString, fmt::Arguments, string::String, vec, vec::Vec,
 };
 
-// Re-export commonly used types and macros for tests
-#[cfg(any(test, feature = "test-utils"))]
-pub use {
-    common::constants::SHA256_DIGEST_SIZE, traits::crypto_engine::MockCryptoEngine,
-    traits::misc_manager::MockMiscManager,
-};
-
 // Unit tests configuration
 #[cfg(any(test, feature = "test-utils"))]
-#[path = "../../../../../companion_device_auth/test/unittest/services/rust/src/unit_test.rs"]
+#[path = "../../../../test/unittest/services/rust/src/mod.rs"]
 mod unit_test;
+#[cfg(any(test, feature = "test-utils"))]
+pub use unit_test::test_utils;

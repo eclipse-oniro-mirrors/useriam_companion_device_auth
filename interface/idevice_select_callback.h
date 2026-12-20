@@ -14,11 +14,9 @@
  */
 
 /**
- * @file device_select_callback.h
+ * @file idevice_select_callback.h
  *
  * @brief Device selection callback signature that returns appropriate devices for the requested purpose.
- * @since todo
- * @version todo
  */
 
 #ifndef IDEVICE_SELECT_CALLBACK_H

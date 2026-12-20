@@ -40,9 +40,14 @@ inline bool IsAuthTrustLevelValid(int32_t authTrustLevel)
         (authTrustLevel == ATL1) || (authTrustLevel == ATL2) || (authTrustLevel == ATL3) || (authTrustLevel == ATL4));
 }
 
+// Only codes that can actually reach the NAPI/ANI business-error mapping: every entry of the
+// JS/ANI surface is a synchronous client call (local checks + IPC round trip), so request
+// lifecycle codes (CANCELED/LOCKED from add-companion/token flows) and BUSY never arrive here.
 inline const std::map<int32_t, std::string> g_result2Str = {
     { static_cast<int32_t>(ResultCode::GENERAL_ERROR),
         "The system service is not working properly. Please try again later." },
+    { static_cast<int32_t>(ResultCode::TIMEOUT), "The operation timed out. Please try again later." },
+    { static_cast<int32_t>(ResultCode::INVALID_PARAMETERS), "The input parameters are invalid." },
     { static_cast<int32_t>(ResultCode::NOT_ENROLLED), "The template is not found." },
     { static_cast<int32_t>(ResultCode::USER_ID_NOT_FOUND), "The local user is not found." },
     { static_cast<int32_t>(ResultCode::INVALID_BUSINESS_ID), "The business id is invalid." },

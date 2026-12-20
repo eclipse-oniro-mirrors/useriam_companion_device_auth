@@ -62,53 +62,16 @@ bool IncomingMessageHandlerRegistry::RegisterHandlers()
         return true;
     }
 
-    // Register supported handlers; other features are disabled in this build
-    std::shared_ptr<IncomingMessageHandler> handler = std::make_shared<CompanionSyncDeviceStatusHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<KeepAliveHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionTokenAuthHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionInitKeyNegotiationHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionGetBindingSignatureChallengeHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionRemoveHostBindingHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionPreIssueTokenHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<HostPreObtainTokenHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<HostRevokeTokenHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<HostRequestResyncHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
-
-    handler = std::make_shared<CompanionStartDelegateAuthHandler>();
-    ENSURE_OR_RETURN_VAL(handler != nullptr, false);
-    handlers_.push_back(handler);
+    // Register supported handlers
+    bool emplaced = EmplaceHandler<CompanionSyncDeviceStatusHandler>() && EmplaceHandler<KeepAliveHandler>() &&
+        EmplaceHandler<CompanionTokenAuthHandler>() && EmplaceHandler<CompanionInitKeyNegotiationHandler>() &&
+        EmplaceHandler<CompanionGetBindingSignatureChallengeHandler>() &&
+        EmplaceHandler<CompanionRemoveHostBindingHandler>() && EmplaceHandler<CompanionPreIssueTokenHandler>() &&
+        EmplaceHandler<HostPreObtainTokenHandler>() && EmplaceHandler<HostRevokeTokenHandler>() &&
+        EmplaceHandler<HostRequestResyncHandler>() && EmplaceHandler<CompanionStartDelegateAuthHandler>();
+    ENSURE_OR_RETURN_VAL(emplaced, false);
 
     for (const auto &handler : handlers_) {
-        ENSURE_OR_RETURN_VAL(handler != nullptr, false);
         handler->Register();
     }
 

@@ -70,7 +70,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, OnStart_001, TestSize.Level0)
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -99,7 +99,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, OnStart_003, TestSize.Level0)
     ON_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillByDefault(Return(true));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -133,7 +133,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, OnStart_004, TestSize.Level0)
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -176,7 +176,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, OnConnected_001, TestSize.Level0)
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -207,7 +207,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, OnConnected_002, TestSize.Level0)
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -238,14 +238,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandlePreObtainTokenReply_001, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    PreObtainTokenReply preObtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    PreObtainTokenReply preObtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     EncodePreObtainTokenReply(preObtainTokenReply, reply);
 
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
@@ -277,7 +276,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandlePreObtainTokenReply_002, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -307,14 +306,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandlePreObtainTokenReply_003, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    PreObtainTokenReply preObtainTokenReply = { .result = static_cast<int32_t>(ResultCode::GENERAL_ERROR),
-        .extraInfo = { 1, 2, 3 } };
+    PreObtainTokenReply preObtainTokenReply = { .result = ResultCode::GENERAL_ERROR, .secMessage = { 1, 2, 3 } };
     EncodePreObtainTokenReply(preObtainTokenReply, reply);
 
     ASSERT_NO_THROW(request->HandlePreObtainTokenReply(reply));
@@ -341,14 +339,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandlePreObtainTokenReply_004, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    PreObtainTokenReply preObtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    PreObtainTokenReply preObtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     EncodePreObtainTokenReply(preObtainTokenReply, reply);
 
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).WillOnce(Return(std::nullopt));
@@ -356,7 +353,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandlePreObtainTokenReply_004, TestSiz
     ASSERT_NO_THROW(request->HandlePreObtainTokenReply(reply));
 }
 
-HWTEST_F(CompanionObtainTokenRequestTest, CompanionBeginObtainToken_001, TestSize.Level0)
+HWTEST_F(CompanionObtainTokenRequestTest, SendObtainToken_001, TestSize.Level0)
 {
     MockGuard guard;
     ON_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
@@ -377,24 +374,23 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompanionBeginObtainToken_001, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
-    PreObtainTokenReply preObtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    PreObtainTokenReply preObtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
 
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillOnce(Return(std::make_optional(HOST_BINDING_STATUS)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    ResultCode result = request->CompanionBeginObtainToken(preObtainTokenReply.extraInfo);
+    ResultCode result = request->SendObtainToken(preObtainTokenReply.secMessage);
 
     EXPECT_EQ(result, ResultCode::GENERAL_ERROR);
 }
 
-HWTEST_F(CompanionObtainTokenRequestTest, CompanionBeginObtainToken_002, TestSize.Level0)
+HWTEST_F(CompanionObtainTokenRequestTest, SendObtainToken_002, TestSize.Level0)
 {
     MockGuard guard;
     ON_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
@@ -415,20 +411,19 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompanionBeginObtainToken_002, TestSiz
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
-    PreObtainTokenReply preObtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    PreObtainTokenReply preObtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
 
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillOnce(Return(std::make_optional(HOST_BINDING_STATUS)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillOnce(Return(false));
 
-    ResultCode result = request->CompanionBeginObtainToken(preObtainTokenReply.extraInfo);
+    ResultCode result = request->SendObtainToken(preObtainTokenReply.secMessage);
 
     EXPECT_EQ(result, ResultCode::COMMUNICATION_ERROR);
 }
@@ -454,14 +449,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleObtainTokenReply_001, TestSize.L
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    ObtainTokenReply obtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    ObtainTokenReply obtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     EncodeObtainTokenReply(obtainTokenReply, reply);
 
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillOnce(Return(ResultCode::SUCCESS));
@@ -490,7 +484,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleObtainTokenReply_002, TestSize.L
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -520,14 +514,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleObtainTokenReply_003, TestSize.L
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    ObtainTokenReply obtainTokenReply = { .result = static_cast<int32_t>(ResultCode::GENERAL_ERROR),
-        .extraInfo = { 1, 2, 3 } };
+    ObtainTokenReply obtainTokenReply = { .result = ResultCode::GENERAL_ERROR, .secMessage = { 1, 2, 3 } };
     EncodeObtainTokenReply(obtainTokenReply, reply);
 
     ASSERT_NO_THROW(request->HandleObtainTokenReply(reply));
@@ -554,16 +547,18 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleObtainTokenReply_004, TestSize.L
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     Attributes reply;
-    ObtainTokenReply obtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    ObtainTokenReply obtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     EncodeObtainTokenReply(obtainTokenReply, reply);
 
+    request->needCancelObtainToken_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->HandleObtainTokenReply(reply));
@@ -590,13 +585,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompleteWithError_001, TestSize.Level0
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
     request->needCancelObtainToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -622,13 +617,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompleteWithError_002, TestSize.Level0
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
     request->needCancelObtainToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -660,8 +655,8 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompleteWithError_003, TestSize.Level0
     request->needCancelObtainToken_ = true;
 
     int cancelCallCount = 0;
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_))
-        .WillByDefault(Invoke([&cancelCallCount](const CompanionCancelObtainTokenInput &) {
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_))
+        .WillByDefault(Invoke([&cancelCallCount](const CancelRequestInput &) {
             cancelCallCount++;
             return ResultCode::SUCCESS;
         }));
@@ -693,15 +688,14 @@ HWTEST_F(CompanionObtainTokenRequestTest, CompanionEndObtainToken_001, TestSize.
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     EXPECT_CALL(guard.GetHostBindingManager(), SetHostBindingTokenValid(_, _)).WillOnce(Return(true));
 
-    ObtainTokenReply obtainTokenReply = { .result = static_cast<int32_t>(ResultCode::SUCCESS),
-        .extraInfo = { 1, 2, 3 } };
+    ObtainTokenReply obtainTokenReply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     ResultCode result = request->CompanionEndObtainToken(obtainTokenReply);
 
     EXPECT_EQ(result, ResultCode::SUCCESS);
@@ -728,7 +722,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, GetMaxConcurrency_001, TestSize.Level0
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -757,13 +751,13 @@ HWTEST_F(CompanionObtainTokenRequestTest, ShouldCancelOnNewRequest_001, TestSize
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
 
     EXPECT_FALSE(result);
 }
@@ -789,7 +783,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -797,7 +791,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize
     auto peerDeviceKey = request->peerDeviceKey_;
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_OBTAIN_TOKEN_REQUEST);
     newRequest->SetPeerDeviceKey(peerDeviceKey);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
 
     EXPECT_TRUE(result);
 }
@@ -823,7 +817,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleAuthMaintainActiveChanged_001, T
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -857,7 +851,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, HandleAuthMaintainActiveChanged_002, T
         .WillOnce(Return(ByMove(MakeSubscription())));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     auto request =
         std::make_shared<CompanionObtainTokenRequest>(HOST_DEVICE_KEY, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG);
@@ -890,7 +884,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, AuthMaintainActiveChanged_True_IsNoop,
     ON_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillByDefault(Return(true));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     // Capture the auth-maintain-active callback so we can simulate the active transition.
     std::function<void(bool)> capturedCallback;
@@ -932,7 +926,7 @@ HWTEST_F(CompanionObtainTokenRequestTest, AuthMaintainActiveChanged_Inactive_Com
     ON_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillByDefault(Return(true));
     ON_CALL(guard.GetSecurityAgent(), CompanionBeginObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetSecurityAgent(), CompanionEndObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(guard.GetSecurityAgent(), CompanionCancelObtainToken(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
 
     std::function<void(bool)> capturedCallback;
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeIsAuthMaintainActive(_))

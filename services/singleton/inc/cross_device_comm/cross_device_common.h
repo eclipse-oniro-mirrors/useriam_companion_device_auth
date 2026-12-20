@@ -18,9 +18,9 @@
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "cda_attributes.h"
@@ -42,7 +42,6 @@ enum class SyncTriggerReason : int32_t {
     EXTERNAL_REFRESH = 3,
     BRING_ONLINE = 4,
     MODE_ESCALATION = 5,
-    DEVICE_INFO_CHANGED = 6,
 };
 
 enum class SyncDemand : int32_t {
@@ -75,7 +74,7 @@ public:
     std::optional<bool> isAuthMaintainActive;
     DeviceType deviceType { DeviceType::INVALID };
     std::optional<uint32_t> atlRevokeDelayMs;
-    bool refreshToken { false };
+    bool isTokenRefreshEnabled { false };
     std::vector<BusinessId> supportedBusinessIds {};
     bool useSyncDeviceName { false };
     bool reportUnsynced { false };
@@ -88,15 +87,14 @@ public:
             deviceName == other.deviceName && deviceModelInfo == other.deviceModelInfo &&
             networkId == other.networkId && isAuthMaintainActive == other.isAuthMaintainActive &&
             deviceType == other.deviceType && atlRevokeDelayMs == other.atlRevokeDelayMs &&
-            refreshToken == other.refreshToken && supportedBusinessIds == other.supportedBusinessIds &&
-            useSyncDeviceName == other.useSyncDeviceName && reportUnsynced == other.reportUnsynced &&
-            syncOnOnline == other.syncOnOnline && maxAuthTrustLevel == other.maxAuthTrustLevel;
+            isTokenRefreshEnabled == other.isTokenRefreshEnabled &&
+            supportedBusinessIds == other.supportedBusinessIds && useSyncDeviceName == other.useSyncDeviceName &&
+            reportUnsynced == other.reportUnsynced && syncOnOnline == other.syncOnOnline &&
+            maxAuthTrustLevel == other.maxAuthTrustLevel;
     }
 };
 
 using OnDeviceStatusChange = std::function<void(const std::vector<DeviceStatus> &deviceStatusList)>;
-using OnLocalDeviceStatusChange = std::function<void(const std::map<ChannelId, DeviceKey> &channelId2DeviceKey,
-    const LocalDeviceProfile &profile, const LocalDeviceAuthState &authState)>;
 using OnMessageReply = std::function<void(const Attributes &reply)>;
 using OnMessage = std::function<void(const Attributes &request, OnMessageReply &onMessageReply)>;
 
@@ -109,24 +107,57 @@ enum class ConnectionStatus : int32_t {
     DISCONNECTED = 2,
 };
 
-inline ConnectionStatus ConvertToConnectionStatus(bool isConnected, [[maybe_unused]] const std::string &reason)
-{
-    if (isConnected) {
-        return ConnectionStatus::CONNECTED;
-    }
-    return ConnectionStatus::DISCONNECTED;
-}
+enum class ConnReasonCode : int32_t {
+    NONE = 0,
+    ESTABLISHING = 1,
+    ESTABLISHED = 2,
+    INCOMING_CONNECTION = 3,
+    PEER_SERVICE_NOT_AVAILABLE = 4,
+    COORDINATOR_REJECTED = 5,
+    COORDINATOR_TIMEOUT = 6,
+    DISCONNECT_REQUESTED = 7,
+    MAX_CONNECTIONS_REACHED = 8,
+    CREATE_SOCKET_FAILED = 9,
+    OPEN_FAILED = 10,
+    SOFTBUS_ERROR = 11,
+    PEER_SHUTDOWN = 12,
+    INBOUND_NAMING_TIMEOUT = 13,
+    SOFTBUS_DOWN = 14,
+    MANAGER_DESTROY = 15,
+    REQUEST_COMPLETED = 16,
+    KEEP_ALIVE_REPLY_FAILED = 17,
+    DEVICE_DOWN = 18,
+    SEND_MSG_FAILED = 19,
+    MESSAGE_TIMEOUT = 20,
+    NOT_SET = 21,
+    PEER_REPORTED = 22,
+};
 
-inline constexpr const char *REASON_PEER_SERVICE_NOT_AVAILABLE = "peer_service_not_available";
-inline constexpr const char *REASON_COORDINATOR_REJECTED = "coordinator_rejected";
-inline constexpr const char *REASON_COORDINATOR_TIMEOUT = "coordinator_timeout";
-inline constexpr const char *REASON_DISCONNECT_REQUESTED = "disconnect_requested";
-inline constexpr const char *REASON_MAX_CONNECTIONS_REACHED = "max_connections_reached";
-inline constexpr const char *REASON_CREATE_SOCKET_FAILED = "create_socket_failed";
-inline constexpr const char *REASON_OPEN_FAILED = "open_failed";
+const char *ConnReasonCodeToString(ConnReasonCode reason);
+
+ConnReasonCode ConnReasonCodeFromString(const std::string &text);
+
+struct ConnReason {
+    ConnReasonCode code { ConnReasonCode::NONE };
+    std::string detail;
+
+    ConnReason() = default;
+    // Non-explicit on purpose: producers state the code, canonical texts come from the table.
+    ConnReason(ConnReasonCode code) : code(code)
+    {
+    }
+    ConnReason(ConnReasonCode code, std::string detail) : code(code), detail(std::move(detail))
+    {
+    }
+
+    std::string ToString() const
+    {
+        return detail.empty() ? ConnReasonCodeToString(code) : detail;
+    }
+};
 
 using OnConnectionStatusChange =
-    std::function<void(const std::string &connectionName, ConnectionStatus status, const std::string &reason)>;
+    std::function<void(const std::string &connectionName, ConnectionStatus status, const ConnReason &reason)>;
 
 using OnRawMessage = std::function<void(const std::string &connectionName, const std::vector<uint8_t> &msg)>;
 

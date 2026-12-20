@@ -103,7 +103,7 @@ HWTEST_F(RsaOaepEncryptorTest, ValidKey_CreateSucceeds, TestSize.Level0)
     std::unique_ptr<RsaOaepEncryptor> encryptor =
         RsaOaepEncryptor::Create(GetValidRsa2048PublicKey(), RSA_2048_KEY_BITS);
     ASSERT_NE(encryptor, nullptr);
-    EXPECT_TRUE(encryptor->HasPublicKey());
+    EXPECT_TRUE(encryptor->Encrypt({}).has_value());
 }
 
 // ============================================================================
@@ -211,7 +211,6 @@ HWTEST_F(RsaOaepEncryptorTest, EncryptDecryptRoundTrip_RuntimeKeygen, TestSize.L
 
     std::unique_ptr<RsaOaepEncryptor> encryptor = RsaOaepEncryptor::Create(std::move(pubKeyDer), RSA_2048_KEY_BITS);
     ASSERT_NE(encryptor, nullptr);
-    ASSERT_TRUE(encryptor->HasPublicKey());
     std::vector<uint8_t> plaintext = { 0x48, 0x65, 0x6c, 0x6c, 0x6f }; // "Hello"
     auto ciphertext = encryptor->Encrypt(plaintext);
     ASSERT_TRUE(ciphertext.has_value());

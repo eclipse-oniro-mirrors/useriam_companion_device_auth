@@ -21,6 +21,7 @@
 
 #include "companion_revoke_token_request.h"
 #include "revoke_token_message.h"
+#include "task_runner_manager.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -126,6 +127,56 @@ HWTEST_F(CompanionRevokeTokenRequestTest, HandleRevokeTokenReply_003, TestSize.L
     ASSERT_NO_THROW(request->HandleRevokeTokenReply(message));
 }
 
+// A SUCCESS reply completes the request through the success path: the interaction event is reported exactly
+// once with the terminal code.
+HWTEST_F(CompanionRevokeTokenRequestTest, HandleRevokeTokenReply_Success_ReportsSuccessEvent, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<CompanionRevokeTokenRequest>(
+        UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
+
+    ResultCode reportedResult = ResultCode::GENERAL_ERROR;
+    EXPECT_CALL(guard.GetEventManagerAdapter(), ReportInteractionEvent(_))
+        .Times(1)
+        .WillOnce(Invoke(
+            [&reportedResult](const InteractionEventCollector &collector) { reportedResult = collector.GetResult(); }));
+
+    Attributes message;
+    RevokeTokenReply reply = { .result = ResultCode::SUCCESS };
+    EncodeRevokeTokenReply(reply, message);
+
+    request->HandleRevokeTokenReply(message);
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_EQ(reportedResult, ResultCode::SUCCESS);
+}
+
+// A failure reply completes the request through the error path: the interaction event is reported exactly
+// once carrying the peer's failure code.
+HWTEST_F(CompanionRevokeTokenRequestTest, HandleRevokeTokenReply_Error_ReportsErrorEvent, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<CompanionRevokeTokenRequest>(
+        UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
+
+    ResultCode reportedResult = ResultCode::SUCCESS;
+    EXPECT_CALL(guard.GetEventManagerAdapter(), ReportInteractionEvent(_))
+        .Times(1)
+        .WillOnce(Invoke(
+            [&reportedResult](const InteractionEventCollector &collector) { reportedResult = collector.GetResult(); }));
+
+    Attributes message;
+    RevokeTokenReply reply = { .result = ResultCode::GENERAL_ERROR };
+    EncodeRevokeTokenReply(reply, message);
+
+    request->HandleRevokeTokenReply(message);
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_EQ(reportedResult, ResultCode::GENERAL_ERROR);
+}
+
 HWTEST_F(CompanionRevokeTokenRequestTest, GetMaxConcurrency_001, TestSize.Level0)
 {
     MockGuard guard;
@@ -144,7 +195,8 @@ HWTEST_F(CompanionRevokeTokenRequestTest, ShouldCancelOnNewRequest_001, TestSize
         UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_REVOKE_TOKEN_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    newRequest->SetPeerDeviceKey(HOST_DEVICE_KEY);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -156,7 +208,33 @@ HWTEST_F(CompanionRevokeTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize
         UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(CompanionRevokeTokenRequestTest, ShouldCancelOnNewRequest_003, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<CompanionRevokeTokenRequest>(
+        UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
+
+    const DeviceKey otherDeviceKey = { .deviceId = "other_device_id", .deviceUserId = 100 };
+    auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_REVOKE_TOKEN_REQUEST);
+    newRequest->SetPeerDeviceKey(otherDeviceKey);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(CompanionRevokeTokenRequestTest, ShouldCancelOnNewRequest_004, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<CompanionRevokeTokenRequest>(
+        UserKey { COMPANION_USER_ID, COMPANION_SUB_PROFILE_ID }, HOST_DEVICE_KEY, REASON);
+
+    auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_REVOKE_TOKEN_REQUEST);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

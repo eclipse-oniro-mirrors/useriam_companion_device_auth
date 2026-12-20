@@ -21,6 +21,7 @@
 
 #include "add_companion_message.h"
 #include "companion_add_companion_request.h"
+#include "request_aborted_message.h"
 #include "task_runner_manager.h"
 
 using namespace testing;
@@ -67,17 +68,18 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_001, TestSize.Level0)
         }
     };
 
-    Attributes initKeyNegoRequest;
+    Attributes initKeyNegotiationRequestAttrs;
     InitKeyNegotiationRequest initRequest;
     initRequest.hostDeviceKey = HOST_DEVICE_KEY;
     initRequest.selectedProtocolId = ProtocolId::VERSION_1;
-    initRequest.extraInfo = { 1, 2, 1, 4 };
-    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegoRequest);
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+    initRequest.secMessage = { 1, 2, 1, 4 };
+    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegotiationRequestAttrs);
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(initRequest.hostDeviceKey.idType));
-    initKeyNegoRequest.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, initRequest.hostDeviceKey.deviceId);
+    initKeyNegotiationRequestAttrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER,
+        initRequest.hostDeviceKey.deviceId);
 
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -91,13 +93,13 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_001, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(MakeCompanionProfile()));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionInitKeyNegotiation(_, _))
         .WillOnce(Invoke([](const CompanionInitKeyNegotiationInput &input, CompanionInitKeyNegotiationOutput &output) {
-            EXPECT_EQ(input.companionSupportedProtocolList,
+            EXPECT_EQ(input.companionSupportedProtocolIdList,
                 std::vector<uint16_t> { static_cast<uint16_t>(ProtocolId::VERSION_1) });
             EXPECT_EQ(input.companionCapabilityList,
                 std::vector<uint16_t> { static_cast<uint16_t>(Capability::TOKEN_AUTH) });
             EXPECT_EQ(input.companionDeviceKey.deviceId, COMPANION_DEVICE_KEY.deviceId);
             EXPECT_EQ(input.hostDeviceKey.deviceId, HOST_DEVICE_KEY.deviceId);
-            output.initKeyNegotiationReply = { 5, 6, 7, 8 };
+            output.secMessage = { 5, 6, 7, 8 };
             return ResultCode::SUCCESS;
         }));
 
@@ -122,16 +124,17 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_NegotiationFailureReportsResu
     InitKeyNegotiationRequest initRequest;
     initRequest.hostDeviceKey = HOST_DEVICE_KEY;
     initRequest.selectedProtocolId = UNSUPPORTED_PROTOCOL_ID;
-    initRequest.extraInfo = { 1, 2, 1, 4 };
-    Attributes initKeyNegoRequest;
-    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegoRequest);
+    initRequest.secMessage = { 1, 2, 1, 4 };
+    Attributes initKeyNegotiationRequestAttrs;
+    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegotiationRequestAttrs);
     // Emulate the receiving-side MessageRouter stamping the sender identity into the payload
     // (message_router.cpp); message encoders omit these transport attributes by design.
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(initRequest.hostDeviceKey.idType));
-    initKeyNegoRequest.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, initRequest.hostDeviceKey.deviceId);
+    initKeyNegotiationRequestAttrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER,
+        initRequest.hostDeviceKey.deviceId);
 
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -157,7 +160,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_NegotiationFailureReportsResu
 // A secure-layer algorithm-negotiation failure (20015) must reach the host verbatim in the
 // INIT_KEY_NEGOTIATION error reply; flattening it into GENERAL_ERROR would hide the
 // renegotiation trigger.
-HWTEST_F(CompanionAddCompanionRequestTest, OnStart_InitKeyNegoFailureReportsAlgorithmNegotiationFailed, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, OnStart_InitKeyNegotiationFailureReportsAlgorithmNegotiationFailed,
+    TestSize.Level0)
 {
     MockGuard guard;
 
@@ -173,14 +177,15 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_InitKeyNegoFailureReportsAlgo
     InitKeyNegotiationRequest initRequest;
     initRequest.hostDeviceKey = HOST_DEVICE_KEY;
     initRequest.selectedProtocolId = ProtocolId::VERSION_1;
-    initRequest.extraInfo = { 1, 2, 1, 4 };
-    Attributes initKeyNegoRequest;
-    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegoRequest);
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+    initRequest.secMessage = { 1, 2, 1, 4 };
+    Attributes initKeyNegotiationRequestAttrs;
+    EncodeInitKeyNegotiationRequest(initRequest, initKeyNegotiationRequestAttrs);
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(initRequest.hostDeviceKey.idType));
-    initKeyNegoRequest.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, initRequest.hostDeviceKey.deviceId);
+    initKeyNegotiationRequestAttrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER,
+        initRequest.hostDeviceKey.deviceId);
 
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -214,8 +219,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_002, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_)).WillOnce(Return(std::nullopt));
@@ -235,8 +240,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_003, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -259,8 +264,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_004, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -311,17 +316,19 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_006, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
+    Attributes initKeyNegotiationRequestAttrs;
     InitKeyNegotiationRequest initRequest;
     initRequest.hostDeviceKey = HOST_DEVICE_KEY;
-    initRequest.extraInfo = { 1, 2, 1, 4 };
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, initRequest.hostDeviceKey.deviceUserId);
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+    initRequest.secMessage = { 1, 2, 1, 4 };
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID,
+        initRequest.hostDeviceKey.deviceUserId);
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(initRequest.hostDeviceKey.idType));
-    initKeyNegoRequest.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, initRequest.hostDeviceKey.deviceId);
-    initKeyNegoRequest.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, initRequest.extraInfo);
+    initKeyNegotiationRequestAttrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER,
+        initRequest.hostDeviceKey.deviceId);
+    initKeyNegotiationRequestAttrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, initRequest.secMessage);
 
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
@@ -349,8 +356,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_007, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
     request->peerDeviceKey_ = COMPANION_DEVICE_KEY;
 
@@ -378,17 +385,19 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_008, TestSize.Level0)
     auto replyCalled = std::make_shared<bool>(false);
     OnMessageReply onMessageReply = [replyCalled](const Attributes &) { *replyCalled = true; };
 
-    Attributes initKeyNegoRequest;
+    Attributes initKeyNegotiationRequestAttrs;
     InitKeyNegotiationRequest initRequest;
     initRequest.hostDeviceKey = HOST_DEVICE_KEY;
-    initRequest.extraInfo = { 1, 2, 1, 4 };
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, initRequest.hostDeviceKey.deviceUserId);
-    initKeyNegoRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
+    initRequest.secMessage = { 1, 2, 1, 4 };
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID,
+        initRequest.hostDeviceKey.deviceUserId);
+    initKeyNegotiationRequestAttrs.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(initRequest.hostDeviceKey.idType));
-    initKeyNegoRequest.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, initRequest.hostDeviceKey.deviceId);
-    initKeyNegoRequest.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, initRequest.extraInfo);
+    initKeyNegotiationRequestAttrs.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER,
+        initRequest.hostDeviceKey.deviceId);
+    initKeyNegotiationRequestAttrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, initRequest.secMessage);
 
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
     request->currentReply_ = nullptr;
 
@@ -403,7 +412,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, OnStart_008, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(MakeCompanionProfile()));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionInitKeyNegotiation(_, _))
         .WillOnce(Invoke([](const CompanionInitKeyNegotiationInput &, CompanionInitKeyNegotiationOutput &output) {
-            output.initKeyNegotiationReply = { 5, 6, 7, 8 };
+            output.secMessage = { 5, 6, 7, 8 };
             return ResultCode::SUCCESS;
         }));
 
@@ -422,8 +431,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_001, TestSi
         .WillByDefault(Return(COMPANION_DEVICE_KEY));
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -431,7 +440,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_001, TestSi
 
     BeginAddHostBindingRequest beginRequest;
     beginRequest.companionUserKey.userId = COMPANION_DEVICE_KEY.deviceUserId;
-    beginRequest.extraInfo = { 13, 14, 15, 16 };
+    beginRequest.secMessage = { 13, 14, 15, 16 };
     Attributes attrInput;
     EncodeBeginAddHostBindingRequest(beginRequest, attrInput);
 
@@ -447,7 +456,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_001, TestSi
 
     EXPECT_CALL(guard.GetHostBindingManager(), BeginAddHostBinding(_, _))
         .WillOnce(Invoke([](const BeginAddHostBindingInput &, BeginAddHostBindingOutput &output) {
-            output.addHostBindingReply = { 9, 10, 11, 12 };
+            output.secMessage = { 9, 10, 11, 12 };
             output.bindingId = 1;
             return ResultCode::SUCCESS;
         }));
@@ -464,8 +473,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_002, TestSi
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -473,7 +482,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_002, TestSi
 
     BeginAddHostBindingRequest beginRequest;
     beginRequest.companionUserKey.userId = COMPANION_DEVICE_KEY.deviceUserId;
-    beginRequest.extraInfo = { 13, 14, 15, 16 };
+    beginRequest.secMessage = { 13, 14, 15, 16 };
     Attributes attrInput;
     EncodeBeginAddHostBindingRequest(beginRequest, attrInput);
 
@@ -487,8 +496,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_003, TestSi
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -518,8 +527,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_004, TestSi
         .WillByDefault(Return(COMPANION_DEVICE_KEY));
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -527,7 +536,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_004, TestSi
 
     BeginAddHostBindingRequest beginRequest;
     beginRequest.companionUserKey.userId = COMPANION_DEVICE_KEY.deviceUserId;
-    beginRequest.extraInfo = { 13, 14, 15, 16 };
+    beginRequest.secMessage = { 13, 14, 15, 16 };
     Attributes attrInput;
     EncodeBeginAddHostBindingRequest(beginRequest, attrInput);
 
@@ -553,8 +562,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_001, TestSize
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -593,8 +602,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_002, TestSize
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -620,8 +629,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_003, TestSize
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -649,8 +658,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_004, TestSize
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -675,6 +684,9 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_004, TestSize
         *receivedResult = static_cast<ResultCode>(result);
     };
 
+    request->needCancelAddCompanion_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetHostBindingManager(), EndAddHostBinding(_, _)).WillOnce(Return(ResultCode::FAIL));
 
     request->HandleEndAddHostBinding(attrInput, messageReply);
@@ -696,8 +708,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, CompleteWithError_001, TestSize.Level
         *receivedResult = static_cast<ResultCode>(result);
     };
 
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     request->CompleteWithError(ResultCode::COMMUNICATION_ERROR);
@@ -706,30 +718,73 @@ HWTEST_F(CompanionAddCompanionRequestTest, CompleteWithError_001, TestSize.Level
     EXPECT_EQ(*receivedResult, ResultCode::COMMUNICATION_ERROR);
 }
 
+HWTEST_F(CompanionAddCompanionRequestTest, CompleteWithError_CallsCancelRequestNotEndAddHostBinding, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto replyCalled = std::make_shared<bool>(false);
+    auto receivedResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    OnMessageReply onMessageReply = [replyCalled, receivedResult](const Attributes &reply) {
+        *replyCalled = true;
+        int32_t result = 0;
+        reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
+        *receivedResult = static_cast<ResultCode>(result);
+    };
+
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
+        std::move(onMessageReply), HOST_DEVICE_KEY);
+    request->needCancelAddCompanion_ = true;
+
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(1).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetHostBindingManager(), EndAddHostBinding(_, _)).Times(0);
+
+    request->CompleteWithError(ResultCode::COMMUNICATION_ERROR);
+
+    EXPECT_TRUE(*replyCalled);
+    EXPECT_EQ(*receivedResult, ResultCode::COMMUNICATION_ERROR);
+    EXPECT_FALSE(request->needCancelAddCompanion_);
+}
+
 HWTEST_F(CompanionAddCompanionRequestTest, GetWeakPtr_001, TestSize.Level0)
 {
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     auto weakPtr = request->GetWeakPtr();
     EXPECT_FALSE(weakPtr.expired());
 }
 
-HWTEST_F(CompanionAddCompanionRequestTest, SendErrorReply_001, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, CompleteWithError_AbortsHostWhenResultNotSent, TestSize.Level0)
 {
+    // After the InitKeyNegotiationReply(SUCCESS) is delivered (currentReply_ consumed) the host waits for
+    // BEGIN_ADD_HOST_BINDING; a direct CompleteWithError must emit REQUEST_ABORTED carrying the real result
+    // so the host aborts promptly instead of hanging until the timeout.
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
     request->currentReply_ = nullptr;
 
-    ASSERT_NO_THROW(request->SendErrorReply(ResultCode::SUCCESS));
+    ResultCode abortedResult = ResultCode::SUCCESS;
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::REQUEST_ABORTED, _, _))
+        .WillOnce(Invoke([&abortedResult](const std::string &, MessageType, const Attributes &attrs, OnMessageReply) {
+            auto abortReq = DecodeRequestAbortedRequest(attrs);
+            EXPECT_TRUE(abortReq.has_value());
+            if (abortReq.has_value()) {
+                abortedResult = abortReq->result;
+            }
+            return true;
+        }));
+
+    ASSERT_NO_THROW(request->CompleteWithError(ResultCode::TIMEOUT));
+    EXPECT_EQ(abortedResult, ResultCode::TIMEOUT);
 }
 
 HWTEST_F(CompanionAddCompanionRequestTest, GetMaxConcurrency_001, TestSize.Level0)
@@ -737,8 +792,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, GetMaxConcurrency_001, TestSize.Level
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     EXPECT_EQ(request->GetMaxConcurrency(), 1);
@@ -749,12 +804,12 @@ HWTEST_F(CompanionAddCompanionRequestTest, ShouldCancelOnNewRequest_001, TestSiz
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -763,12 +818,12 @@ HWTEST_F(CompanionAddCompanionRequestTest, ShouldCancelOnNewRequest_002, TestSiz
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -781,8 +836,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_005, TestSi
         .WillByDefault(Return(wrongDeviceKey));
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -790,7 +845,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_005, TestSi
 
     BeginAddHostBindingRequest beginRequest;
     beginRequest.companionUserKey.userId = COMPANION_DEVICE_KEY.deviceUserId;
-    beginRequest.extraInfo = { 13, 14, 15, 16 };
+    beginRequest.secMessage = { 13, 14, 15, 16 };
     Attributes attrInput;
     EncodeBeginAddHostBindingRequest(beginRequest, attrInput);
 
@@ -821,8 +876,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_RejectsInva
         .WillByDefault(Return(invalidUserDeviceKey));
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -830,7 +885,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleBeginAddHostBinding_RejectsInva
 
     BeginAddHostBindingRequest beginRequest;
     beginRequest.companionUserKey.userId = INVALID_USER_ID;
-    beginRequest.extraInfo = { 13, 14, 15, 16 };
+    beginRequest.secMessage = { 13, 14, 15, 16 };
     Attributes attrInput;
     EncodeBeginAddHostBindingRequest(beginRequest, attrInput);
 
@@ -856,8 +911,8 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_005, TestSize
     MockGuard guard;
 
     OnMessageReply onMessageReply = [](const Attributes &) {};
-    Attributes initKeyNegoRequest;
-    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegoRequest,
+    Attributes initKeyNegotiationRequestAttrs;
+    auto request = std::make_shared<CompanionAddCompanionRequest>(CONNECTION_NAME, initKeyNegotiationRequestAttrs,
         std::move(onMessageReply), HOST_DEVICE_KEY);
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -885,7 +940,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, HandleEndAddHostBinding_005, TestSize
     EXPECT_EQ(*receivedResult, ResultCode::GENERAL_ERROR);
 }
 
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_001, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_001, TestSize.Level0)
 {
     MockGuard guard;
     auto negotiateProfile = MakeCompanionProfile();
@@ -897,11 +952,11 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_001, TestSi
     InitKeyNegotiationRequest initRequest;
     initRequest.selectedProtocolId = ProtocolId::VERSION_1;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::VERSION_1);
 }
 
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_002, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_002, TestSize.Level0)
 {
     MockGuard guard;
     auto negotiateProfile = MakeCompanionProfile();
@@ -913,11 +968,11 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_002, TestSi
     InitKeyNegotiationRequest initRequest;
     initRequest.selectedProtocolId = UNSUPPORTED_PROTOCOL_ID;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest),
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest),
         ResultCode::PROTOCOL_NEGOTIATION_FAILED);
 }
 
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_003, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_003, TestSize.Level0)
 {
     MockGuard guard;
     auto negotiateProfile = MakeCompanionProfile();
@@ -928,13 +983,13 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_003, TestSi
 
     InitKeyNegotiationRequest initRequest;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::VERSION_1);
 }
 
 // A legacy host sends no protocol on the wire, which decodes as the default VERSION_1, so a
 // multi-protocol companion selects and enrolls that default.
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_004, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_004, TestSize.Level0)
 {
     MockGuard guard;
     LocalDeviceProfile negotiateProfile = MakeCompanionProfile();
@@ -946,11 +1001,11 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_004, TestSi
 
     InitKeyNegotiationRequest initRequest;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest), ResultCode::SUCCESS);
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::VERSION_1);
 }
 
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_005, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_005, TestSize.Level0)
 {
     MockGuard guard;
     LocalDeviceProfile negotiateProfile = MakeCompanionProfile();
@@ -962,13 +1017,13 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_005, TestSi
 
     InitKeyNegotiationRequest initRequest;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest),
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest),
         ResultCode::PROTOCOL_NEGOTIATION_FAILED);
 }
 
 // An explicit INVALID(0) on the wire is a host bug, not a legacy host (those omit the field):
 // fail closed instead of treating it as the pre-baseline default.
-HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_006, TestSize.Level0)
+HWTEST_F(CompanionAddCompanionRequestTest, ValidateHostSelectedProtocol_006, TestSize.Level0)
 {
     MockGuard guard;
     auto negotiateProfile = MakeCompanionProfile();
@@ -980,7 +1035,7 @@ HWTEST_F(CompanionAddCompanionRequestTest, ValidateAndSelectProtocol_006, TestSi
     InitKeyNegotiationRequest initRequest;
     initRequest.selectedProtocolId = ProtocolId::INVALID;
 
-    EXPECT_EQ(request->ValidateAndSelectProtocol(negotiateProfile, initRequest),
+    EXPECT_EQ(request->ValidateHostSelectedProtocol(negotiateProfile, initRequest),
         ResultCode::PROTOCOL_NEGOTIATION_FAILED);
 }
 

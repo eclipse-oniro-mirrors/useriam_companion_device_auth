@@ -89,11 +89,6 @@ RsaOaepEncryptor::RsaOaepEncryptor(std::unique_ptr<EVP_PKEY, EvpPkeyDeleter> pke
 
 RsaOaepEncryptor::~RsaOaepEncryptor() = default;
 
-bool RsaOaepEncryptor::HasPublicKey() const
-{
-    return pkey_ != nullptr;
-}
-
 std::optional<std::vector<uint8_t>> RsaOaepEncryptor::Encrypt(const std::vector<uint8_t> &plaintext)
 {
     if (pkey_ == nullptr) {

@@ -71,6 +71,7 @@ bool BackoffRetryTimer::OnFailure()
             callback();
         },
         delayMs);
+    ENSURE_OR_RETURN_VAL(timerSubscription_ != nullptr, false);
     return true;
 }
 

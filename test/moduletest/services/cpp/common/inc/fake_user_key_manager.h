@@ -54,7 +54,7 @@ public:
         return std::make_unique<Subscription>([this]() { callbacks_.clear(); });
     }
 
-    UserKey GetUnlockedActiveUserkey() const override
+    UserKey GetUnlockedActiveUserKey() const override
     {
         return UserKey { GetActiveUserId(), INVALID_SUB_PROFILE_ID };
     }

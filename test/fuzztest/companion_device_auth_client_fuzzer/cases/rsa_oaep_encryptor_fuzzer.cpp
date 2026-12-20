@@ -61,7 +61,7 @@ static void FuzzEncryptOp1(FuzzedDataProvider &fuzzData)
     (void)encryptor->Encrypt(plaintext);
 }
 
-// Operation 2: Create with random key, check HasPublicKey
+// Operation 2: Create with random key, encrypt empty plaintext
 static void FuzzEncryptOp2(FuzzedDataProvider &fuzzData)
 {
     size_t keySize = fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_512);
@@ -71,7 +71,7 @@ static void FuzzEncryptOp2(FuzzedDataProvider &fuzzData)
     }
 
     std::unique_ptr<RsaOaepEncryptor> encryptor = RsaOaepEncryptor::Create(std::move(keyData), RSA_2048_KEY_BITS);
-    if (encryptor != nullptr && encryptor->HasPublicKey()) {
+    if (encryptor != nullptr) {
         encryptor->Encrypt({});
     }
 }

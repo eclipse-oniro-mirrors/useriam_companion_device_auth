@@ -17,18 +17,73 @@
 #define COMPANION_DEVICE_AUTH_FFI_UTIL_H
 
 #include <cstdint>
+#include <cstring>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "companion_device_auth_ffi.h"
 #include "companion_device_auth_ffi_array_util.h"
 #include "iam_log_tracer.h"
+#include "securec.h"
 #include "security_agent.h"
 #include "service_common.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
+template <typename EnumType, typename UnderlyingType>
+class EnumConverter {
+public:
+    static_assert(std::is_enum<EnumType>::value, "EnumType must be an enum type");
+    static_assert(std::is_integral<UnderlyingType>::value, "UnderlyingType must be an integral type");
+    static_assert(sizeof(EnumType) == sizeof(UnderlyingType), "EnumType and UnderlyingType must have the same size");
+
+    static UnderlyingType ToUnderlying(const EnumType &value)
+    {
+        return static_cast<UnderlyingType>(value);
+    }
+
+    static EnumType FromUnderlying(const UnderlyingType &value)
+    {
+        return static_cast<EnumType>(value);
+    }
+
+    static std::vector<UnderlyingType> ToUnderlyingVec(const std::vector<EnumType> &enumVec)
+    {
+        std::vector<UnderlyingType> result;
+        result.reserve(enumVec.size());
+        for (const auto &value : enumVec) {
+            result.push_back(ToUnderlying(value));
+        }
+        return result;
+    }
+
+    static std::vector<EnumType> FromUnderlyingVec(const std::vector<UnderlyingType> &underlyingVec)
+    {
+        std::vector<EnumType> result;
+        result.reserve(underlyingVec.size());
+        for (const auto &value : underlyingVec) {
+            result.push_back(FromUnderlying(value));
+        }
+        return result;
+    }
+};
+
+using ProtocolIdConverter = EnumConverter<ProtocolId, uint16_t>;
+using CapabilityConverter = EnumConverter<Capability, uint16_t>;
+using SecureProtocolIdConverter = EnumConverter<SecureProtocolId, uint16_t>;
+using BusinessIdConverter = EnumConverter<BusinessId, int32_t>;
+
+inline std::vector<uint8_t> ConvertUint64ToUint8Vec(uint64_t value)
+{
+    std::vector<uint8_t> bytes(sizeof(uint64_t));
+    if (!bytes.empty() && memcpy_s(bytes.data(), bytes.size(), &value, sizeof(uint64_t)) != EOK) {
+        return {};
+    }
+    return bytes;
+}
+
 bool EncodeDeviceKey(const DeviceKey &key, DeviceKeyFfi &ffi);
 bool DecodeDeviceKey(const DeviceKeyFfi &ffi, DeviceKey &key);
 bool DecodeSelectedAlgorithms(const SelectedAlgorithmsFfi &ffi, SelectedAlgorithms &algorithms);
@@ -42,9 +97,9 @@ bool DecodePersistedHostBindingStatus(const PersistedHostBindingStatusFfi &ffi, 
 bool DecodePersistedHostBindingStatusList(const HostBindingStatusArrayFfi &ffi,
     std::vector<PersistedHostBindingStatus> &list);
 
-bool DecodeExecutorInfo(const GetExecutorInfoOutputFfi &ffi, SecureExecutorInfo &info);
+bool DecodeGetExecutorInfoOutput(const GetExecutorInfoOutputFfi &ffi, SecureExecutorInfo &info);
 
-bool EncodeHostRegisterFinishInput(const RegisterFinishInput &input, HostRegisterFinishInputFfi &ffi);
+bool EncodeOnRegisterFinishInput(const OnRegisterFinishInput &input, OnRegisterFinishInputFfi &ffi);
 
 bool EncodeHostBeginCompanionCheckInput(const HostBeginCompanionCheckInput &input,
     HostBeginCompanionCheckInputFfi &ffi);
@@ -52,10 +107,10 @@ bool DecodeHostBeginCompanionCheckOutput(const HostBeginCompanionCheckOutputFfi 
     HostBeginCompanionCheckOutput &output);
 bool EncodeHostEndCompanionCheckInput(const HostEndCompanionCheckInput &input, HostEndCompanionCheckInputFfi &ffi);
 bool DecodeHostEndCompanionCheckOutput(const HostEndCompanionCheckOutputFfi &ffi, HostEndCompanionCheckOutput &output);
-bool EncodeHostGetInitKeyNegotiationInput(const HostGetInitKeyNegotiationRequestInput &input,
+bool EncodeHostGetInitKeyNegotiationInput(const HostGetInitKeyNegotiationInput &input,
     HostGetInitKeyNegotiationInputFfi &ffi);
-bool DecodeHostInitKeyNegotiationOutput(const HostGetInitKeyNegotiationOutputFfi &ffi,
-    HostGetInitKeyNegotiationRequestOutput &output);
+bool DecodeHostGetInitKeyNegotiationOutput(const HostGetInitKeyNegotiationOutputFfi &ffi,
+    HostGetInitKeyNegotiationOutput &output);
 
 bool EncodeHostBeginAddCompanionInput(const HostBeginAddCompanionInput &input, HostBeginAddCompanionInputFfi &ffi);
 bool DecodeHostBeginAddCompanionOutput(const HostBeginAddCompanionOutputFfi &ffi, HostBeginAddCompanionOutput &output);
@@ -81,8 +136,10 @@ bool EncodeHostUpdateCompanionEnabledBusinessIdsInput(const HostUpdateCompanionE
 
 bool EncodeHostSetCompanionInvalidInput(const HostSetCompanionInvalidInput &input,
     HostSetCompanionInvalidInputFfi &ffi);
-bool EncodeHostBindingSignInput(const HostBindingSignInput &input, HostBindingSignInputFfi &ffi);
-bool DecodeHostBindingSignOutput(const HostBindingSignOutputFfi &ffi, HostBindingSignOutput &output);
+bool EncodeHostGetBindingSignatureInput(const HostGetBindingSignatureInput &input,
+    HostGetBindingSignatureInputFfi &ffi);
+bool DecodeHostGetBindingSignatureOutput(const HostGetBindingSignatureOutputFfi &ffi,
+    HostGetBindingSignatureOutput &output);
 bool DecodeCompanionGenerateBindingSignatureChallengeOutput(
     const CompanionGenerateBindingSignatureChallengeOutputFfi &ffi,
     CompanionGenerateBindingSignatureChallengeOutput &output);
@@ -100,9 +157,8 @@ bool DecodeHostBeginDelegateAuthOutput(const HostBeginDelegateAuthOutputFfi &ffi
 bool EncodeHostEndDelegateAuthInput(const HostEndDelegateAuthInput &input, HostEndDelegateAuthInputFfi &ffi);
 bool DecodeHostEndDelegateAuthOutput(const HostEndDelegateAuthOutputFfi &ffi, HostEndDelegateAuthOutput &output);
 
-bool EncodeHostProcessPreObtainTokenInput(const HostProcessPreObtainTokenInput &input,
-    HostProcessPreObtainTokenInputFfi &ffi);
-bool DecodeHostProcessPreObtainTokenOutput(const HostProcessPreObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply);
+bool EncodeHostPreObtainTokenInput(const HostPreObtainTokenInput &input, HostPreObtainTokenInputFfi &ffi);
+bool DecodeHostPreObtainTokenOutput(const HostPreObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply);
 bool EncodeHostProcessObtainTokenInput(const HostProcessObtainTokenInput &input, HostProcessObtainTokenInputFfi &ffi);
 bool DecodeHostProcessObtainTokenOutput(const HostProcessObtainTokenOutputFfi &ffi, std::vector<uint8_t> &reply,
     Atl &atl);
@@ -141,14 +197,14 @@ bool EncodeCompanionProcessTokenAuthInput(const CompanionProcessTokenAuthInput &
 bool DecodeCompanionProcessTokenAuthOutput(const CompanionProcessTokenAuthOutputFfi &ffi,
     CompanionProcessTokenAuthOutput &output);
 
-bool EncodeCompanionBeginDelegateAuthInput(const CompanionDelegateAuthBeginInput &input,
+bool EncodeCompanionBeginDelegateAuthInput(const CompanionBeginDelegateAuthInput &input,
     CompanionBeginDelegateAuthInputFfi &ffi);
 bool DecodeCompanionBeginDelegateAuthOutput(const CompanionBeginDelegateAuthOutputFfi &ffi,
-    CompanionDelegateAuthBeginOutput &output);
-bool EncodeCompanionEndDelegateAuthInput(const CompanionDelegateAuthEndInput &input,
+    CompanionBeginDelegateAuthOutput &output);
+bool EncodeCompanionEndDelegateAuthInput(const CompanionEndDelegateAuthInput &input,
     CompanionEndDelegateAuthInputFfi &ffi);
 bool DecodeCompanionEndDelegateAuthOutput(const CompanionEndDelegateAuthOutputFfi &ffi,
-    CompanionDelegateAuthEndOutput &output);
+    CompanionEndDelegateAuthOutput &output);
 
 bool EncodeCompanionBeginObtainTokenInput(const CompanionBeginObtainTokenInput &input,
     CompanionBeginObtainTokenInputFfi &ffi);

@@ -69,11 +69,6 @@ UserId TemplateStatusSubscription::GetUserId() const
     return userId_;
 }
 
-std::weak_ptr<TemplateStatusSubscription> TemplateStatusSubscription::GetWeakPtr()
-{
-    return weak_from_this();
-}
-
 bool TemplateStatusSubscription::Initialize()
 {
     companionStatusSubscription_ = GetCompanionManager().SubscribeCompanionDeviceStatusChange(
@@ -101,18 +96,6 @@ void TemplateStatusSubscription::OnCallbackAdded(const sptr<IIpcTemplateStatusCa
         if (ret != ERR_OK) {
             IAM_LOGE("OnTemplateStatusChange failed, ret %{public}d", ret);
         }
-    });
-}
-
-void TemplateStatusSubscription::OnCallbackRemoteDied(const sptr<IIpcTemplateStatusCallback> &callback)
-{
-    ENSURE_OR_RETURN(callback != nullptr);
-
-    TaskRunnerManager::GetInstance().PostTaskOnResident([callback, weakManager = subscriptionManager_]() {
-        ENSURE_OR_RETURN(callback != nullptr);
-        auto manager = weakManager.lock();
-        ENSURE_OR_RETURN(manager != nullptr);
-        manager->RemoveTemplateStatusCallback(callback);
     });
 }
 

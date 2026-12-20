@@ -32,7 +32,7 @@ void EncodePreObtainTokenRequest(const PreObtainTokenRequest &request, Attribute
 {
     EncodeHostUserKey(request.hostUserKey, attributes);
     EncodeCompanionDeviceKey(request.companionDeviceKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<PreObtainTokenRequest> DecodePreObtainTokenRequest(const Attributes &attributes)
@@ -44,27 +44,32 @@ std::optional<PreObtainTokenRequest> DecodePreObtainTokenRequest(const Attribute
     auto companionDeviceKeyOpt = DecodeCompanionDeviceKey(attributes);
     ENSURE_OR_RETURN_VAL(companionDeviceKeyOpt.has_value(), std::nullopt);
     request.companionDeviceKey = *companionDeviceKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return request;
 }
 
 void EncodePreObtainTokenReply(const PreObtainTokenReply &reply, Attributes &attributes)
 {
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, reply.result);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
+    if (reply.result != ResultCode::SUCCESS) {
+        return;
+    }
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
 }
 
 std::optional<PreObtainTokenReply> DecodePreObtainTokenReply(const Attributes &attributes)
 {
     PreObtainTokenReply reply {};
-    bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, reply.result);
+    int32_t result = 0;
+    bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
     ENSURE_OR_RETURN_VAL(getResultRet, std::nullopt);
+    reply.result = static_cast<ResultCode>(result);
     if (reply.result != ResultCode::SUCCESS) {
         return reply;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return reply;
 }
 
@@ -72,7 +77,7 @@ void EncodeObtainTokenRequest(const ObtainTokenRequest &request, Attributes &att
 {
     EncodeHostUserKey(request.hostUserKey, attributes);
     EncodeCompanionDeviceKey(request.companionDeviceKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_ATL, request.atl);
 }
 
@@ -82,8 +87,8 @@ std::optional<ObtainTokenRequest> DecodeObtainTokenRequest(const Attributes &att
     auto hostUserKeyOpt = DecodeHostUserKey(attributes);
     ENSURE_OR_RETURN_VAL(hostUserKeyOpt.has_value(), std::nullopt);
     request.hostUserKey = *hostUserKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     auto companionDeviceKeyOpt = DecodeCompanionDeviceKey(attributes);
     ENSURE_OR_RETURN_VAL(companionDeviceKeyOpt.has_value(), std::nullopt);
     request.companionDeviceKey = *companionDeviceKeyOpt;
@@ -94,19 +99,24 @@ std::optional<ObtainTokenRequest> DecodeObtainTokenRequest(const Attributes &att
 void EncodeObtainTokenReply(const ObtainTokenReply &reply, Attributes &attributes)
 {
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, reply.result);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
+    if (reply.result != ResultCode::SUCCESS) {
+        return;
+    }
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
 }
 
 std::optional<ObtainTokenReply> DecodeObtainTokenReply(const Attributes &attributes)
 {
     ObtainTokenReply reply {};
-    bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, reply.result);
+    int32_t result = 0;
+    bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
     ENSURE_OR_RETURN_VAL(getResultRet, std::nullopt);
+    reply.result = static_cast<ResultCode>(result);
     if (reply.result != ResultCode::SUCCESS) {
         return reply;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return reply;
 }
 } // namespace CompanionDeviceAuth

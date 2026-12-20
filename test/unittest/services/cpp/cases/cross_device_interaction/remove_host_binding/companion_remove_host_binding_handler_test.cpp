@@ -55,8 +55,7 @@ HWTEST_F(CompanionRemoveHostBindingHandlerTest, HandleRequest_001, TestSize.Leve
 
     Attributes request;
     RemoveHostBindingRequest removeHostBindingRequest = { .hostDeviceKey = hostDeviceKey_,
-        .companionUserKey = UserKey { INT32_200 },
-        .extraInfo = { 1, 2, 3 } };
+        .companionUserKey = UserKey { INT32_200 } };
     EncodeRemoveHostBindingRequest(removeHostBindingRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(removeHostBindingRequest.hostDeviceKey.idType));
@@ -103,8 +102,7 @@ HWTEST_F(CompanionRemoveHostBindingHandlerTest, HandleRequest_003, TestSize.Leve
 
     Attributes request;
     RemoveHostBindingRequest removeHostBindingRequest = { .hostDeviceKey = hostDeviceKey_,
-        .companionUserKey = UserKey { INT32_200 },
-        .extraInfo = { 1, 2, 3 } };
+        .companionUserKey = UserKey { INT32_200 } };
     EncodeRemoveHostBindingRequest(removeHostBindingRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(removeHostBindingRequest.hostDeviceKey.idType));
@@ -136,8 +134,7 @@ HWTEST_F(CompanionRemoveHostBindingHandlerTest, HandleRequest_004, TestSize.Leve
 
     Attributes request;
     RemoveHostBindingRequest removeHostBindingRequest = { .hostDeviceKey = hostDeviceKey_,
-        .companionUserKey = UserKey { INT32_200 },
-        .extraInfo = { 1, 2, 3 } };
+        .companionUserKey = UserKey { INT32_200 } };
     EncodeRemoveHostBindingRequest(removeHostBindingRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(removeHostBindingRequest.hostDeviceKey.idType));

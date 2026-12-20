@@ -13,6 +13,6 @@
  * limitations under the License.
  */
 
-pub mod companion_delegate_auth;
+pub mod companion_delegate_auth_request;
 pub mod delegate_auth_message;
-pub mod host_delegate_auth;
+pub mod host_delegate_auth_request;

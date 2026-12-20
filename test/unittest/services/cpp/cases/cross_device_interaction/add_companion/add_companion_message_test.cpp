@@ -18,7 +18,7 @@
 #include "mock_guard.h"
 
 #include "add_companion_message.h"
-#include "attributes.h"
+#include "cda_attributes.h"
 #include "common_message.h"
 
 using namespace testing;
@@ -36,12 +36,12 @@ protected:
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
     int32_t companionUserId_ = 200;
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4, 5 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4, 5 };
 };
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_001, TestSize.Level0)
 {
-    InitKeyNegotiationRequest request = { .hostDeviceKey = hostDeviceKey_, .extraInfo = extraInfo_ };
+    InitKeyNegotiationRequest request = { .hostDeviceKey = hostDeviceKey_, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeInitKeyNegotiationRequest(request, attributes);
@@ -55,13 +55,13 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_001, Tes
     EXPECT_EQ(decoded->hostDeviceKey.idType, request.hostDeviceKey.idType);
     EXPECT_EQ(decoded->hostDeviceKey.deviceId, request.hostDeviceKey.deviceId);
     EXPECT_EQ(decoded->hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
-    EXPECT_EQ(decoded->extraInfo, request.extraInfo);
+    EXPECT_EQ(decoded->secMessage, request.secMessage);
     EXPECT_EQ(decoded->selectedProtocolId, ProtocolId::VERSION_1);
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_002, TestSize.Level0)
 {
-    InitKeyNegotiationRequest request = { .hostDeviceKey = hostDeviceKey_, .extraInfo = {} };
+    InitKeyNegotiationRequest request = { .hostDeviceKey = hostDeviceKey_, .secMessage = {} };
 
     Attributes attributes;
     EncodeInitKeyNegotiationRequest(request, attributes);
@@ -72,14 +72,14 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_002, Tes
 
     auto decoded = DecodeInitKeyNegotiationRequest(attributes);
     EXPECT_TRUE(decoded.has_value());
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_003, TestSize.Level0)
 {
     InitKeyNegotiationRequest request = { .hostDeviceKey = hostDeviceKey_,
         .selectedProtocolId = ProtocolId::VERSION_1,
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeInitKeyNegotiationRequest(request, attributes);
@@ -91,7 +91,7 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationRequest_003, Tes
     auto decoded = DecodeInitKeyNegotiationRequest(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->selectedProtocolId, request.selectedProtocolId);
-    EXPECT_EQ(decoded->extraInfo, request.extraInfo);
+    EXPECT_EQ(decoded->secMessage, request.secMessage);
 }
 
 HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationRequest_003, TestSize.Level0)
@@ -100,14 +100,14 @@ HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationRequest_003, TestSize.
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, hostDeviceKey_.deviceUserId);
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE, static_cast<int32_t>(hostDeviceKey_.idType));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, hostDeviceKey_.deviceId);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, extraInfo_);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, secMessage_);
 
     auto decoded = DecodeInitKeyNegotiationRequest(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->hostDeviceKey.deviceId, hostDeviceKey_.deviceId);
     // Absent field decodes as the pre-baseline default VERSION_1 (see InitKeyNegotiationRequest).
     EXPECT_EQ(decoded->selectedProtocolId, ProtocolId::VERSION_1);
-    EXPECT_EQ(decoded->extraInfo, extraInfo_);
+    EXPECT_EQ(decoded->secMessage, secMessage_);
 }
 
 HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationRequest_001, TestSize.Level0)
@@ -131,7 +131,7 @@ HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationRequest_002, TestSize.
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_001, TestSize.Level0)
 {
-    InitKeyNegotiationReply reply = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    InitKeyNegotiationReply reply = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeInitKeyNegotiationReply(reply, attributes);
@@ -139,12 +139,12 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_001, TestS
     auto decoded = DecodeInitKeyNegotiationReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::SUCCESS);
-    EXPECT_EQ(decoded->extraInfo, reply.extraInfo);
+    EXPECT_EQ(decoded->secMessage, reply.secMessage);
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_002, TestSize.Level0)
 {
-    InitKeyNegotiationReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = extraInfo_ };
+    InitKeyNegotiationReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeInitKeyNegotiationReply(reply, attributes);
@@ -152,12 +152,12 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_002, TestS
     auto decoded = DecodeInitKeyNegotiationReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::GENERAL_ERROR);
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_003, TestSize.Level0)
 {
-    InitKeyNegotiationReply reply = { .result = ResultCode::SUCCESS, .extraInfo = {} };
+    InitKeyNegotiationReply reply = { .result = ResultCode::SUCCESS, .secMessage = {} };
 
     Attributes attributes;
     EncodeInitKeyNegotiationReply(reply, attributes);
@@ -165,7 +165,7 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeInitKeyNegotiationReply_003, TestS
     auto decoded = DecodeInitKeyNegotiationReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::SUCCESS);
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
 }
 
 HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationReply_001, TestSize.Level0)
@@ -190,7 +190,7 @@ HWTEST_F(AddCompanionMessageTest, DecodeInitKeyNegotiationReply_002, TestSize.Le
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingRequest_001, TestSize.Level0)
 {
     BeginAddHostBindingRequest request = { .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeBeginAddHostBindingRequest(request, attributes);
@@ -198,13 +198,13 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingRequest_001, Te
     auto decoded = DecodeBeginAddHostBindingRequest(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decoded->extraInfo, request.extraInfo);
+    EXPECT_EQ(decoded->secMessage, request.secMessage);
     EXPECT_EQ(decoded->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingRequest_002, TestSize.Level0)
 {
-    BeginAddHostBindingRequest request = { .companionUserKey = UserKey { companionUserId_, 42 }, .extraInfo = {} };
+    BeginAddHostBindingRequest request = { .companionUserKey = UserKey { companionUserId_, 42 }, .secMessage = {} };
 
     Attributes attributes;
     EncodeBeginAddHostBindingRequest(request, attributes);
@@ -212,7 +212,7 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingRequest_002, Te
     auto decoded = DecodeBeginAddHostBindingRequest(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
     EXPECT_EQ(decoded->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -235,7 +235,7 @@ HWTEST_F(AddCompanionMessageTest, DecodeBeginAddHostBindingRequest_002, TestSize
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_001, TestSize.Level0)
 {
-    BeginAddHostBindingReply reply = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    BeginAddHostBindingReply reply = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeBeginAddHostBindingReply(reply, attributes);
@@ -243,12 +243,12 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_001, Test
     auto decoded = DecodeBeginAddHostBindingReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::SUCCESS);
-    EXPECT_EQ(decoded->extraInfo, reply.extraInfo);
+    EXPECT_EQ(decoded->secMessage, reply.secMessage);
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_002, TestSize.Level0)
 {
-    BeginAddHostBindingReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = extraInfo_ };
+    BeginAddHostBindingReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeBeginAddHostBindingReply(reply, attributes);
@@ -256,12 +256,12 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_002, Test
     auto decoded = DecodeBeginAddHostBindingReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::GENERAL_ERROR);
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
 }
 
 HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_003, TestSize.Level0)
 {
-    BeginAddHostBindingReply reply = { .result = ResultCode::SUCCESS, .extraInfo = {} };
+    BeginAddHostBindingReply reply = { .result = ResultCode::SUCCESS, .secMessage = {} };
 
     Attributes attributes;
     EncodeBeginAddHostBindingReply(reply, attributes);
@@ -269,7 +269,7 @@ HWTEST_F(AddCompanionMessageTest, EncodeDecodeBeginAddHostBindingReply_003, Test
     auto decoded = DecodeBeginAddHostBindingReply(attributes);
     EXPECT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->result, ResultCode::SUCCESS);
-    EXPECT_TRUE(decoded->extraInfo.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
 }
 
 HWTEST_F(AddCompanionMessageTest, DecodeBeginAddHostBindingReply_001, TestSize.Level0)

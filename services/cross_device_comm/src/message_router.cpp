@@ -90,15 +90,18 @@ bool MessageRouter::Initialize()
     return true;
 }
 
-std::unique_ptr<Subscription> MessageRouter::SubscribeIncomingConnection(MessageType msgType, OnMessage &&onMessage)
+std::unique_ptr<Subscription> MessageRouter::SubscribeIncomingMessage(MessageType msgType, OnMessage &&onMessage)
 {
+    ENSURE_OR_RETURN_VAL(onMessage != nullptr, nullptr);
     std::string key = BuildSubscriptionKey("", msgType);
 
-    IAM_LOGD("incoming connection subscription added: type=0x%{public}04x", static_cast<uint16_t>(msgType));
+    IAM_LOGD("incoming message subscription added: type=0x%{public}04x", static_cast<uint16_t>(msgType));
     std::ostringstream oss1;
-    oss1 << "incoming connection subscription added: type=0x" << std::hex << std::setw(BYTE_NUM_4) << std::setfill('0')
+    oss1 << "incoming message subscription added: type=0x" << std::hex << std::setw(BYTE_NUM_4) << std::setfill('0')
          << static_cast<uint16_t>(msgType);
-    RegisterSubscription(key, std::move(onMessage), oss1.str());
+    if (!RegisterSubscription(key, std::move(onMessage), oss1.str())) {
+        return nullptr;
+    }
 
     return std::make_unique<Subscription>([weakSelf = weak_from_this(), key]() {
         auto self = weakSelf.lock();
@@ -110,6 +113,7 @@ std::unique_ptr<Subscription> MessageRouter::SubscribeIncomingConnection(Message
 std::unique_ptr<Subscription> MessageRouter::SubscribeMessage(const std::string &connectionName, MessageType msgType,
     OnMessage &&onMessage)
 {
+    ENSURE_OR_RETURN_VAL(onMessage != nullptr, nullptr);
     std::string key = BuildSubscriptionKey(connectionName, msgType);
 
     IAM_LOGD("message subscription added: conn=%{public}s, type=0x%{public}04x", connectionName.c_str(),
@@ -117,7 +121,9 @@ std::unique_ptr<Subscription> MessageRouter::SubscribeMessage(const std::string 
     std::ostringstream oss2;
     oss2 << "message subscription added: conn=" << connectionName << ", type=0x" << std::hex << std::setw(BYTE_NUM_4)
          << std::setfill('0') << static_cast<uint16_t>(msgType);
-    RegisterSubscription(key, std::move(onMessage), oss2.str());
+    if (!RegisterSubscription(key, std::move(onMessage), oss2.str())) {
+        return nullptr;
+    }
 
     return std::make_unique<Subscription>([weakSelf = weak_from_this(), key]() {
         auto self = weakSelf.lock();
@@ -126,13 +132,15 @@ std::unique_ptr<Subscription> MessageRouter::SubscribeMessage(const std::string 
     });
 }
 
-void MessageRouter::RegisterSubscription(const std::string &key, OnMessage &&onMessage, const std::string &logMsg)
+bool MessageRouter::RegisterSubscription(const std::string &key, OnMessage &&onMessage, const std::string &logMsg)
 {
     if (subscriptions_.find(key) != subscriptions_.end()) {
-        IAM_LOGE("subscription already exists, will be overwritten: %{public}s", logMsg.c_str());
+        IAM_LOGE("subscription already exists, registration rejected: %{public}s", logMsg.c_str());
+        return false;
     }
     subscriptions_[key] = std::move(onMessage);
     IAM_LOGI("%{public}s success", logMsg.c_str());
+    return true;
 }
 
 void MessageRouter::UnregisterSubscription(const std::string &key)
@@ -141,7 +149,6 @@ void MessageRouter::UnregisterSubscription(const std::string &key)
     IAM_LOGD("subscription removed: %{public}s", key.c_str());
 }
 
-// connectionName is never empty
 OnMessage MessageRouter::FindMessageSubscriber(const std::string &connectionName, MessageType msgType)
 {
     if (!connectionName.empty()) {
@@ -161,9 +168,26 @@ OnMessage MessageRouter::FindMessageSubscriber(const std::string &connectionName
     return nullptr;
 }
 
+std::vector<uint8_t> MessageRouter::BuildRequestRawMessage(const std::string &connectionName, MessageType msgType,
+    Attributes &request, uint32_t messageSeq)
+{
+    MessageHeader header {};
+    header.connectionName = connectionName;
+    header.messageSeq = messageSeq;
+    header.isReply = false;
+    header.msgType = msgType;
+    std::vector<uint8_t> rawMsg = EncodeMessage(header, request);
+    if (rawMsg.empty() || rawMsg.size() > MAX_MESSAGE_SIZE) {
+        IAM_LOGE("encode message failed: seq=0x%{public}08X, size=%{public}zu", messageSeq, rawMsg.size());
+        return {};
+    }
+    return rawMsg;
+}
+
 bool MessageRouter::SendMessage(const std::string &connectionName, MessageType msgType, Attributes &request,
     OnMessageReply &&onMessageReply)
 {
+    ENSURE_OR_RETURN_VAL(onMessageReply != nullptr, false);
     if (pendingReplyMessages_.size() >= MAX_PENDING_MESSAGES) {
         IAM_LOGE("pending messages limit reached: %{public}zu >= %{public}zu", pendingReplyMessages_.size(),
             MAX_PENDING_MESSAGES);
@@ -176,12 +200,10 @@ bool MessageRouter::SendMessage(const std::string &connectionName, MessageType m
     IAM_LOGI("sending message: seq=0x%{public}08X, conn=%{public}s, type=0x%{public}04x", messageSeq,
         connectionName.c_str(), static_cast<uint16_t>(msgType));
 
-    MessageHeader header {};
-    header.connectionName = connectionName;
-    header.messageSeq = messageSeq;
-    header.isReply = false;
-    header.msgType = msgType;
-    std::vector<uint8_t> rawMsg = EncodeMessage(header, request);
+    std::vector<uint8_t> rawMsg = BuildRequestRawMessage(connectionName, msgType, request, messageSeq);
+    if (rawMsg.empty()) {
+        return false;
+    }
 
     ENSURE_OR_RETURN_VAL(connectionMgr_ != nullptr, false);
     auto connection = connectionMgr_->GetConnection(connectionName);
@@ -201,7 +223,7 @@ bool MessageRouter::SendMessage(const std::string &connectionName, MessageType m
             TaskRunnerManager::GetInstance().PostTaskOnResident([weakSelf = weak_from_this(), connectionName]() {
                 auto self = weakSelf.lock();
                 ENSURE_OR_RETURN(self != nullptr && self->connectionMgr_ != nullptr);
-                self->connectionMgr_->CloseConnection(connectionName, "send_msg_failed");
+                self->connectionMgr_->CloseConnection(connectionName, ConnReasonCode::SEND_MSG_FAILED);
             });
         }
         return false;
@@ -305,16 +327,17 @@ void MessageRouter::HandleRequest(const MessageHeader &header, const Attributes 
 
     ENSURE_OR_RETURN(channelMgr_ != nullptr);
     if (header.msgType == MessageType::DISCONNECT) {
-        std::string reason;
-        if (!payload.GetStringValue(Attributes::ATTR_CDA_SA_REASON, reason)) {
-            reason = "unknown";
+        std::string reasonText;
+        if (!payload.GetStringValue(Attributes::ATTR_CDA_SA_REASON, reasonText)) {
+            reasonText = "unknown";
         }
 
         IAM_LOGI("received disconnect notification: conn=%{public}s, reason=%{public}s", header.connectionName.c_str(),
-            reason.c_str());
+            reasonText.c_str());
         auto channel = channelMgr_->GetChannelById(channelId);
         ENSURE_OR_RETURN(channel != nullptr);
-        channel->OnRemoteDisconnect(header.connectionName, reason);
+        channel->OnRemoteDisconnect(header.connectionName,
+            ConnReason(ConnReasonCodeFromString(reasonText), reasonText));
         return;
     }
 
@@ -378,6 +401,10 @@ void MessageRouter::SendReply(const MessageHeader &requestHeader, ChannelId chan
     MessageHeader replyHeader = requestHeader;
     replyHeader.isReply = true;
     std::vector<uint8_t> rawMsg = EncodeMessage(replyHeader, reply);
+    if (rawMsg.empty() || rawMsg.size() > MAX_MESSAGE_SIZE) {
+        IAM_LOGE("encode reply failed: seq=0x%{public}08X, size=%{public}zu", replyHeader.messageSeq, rawMsg.size());
+        return;
+    }
 
     ENSURE_OR_RETURN(channelMgr_ != nullptr);
     auto channel = channelMgr_->GetChannelById(channelId);
@@ -441,7 +468,7 @@ void MessageRouter::HandleMessageTimeout(uint32_t messageSeq)
             });
     }
     ENSURE_OR_RETURN(connectionMgr_ != nullptr);
-    connectionMgr_->CloseConnection(connectionName, "message_timeout");
+    connectionMgr_->CloseConnection(connectionName, ConnReasonCode::MESSAGE_TIMEOUT);
 }
 
 void MessageRouter::RefreshConnectionStatusSubscription(const std::string &connectionName)
@@ -462,7 +489,7 @@ void MessageRouter::RefreshConnectionStatusSubscription(const std::string &conne
         ENSURE_OR_RETURN(connectionMgr_ != nullptr);
         auto subscription = connectionMgr_->SubscribeConnectionStatus(connectionName,
             [weakSelf = weak_from_this()](const std::string &connName, ConnectionStatus status,
-                [[maybe_unused]] const std::string &reason) {
+                [[maybe_unused]] const ConnReason &reason) {
                 auto self = weakSelf.lock();
                 ENSURE_OR_RETURN(self != nullptr);
                 if (status == ConnectionStatus::DISCONNECTED) {
@@ -552,7 +579,7 @@ bool MessageRouter::DecodeMessage(const std::vector<uint8_t> &rawMsg, MessageHea
 
 std::vector<uint8_t> MessageRouter::EncodeMessage(const MessageHeader &header, const Attributes &payload)
 {
-    Attributes message(payload.Serialize());
+    Attributes message(payload);
     message.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, header.connectionName);
     message.SetUint32Value(Attributes::ATTR_CDA_SA_MSG_SEQ_NUM, static_cast<uint32_t>(header.messageSeq));
     message.SetBoolValue(Attributes::ATTR_CDA_SA_MSG_ACK, header.isReply);

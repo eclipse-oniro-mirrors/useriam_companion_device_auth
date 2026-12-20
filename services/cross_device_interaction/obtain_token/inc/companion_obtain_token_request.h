@@ -32,11 +32,11 @@ class CompanionObtainTokenRequest : public std::enable_shared_from_this<Companio
                                     public OutboundRequest {
 public:
     CompanionObtainTokenRequest(const DeviceKey &hostDeviceKey, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg);
+        const std::vector<uint8_t> &fwkUnlockMessage);
     ~CompanionObtainTokenRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -50,9 +50,10 @@ private:
     void HandlePreObtainTokenReply(const Attributes &reply);
     std::optional<BindingId> QueryBindingIdFromHostBinding();
     bool GetBindingIdFromHostBindingStatus();
-    CompanionBeginObtainTokenInput BuildCompanionBeginObtainTokenInput(const std::vector<uint8_t> &extraInfo) const;
-    ResultCode CompanionBeginObtainToken(const std::vector<uint8_t> &extraInfo);
-    bool SendObtainTokenRequest(const std::vector<uint8_t> &obtainTokenRequest, Atl atl);
+    CompanionBeginObtainTokenInput BuildCompanionBeginObtainTokenInput(
+        const std::vector<uint8_t> &preObtainTokenReplySecMessage) const;
+    ResultCode SendObtainToken(const std::vector<uint8_t> &preObtainTokenReplySecMessage);
+    bool SendObtainTokenRequest(const std::vector<uint8_t> &obtainTokenRequestSecMessage, Atl atl);
     void HandleObtainTokenReply(const Attributes &reply);
     ResultCode CompanionEndObtainToken(const ObtainTokenReply &obtainTokenReply);
     void CompleteWithSuccess();
@@ -60,7 +61,7 @@ private:
     bool ProceedWithConnection();
 
     DeviceKey companionDeviceKey_;
-    std::vector<uint8_t> fwkUnlockMsg_;
+    std::vector<uint8_t> fwkUnlockMessage_;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::INVALID;
     BindingId bindingId_ = 0;
     bool needCancelObtainToken_ = false;

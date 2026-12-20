@@ -183,6 +183,27 @@ HWTEST_F(EventBusImplTest, Subscribe_003, TestSize.Level0)
     EXPECT_NE(subscription1, subscription2);
 }
 
+HWTEST_F(EventBusImplTest, Subscribe_004, TestSize.Level0)
+{
+    auto eventBus = EventBusImpl::Create();
+    ASSERT_NE(nullptr, eventBus);
+
+    auto failed = eventBus->Subscribe(EventType::AUTH_SUCCESS, nullptr);
+    EXPECT_EQ(nullptr, failed);
+    EXPECT_TRUE(eventBus->subscribers_.empty());
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto subscription = eventBus->Subscribe(EventType::AUTH_SUCCESS,
+        [callbackCalled](const EventData &data) { *callbackCalled = true; });
+    ASSERT_NE(nullptr, subscription);
+
+    std::vector<uint8_t> data = { 0x01, 0x02, 0x03 };
+    eventBus->Publish(EventType::AUTH_SUCCESS, data);
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(1u, eventBus->subscribers_.size());
+}
+
 HWTEST_F(EventBusImplTest, Unsubscribe_001, TestSize.Level0)
 {
     auto eventBus = EventBusImpl::Create();
@@ -193,7 +214,7 @@ HWTEST_F(EventBusImplTest, Unsubscribe_001, TestSize.Level0)
         eventBus->Subscribe(EventType::AUTH_SUCCESS, [callbackCalled](const EventData &data) { (*callbackCalled)++; });
     ASSERT_NE(nullptr, subscription);
 
-    subscription->Cancel();
+    subscription.reset();
 
     std::vector<uint8_t> data = { 0x01, 0x02, 0x03 };
     eventBus->Publish(EventType::AUTH_SUCCESS, data);
@@ -217,7 +238,7 @@ HWTEST_F(EventBusImplTest, Unsubscribe_002, TestSize.Level0)
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
     EXPECT_EQ(1, *callbackCalled);
 
-    subscription->Cancel();
+    subscription.reset();
 
     eventBus->Publish(EventType::AUTH_SUCCESS, data);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
@@ -240,7 +261,7 @@ HWTEST_F(EventBusImplTest, Unsubscribe_003, TestSize.Level0)
     ASSERT_NE(nullptr, subscription1);
     ASSERT_NE(nullptr, subscription2);
 
-    subscription1->Cancel();
+    subscription1.reset();
 
     std::vector<uint8_t> data = { 0x01, 0x02, 0x03 };
     eventBus->Publish(EventType::AUTH_SUCCESS, data);
@@ -476,7 +497,7 @@ HWTEST_F(EventBusImplTest, PersistSubscribe_008, TestSize.Level0)
     EXPECT_EQ(1, *persistCallbackCalled);
     EXPECT_EQ(1, *normalCallbackCalled);
 
-    subscription->Cancel();
+    subscription.reset();
     eventBus->Publish(EventType::AUTH_SUCCESS, data);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
     EXPECT_EQ(2, *persistCallbackCalled);

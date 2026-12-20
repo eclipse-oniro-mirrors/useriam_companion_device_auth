@@ -49,9 +49,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostTokenAuthRequest> &
     if (fuzzData.ConsumeBool()) {
         newPeerDevice = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t subsequentSameTypeCount = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newRequestType, newPeerDevice);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, subsequentSameTypeCount);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -75,9 +74,9 @@ static void FuzzCompleteWithError(std::shared_ptr<HostTokenAuthRequest> &request
 
 static void FuzzCompleteWithSuccess(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    request->CompleteWithSuccess(extraInfo);
+    request->CompleteWithSuccess(fwkResultMessage);
 }
 
 static void FuzzGetWeakPtr(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -89,8 +88,8 @@ static void FuzzGetWeakPtr(std::shared_ptr<HostTokenAuthRequest> &request, Fuzze
 static void FuzzSendTokenAuthRequest(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     uint32_t tokenAuthRequestSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> tokenAuthRequest = fuzzData.ConsumeBytes<uint8_t>(tokenAuthRequestSize);
-    (void)request->SendTokenAuthRequest(tokenAuthRequest);
+    std::vector<uint8_t> tokenAuthRequestSecMessage = fuzzData.ConsumeBytes<uint8_t>(tokenAuthRequestSize);
+    (void)request->SendTokenAuthRequest(tokenAuthRequestSecMessage);
 }
 
 static void FuzzHandleTokenAuthReply(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -99,18 +98,18 @@ static void FuzzHandleTokenAuthReply(std::shared_ptr<HostTokenAuthRequest> &requ
     request->HandleTokenAuthReply(reply);
 }
 
-static void FuzzHostBeginTokenAuth(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
+static void FuzzSendTokenAuth(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    request->HostBeginTokenAuth();
+    request->SendTokenAuth();
 }
 
-static void FuzzSecurityAgentEndTokenAuth(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
+static void FuzzCallHostEndTokenAuth(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     uint32_t tokenAuthReplySize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> tokenAuthReply = fuzzData.ConsumeBytes<uint8_t>(tokenAuthReplySize);
-    std::vector<uint8_t> outFwkMsg;
-    (void)request->SecurityAgentEndTokenAuth(tokenAuthReply, outFwkMsg);
+    std::vector<uint8_t> tokenAuthReplySecMessage = fuzzData.ConsumeBytes<uint8_t>(tokenAuthReplySize);
+    std::vector<uint8_t> outFwkResultMessage;
+    (void)request->CallHostEndTokenAuth(tokenAuthReplySecMessage, outFwkResultMessage);
 }
 
 static void FuzzGetRequestInfo(std::shared_ptr<HostTokenAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -131,8 +130,8 @@ static const HostTokenAuthRequestFuzzFunction g_fuzzFuncs[] = {
     FuzzGetWeakPtr,
     FuzzSendTokenAuthRequest,
     FuzzHandleTokenAuthReply,
-    FuzzHostBeginTokenAuth,
-    FuzzSecurityAgentEndTokenAuth,
+    FuzzSendTokenAuth,
+    FuzzCallHostEndTokenAuth,
     FuzzGetRequestInfo,
 };
 
@@ -141,7 +140,7 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostTokenAu
 void FuzzHostTokenAuthRequest(FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -154,7 +153,7 @@ void FuzzHostTokenAuthRequest(FuzzedDataProvider &fuzzData)
     };
 
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent,

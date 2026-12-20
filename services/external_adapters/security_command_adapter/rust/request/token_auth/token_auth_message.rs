@@ -14,15 +14,16 @@
  */
 
 use crate::common::constants::{ErrorCode, ProcessorType};
-use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::RustFileId;
 use crate::traits::misc_manager::MiscManagerRegistry;
 use crate::utils::message_codec::MessageCodec;
 use crate::utils::message_codec::MessageSignParam;
+use crate::utils::message_codec::{decode_sec_message, encode_sec_message};
 use crate::utils::{Attribute, AttributeKey};
 use crate::{log_e, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::TokenAuthMessage as u16;
 
+/// Framework message received from the UserIAM framework (auth schedule)
 #[derive(Debug, Clone, PartialEq)]
 pub struct FwkTokenAuthRequest {
     pub schedule_id: u64,
@@ -44,58 +45,24 @@ impl FwkTokenAuthRequest {
     }
 }
 
+/// TOKEN_AUTH (0x0701) TokenAuthReply (secMessage)
 #[derive(Debug, Clone, PartialEq)]
-pub struct FwkAuthReply {
-    pub schedule_id: u64,
-    pub template_id: TemplateId,
-    pub result_code: i32,
-    pub acl: i32,
-    pub pin_sub_type: u64,
-    pub remain_attempts: i32,
-    pub lock_duration: i32,
-}
-
-impl FwkAuthReply {
-    pub fn encode(&self) -> Result<Vec<u8>, ErrorCode> {
-        let mut attribute = Attribute::new();
-        attribute.set_u64(AttributeKey::AttrScheduleId, self.schedule_id);
-        attribute.set_i32(AttributeKey::AttrResultCode, self.result_code);
-        attribute.set_i32(AttributeKey::AttrCapabilityLevel, self.acl);
-        attribute.set_u64(AttributeKey::AttrTemplateId, self.template_id.0);
-        attribute.set_u64(AttributeKey::AttrPinSubType, self.pin_sub_type);
-        attribute.set_i32(AttributeKey::AttrRemainAttempts, self.remain_attempts);
-        attribute.set_i32(AttributeKey::AttrLockoutDuration, self.lock_duration);
-
-        let message_codec = MessageCodec::new(MessageSignParam::Executor);
-        let fwk_message = message_codec.serialize_attribute(&attribute).map_err(|e| p!(e))?;
-        Ok(fwk_message)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SecAuthReply {
+pub struct SecTokenAuthReply {
     pub hmac: Vec<u8>,
 }
 
-impl SecAuthReply {
+impl SecTokenAuthReply {
     pub fn decode(message: &[u8], processor_type: ProcessorType) -> Result<Box<Self>, ErrorCode> {
-        let message_type = AttributeKey::try_from(processor_type).map_err(|e| p!(e))?;
-        let attribute = Attribute::try_from_bytes(message).map_err(|e| p!(e))?;
-        let message_data = attribute.get_u8_slice(message_type).map_err(|e| p!(e))?;
-
-        let message_attribute = Attribute::try_from_bytes(message_data).map_err(|e| p!(e))?;
+        let message_attribute = decode_sec_message(message, processor_type)?;
         let hmac = message_attribute.get_u8_slice(AttributeKey::AttrHmac).map_err(|e| p!(e))?;
 
         Ok(Box::new(Self { hmac: hmac.to_vec() }))
     }
 
     pub fn encode(&self, processor_type: ProcessorType) -> Result<Vec<u8>, ErrorCode> {
-        let message_type = AttributeKey::try_from(processor_type).map_err(|e| p!(e))?;
         let mut attribute = Attribute::new();
         attribute.set_u8_slice(AttributeKey::AttrHmac, &self.hmac);
 
-        let mut final_attribute = Attribute::new();
-        final_attribute.set_u8_slice(message_type, attribute.to_bytes()?.as_slice());
-        final_attribute.to_bytes()
+        encode_sec_message(&attribute, processor_type)
     }
 }

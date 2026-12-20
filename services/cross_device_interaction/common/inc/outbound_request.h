@@ -61,6 +61,18 @@ protected:
     const std::string &GetConnectionName() const;
     bool SendMessage(MessageType msgType, Attributes request, OnMessageReply &&onMessageReply);
 
+    std::optional<DeviceKey> BuildHostDeviceKey(const UserKey &hostUserKey) const;
+
+    template <typename Msg>
+    bool SendRequest(MessageType msgType, StageId waitStage, const Msg &requestMsg,
+        void (*encode)(const Msg &, Attributes &), OnMessageReply &&onMessageReply)
+    {
+        Attributes request = {};
+        encode(requestMsg, request);
+        eventCollector_.EnterWait(waitStage);
+        return SendMessage(msgType, std::move(request), std::move(onMessageReply));
+    }
+
 private:
     void RunOnStart();
     void BringPeerOnline();
@@ -68,7 +80,7 @@ private:
 
     void CloseConnection();
 
-    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const std::string &reason);
+    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const ConnReason &reason);
     void HandleRequestAborted(const Attributes &request, std::function<void(const Attributes &)> onReply);
     void HandleBindingSignatureResult(MessageType msgType, const std::shared_ptr<Attributes> &sharedRequest,
         const std::shared_ptr<OnMessageReply> &sharedReply, ResultCode result);

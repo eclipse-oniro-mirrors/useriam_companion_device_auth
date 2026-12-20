@@ -86,7 +86,7 @@ void SetupHostCompanionActionMocks(MockGuard &guard, UserId activeUserId)
     EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
         .Times(AtMost(1))
         .WillOnce(Return(ByMove(MakeSubscription())));
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { activeUserId, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
         .Times(AtMost(RELOAD_TWO_COMPANIONS_SUBSCRIBE_CALLS))
@@ -94,7 +94,7 @@ void SetupHostCompanionActionMocks(MockGuard &guard, UserId activeUserId)
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
     ON_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillByDefault(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
         }),
             Return(ResultCode::SUCCESS)));
     ON_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -111,9 +111,9 @@ void SetupHostCompanionActionMocks(MockGuard &guard, UserId activeUserId)
         }));
     ON_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillByDefault(Invoke([](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     ON_CALL(guard.GetRequestManager(), Start(_)).WillByDefault(Return(true));
 }
@@ -132,7 +132,7 @@ HWTEST_F(CompanionManagerImplTest, Create_001, TestSize.Level0)
     EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
         .Times(AtMost(1))
         .WillOnce(Return(ByMove(MakeSubscription())));
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
         .Times(AtMost(1))
@@ -140,7 +140,7 @@ HWTEST_F(CompanionManagerImplTest, Create_001, TestSize.Level0)
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
     ON_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillByDefault(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
         }),
             Return(ResultCode::SUCCESS)));
     ON_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -157,9 +157,9 @@ HWTEST_F(CompanionManagerImplTest, Create_001, TestSize.Level0)
         }));
     ON_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillByDefault(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     ON_CALL(guard.GetRequestManager(), Start(_)).WillByDefault(Return(true));
 
@@ -179,7 +179,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_001, TestSize.Level0)
     EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
         .Times(AtMost(1))
         .WillOnce(Return(ByMove(MakeSubscription())));
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
         .Times(AtMost(1))
@@ -187,7 +187,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_001, TestSize.Level0)
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
     ON_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillByDefault(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
         }),
             Return(ResultCode::SUCCESS)));
     ON_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -204,9 +204,9 @@ HWTEST_F(CompanionManagerImplTest, Reload_001, TestSize.Level0)
         }));
     ON_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillByDefault(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     ON_CALL(guard.GetRequestManager(), Start(_)).WillByDefault(Return(true));
 
@@ -229,7 +229,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_002, TestSize.Level0)
     EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
         .Times(AtMost(1))
         .WillOnce(Return(ByMove(MakeSubscription())));
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
         .Times(AtMost(1))
@@ -237,7 +237,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_002, TestSize.Level0)
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
     ON_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillByDefault(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
         }),
             Return(ResultCode::SUCCESS)));
     ON_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -254,9 +254,9 @@ HWTEST_F(CompanionManagerImplTest, Reload_002, TestSize.Level0)
         }));
     ON_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillByDefault(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     ON_CALL(guard.GetRequestManager(), Start(_)).WillByDefault(Return(true));
 
@@ -280,7 +280,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_003, TestSize.Level0)
     EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
         .Times(AtMost(1))
         .WillOnce(Return(ByMove(MakeSubscription())));
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
         .Times(AtMost(1))
@@ -288,7 +288,7 @@ HWTEST_F(CompanionManagerImplTest, Reload_003, TestSize.Level0)
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(std::nullopt));
     ON_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillByDefault(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
         }),
             Return(ResultCode::SUCCESS)));
     ON_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -305,9 +305,9 @@ HWTEST_F(CompanionManagerImplTest, Reload_003, TestSize.Level0)
         }));
     ON_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillByDefault(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                                  const std::vector<uint8_t> &fwkUnlockMsg) {
+                                  const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     ON_CALL(guard.GetRequestManager(), Start(_)).WillByDefault(Return(true));
 
@@ -403,9 +403,21 @@ HWTEST_F(CompanionManagerImplTest, SubscribeCompanionDeviceStatusChange_001, Tes
     EXPECT_NE(subscription, nullptr);
 
     manager->NotifyCompanionStatusChange();
-    TaskRunnerManager::GetInstance().ExecuteAll();
+    // NotifyCompanionStatusChange coalesces behind a dirty flag: the posted scheduler task builds
+    // the snapshot and posts the dispatch, so drain the queue until settled.
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_TRUE(callbackInvoked);
+}
+
+HWTEST_F(CompanionManagerImplTest, SubscribeCompanionDeviceStatusChange_EmptyCallbackReturnsNull, TestSize.Level0)
+{
+    MockGuard guard;
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(manager, nullptr);
+
+    auto subscription = manager->SubscribeCompanionDeviceStatusChange(nullptr);
+    EXPECT_EQ(subscription, nullptr);
 }
 
 HWTEST_F(CompanionManagerImplTest, UnsubscribeCompanionDeviceStatusChange_001, TestSize.Level0)
@@ -422,9 +434,53 @@ HWTEST_F(CompanionManagerImplTest, UnsubscribeCompanionDeviceStatusChange_001, T
     }
 
     manager->NotifyCompanionStatusChange();
-    TaskRunnerManager::GetInstance().ExecuteAll();
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_FALSE(callbackInvoked);
+}
+
+// Every trigger fans out its own notify round over the snapshot taken when the trigger fired: the
+// first Notify sees the still-empty companion set, the second sees the reloaded set.
+HWTEST_F(CompanionManagerImplTest, NotifyCompanionStatusChange_EachTriggerFansOutCurrentSnapshot, TestSize.Level0)
+{
+    MockGuard guard;
+    // Initialize systemTimeMs to prevent timeout in ReloadSingleCompanion
+    guard.GetTimeKeeper().AdvanceSystemTime(5000);
+    EXPECT_CALL(guard.GetUserKeyManager(), SubscribeUnlockedActiveUserKey(_))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    int32_t callbackCount = 0;
+    std::vector<size_t> snapshotSizes;
+    auto subscription = manager->SubscribeCompanionDeviceStatusChange(
+        [&callbackCount, &snapshotSizes](const std::vector<CompanionStatus> &statusList) {
+            callbackCount++;
+            snapshotSizes.push_back(statusList.size());
+        });
+    EXPECT_NE(subscription, nullptr);
+
+    // First trigger fans out over the still-empty companion set.
+    manager->NotifyCompanionStatusChange();
+
+    // The companion set changes before the second trigger; each trigger carries its own snapshot.
+    auto status = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
+    std::vector<PersistedCompanionStatus> persistedList = { status };
+    std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345 };
+    manager->Reload(persistedList, activeTemplateIds);
+    manager->NotifyCompanionStatusChange();
+
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+
+    EXPECT_EQ(callbackCount, 2);
+    ASSERT_EQ(snapshotSizes.size(), 2u);
+    EXPECT_EQ(snapshotSizes[0], 0u);
+    EXPECT_EQ(snapshotSizes[1], UINT32_1);
 }
 
 HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_001, TestSize.Level0)
@@ -433,12 +489,12 @@ HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_001, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = INVALID_USER_ID;
+    manager->activeUserKey_.userId = INVALID_USER_ID;
 
-    BeginAddCompanionParams params;
-    std::vector<uint8_t> outRequest;
+    HostBeginAddCompanionInput params;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = manager->BeginAddCompanion(params, outRequest, selectedAlgorithmsList);
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 }
@@ -449,13 +505,13 @@ HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.hostDeviceKey.deviceUserId = USER_ID_999;
-    std::vector<uint8_t> outRequest;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = manager->BeginAddCompanion(params, outRequest, selectedAlgorithmsList);
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 }
@@ -466,16 +522,16 @@ HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.requestId = UINT32_1;
     params.hostDeviceKey.deviceUserId = activeUserId_;
-    std::vector<uint8_t> outRequest;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = manager->BeginAddCompanion(params, outRequest, selectedAlgorithmsList);
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 }
@@ -486,20 +542,20 @@ HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_004, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillOnce(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest.clear();
+            output.secMessage.clear();
         }),
             Return(ResultCode::SUCCESS)));
 
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.requestId = UINT32_1;
     params.hostDeviceKey.deviceUserId = activeUserId_;
-    std::vector<uint8_t> outRequest;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = manager->BeginAddCompanion(params, outRequest, selectedAlgorithmsList);
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 }
@@ -510,23 +566,47 @@ HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_005, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillOnce(DoAll(Invoke([](const HostBeginAddCompanionInput &, HostBeginAddCompanionOutput &output) {
-            output.addHostBindingRequest = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
+            output.secMessage = { UINT32_1, UINT32_2, INT32_3, UINT32_4 };
             output.selectedAlgorithmsList = { SelectedAlgorithms { .kaAlgorithm = 1 } };
         }),
             Return(ResultCode::SUCCESS)));
 
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.requestId = UINT32_1;
     params.hostDeviceKey.deviceUserId = activeUserId_;
-    std::vector<uint8_t> outRequest;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    ResultCode ret = manager->BeginAddCompanion(params, outRequest, selectedAlgorithmsList);
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 
     EXPECT_EQ(ret, ResultCode::SUCCESS);
+}
+
+HWTEST_F(CompanionManagerImplTest, BeginAddCompanion_SubProfileDriftRejected, TestSize.Level0)
+{
+    MockGuard guard;
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    // Begin must apply the same full-key comparison as End: a drifted sub-profile in the request's
+    // host device key is rejected before the security agent is ever called.
+    manager->activeUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.subProfileId = 42;
+
+    EXPECT_CALL(guard.GetSecurityAgent(), HostBeginAddCompanion(_, _)).Times(0);
+
+    HostBeginAddCompanionInput params;
+    params.requestId = UINT32_1;
+    params.hostDeviceKey.deviceUserId = activeUserId_;
+    params.hostDeviceKey.deviceSubProfileId = 43;
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
+    std::vector<SelectedAlgorithms> selectedAlgorithmsList;
+    ResultCode ret = manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
+
+    EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 }
 
 HWTEST_F(CompanionManagerImplTest, EndAddCompanion_001, TestSize.Level0)
@@ -535,10 +615,10 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_001, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = INVALID_USER_ID;
+    manager->activeUserKey_.userId = INVALID_USER_ID;
 
-    EndAddCompanionInput input;
-    EndAddCompanionOutput output;
+    HostEndAddCompanionInput input;
+    HostEndAddCompanionOutput output;
     ResultCode ret = manager->EndAddCompanion(input, output);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
@@ -550,11 +630,11 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus.hostUserKey.userId = USER_ID_999;
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
     ResultCode ret = manager->EndAddCompanion(input, output);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
@@ -566,13 +646,13 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus.hostUserKey.userId = activeUserId_;
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
     ResultCode ret = manager->EndAddCompanion(input, output);
 
     EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
@@ -587,16 +667,16 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_004, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus = MakePersistedStatus(0, activeUserId_, "device-1", USER_ID_200);
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _))
         .WillOnce(DoAll(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &secOutput) {
             secOutput.templateId = TEMPLATE_ID_12345;
-            secOutput.fwkMsg = { UINT32_4, 6, 7, 8 };
+            secOutput.fwkResultMessage = { UINT32_4, 6, 7, 8 };
             secOutput.maxAtl = ATL2;
             secOutput.enrolledCapabilityList = { static_cast<uint16_t>(Capability::DELEGATE_AUTH) };
         }),
@@ -608,7 +688,7 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_004, TestSize.Level0)
     ResultCode ret = manager->EndAddCompanion(input, output);
 
     EXPECT_EQ(ret, ResultCode::SUCCESS);
-    EXPECT_EQ(output.fwkMsg.size(), UINT32_4);
+    EXPECT_EQ(output.fwkResultMessage.size(), UINT32_4);
     EXPECT_FALSE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value());
     auto companion = manager->FindCompanionByTemplateId(TEMPLATE_ID_12345);
     ASSERT_NE(companion, nullptr);
@@ -632,11 +712,11 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_005, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _)).WillOnce(Return(nullptr));
@@ -655,12 +735,12 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_006, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus = MakePersistedStatus(0, activeUserId_, "device-1", USER_ID_200);
     input.companionStatus.enrolledProtocolId = ProtocolId::VERSION_2;
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _))
         .WillOnce(DoAll(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &secOutput) {
@@ -689,11 +769,11 @@ HWTEST_F(CompanionManagerImplTest, EndAddCompanion_007, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.companionStatus = MakePersistedStatus(0, activeUserId_, "device-1", USER_ID_200);
-    EndAddCompanionOutput output;
+    HostEndAddCompanionOutput output;
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _))
         .WillOnce(DoAll(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &secOutput) {
@@ -732,7 +812,7 @@ HWTEST_F(CompanionManagerImplTest, RemoveCompanion_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -755,7 +835,7 @@ HWTEST_F(CompanionManagerImplTest, RemoveCompanion_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -783,7 +863,7 @@ HWTEST_F(CompanionManagerImplTest, RemoveCompanion_004, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -805,6 +885,37 @@ HWTEST_F(CompanionManagerImplTest, RemoveCompanion_004, TestSize.Level0)
     EXPECT_FALSE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value()); // Companion is removed
 }
 
+HWTEST_F(CompanionManagerImplTest, RemoveCompanion_005, TestSize.Level0)
+{
+    MockGuard guard;
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    manager->activeUserKey_.userId = activeUserId_;
+
+    auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
+    std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
+    std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345 };
+    manager->Reload(persistedList, activeTemplateIds);
+
+    // Normal unbind: the explicit disable in RemoveCompanion revokes while the template still exists;
+    // the erase-triggered destructor fires a second, idempotent HostRevokeToken — accepted.
+    EXPECT_CALL(guard.GetSecurityAgent(), HostRevokeToken(_)).Times(2).WillRepeatedly(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostRemoveCompanion(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetRequestFactory(), CreateHostRemoveHostBindingRequest(_, _, _, ConnectionMode::FOREGROUND))
+        .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, const DeviceKey &companionDeviceKey,
+                             ConnectionMode connectionMode) {
+            return std::make_shared<HostRemoveHostBindingRequest>(hostUserKey, templateId, companionDeviceKey,
+                connectionMode);
+        }));
+    EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
+
+    ResultCode ret = manager->RemoveCompanion(TEMPLATE_ID_12345, true, ConnectionMode::FOREGROUND);
+
+    EXPECT_EQ(ret, ResultCode::SUCCESS);
+    EXPECT_FALSE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value());
+}
+
 HWTEST_F(CompanionManagerImplTest, UpdateCompanionEnabledBusinessIds_001, TestSize.Level0)
 {
     MockGuard guard;
@@ -822,7 +933,7 @@ HWTEST_F(CompanionManagerImplTest, UpdateCompanionEnabledBusinessIds_002, TestSi
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -843,7 +954,7 @@ HWTEST_F(CompanionManagerImplTest, UpdateCompanionEnabledBusinessIds_003, TestSi
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -874,7 +985,7 @@ HWTEST_F(CompanionManagerImplTest, SetCompanionTokenAuthAtl_002, TestSize.Level0
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -896,7 +1007,7 @@ HWTEST_F(CompanionManagerImplTest, SetCompanionTokenAuthAtl_003, TestSize.Level0
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -917,7 +1028,7 @@ HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_001, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -936,7 +1047,7 @@ HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -946,7 +1057,7 @@ HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_002, TestSize.Level0)
     manager->OnActiveUserKeyChanged(UserKey { USER_ID_200, INVALID_SUB_PROFILE_ID });
 
     EXPECT_FALSE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value());
-    EXPECT_EQ(manager->hostUserKey_.userId, USER_ID_200);
+    EXPECT_EQ(manager->activeUserKey_.userId, USER_ID_200);
 }
 
 HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_003, TestSize.Level0)
@@ -955,7 +1066,7 @@ HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -965,7 +1076,88 @@ HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_003, TestSize.Level0)
     manager->OnActiveUserKeyChanged(UserKey { INVALID_USER_ID, INVALID_SUB_PROFILE_ID });
 
     EXPECT_FALSE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value());
-    EXPECT_EQ(manager->hostUserKey_.userId, INVALID_USER_ID);
+    EXPECT_EQ(manager->activeUserKey_.userId, INVALID_USER_ID);
+}
+
+// Token-holding companions notify from their destructors while the companion list is being
+// cleared: the notify must observe the already-cleared set, never the half-cleared list.
+HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_TokenHoldersNotifyAfterClear, TestSize.Level0)
+{
+    MockGuard guard;
+    // Initialize systemTimeMs to prevent timeout in ReloadSingleCompanion
+    guard.GetTimeKeeper().AdvanceSystemTime(5000);
+    SetupHostCompanionActionMocks(guard, activeUserId_);
+
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    manager->activeUserKey_.userId = activeUserId_;
+
+    std::vector<PersistedCompanionStatus> persistedList { MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_,
+                                                              "device-1", USER_ID_200),
+        MakePersistedStatus(TEMPLATE_ID_12346, activeUserId_, "device-2", USER_ID_200) };
+    std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345, TEMPLATE_ID_12346 };
+    manager->Reload(persistedList, activeTemplateIds);
+    ASSERT_TRUE(manager->GetCompanionStatus(TEMPLATE_ID_12345).has_value());
+    ASSERT_TRUE(manager->GetCompanionStatus(TEMPLATE_ID_12346).has_value());
+    ASSERT_TRUE(manager->SetCompanionTokenAuthAtl(TEMPLATE_ID_12345, ATL3, false));
+    ASSERT_TRUE(manager->SetCompanionTokenAuthAtl(TEMPLATE_ID_12346, ATL3, false));
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+
+    std::vector<size_t> snapshotSizes;
+    auto subscription =
+        manager->SubscribeCompanionDeviceStatusChange([&snapshotSizes](const std::vector<CompanionStatus> &statusList) {
+            snapshotSizes.push_back(statusList.size());
+        });
+    ASSERT_NE(subscription, nullptr);
+    // Both companions are visible to subscribers before the user key changes.
+    manager->NotifyCompanionStatusChange();
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+    ASSERT_EQ(snapshotSizes, std::vector<size_t> { 2u });
+    snapshotSizes.clear();
+
+    manager->OnActiveUserKeyChanged(UserKey { INVALID_USER_ID, INVALID_SUB_PROFILE_ID });
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+
+    EXPECT_TRUE(manager->GetAllCompanionStatus().empty());
+    ASSERT_FALSE(snapshotSizes.empty());
+    for (size_t size : snapshotSizes) {
+        EXPECT_EQ(size, 0u);
+    }
+}
+
+// Companions without a token do not notify from their destructors: the manager itself must still
+// deliver the final empty list when the active user key becomes invalid.
+HWTEST_F(CompanionManagerImplTest, OnActiveUserKeyChanged_NotifiesEmptyListWithoutTokenHolders, TestSize.Level0)
+{
+    MockGuard guard;
+    guard.GetTimeKeeper().AdvanceSystemTime(5000);
+    SetupHostCompanionActionMocks(guard, activeUserId_);
+
+    auto manager = CompanionManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    manager->activeUserKey_.userId = activeUserId_;
+
+    std::vector<PersistedCompanionStatus> persistedList { MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_,
+                                                              "device-1", USER_ID_200),
+        MakePersistedStatus(TEMPLATE_ID_12346, activeUserId_, "device-2", USER_ID_200) };
+    std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345, TEMPLATE_ID_12346 };
+    manager->Reload(persistedList, activeTemplateIds);
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+
+    std::vector<size_t> snapshotSizes;
+    auto subscription =
+        manager->SubscribeCompanionDeviceStatusChange([&snapshotSizes](const std::vector<CompanionStatus> &statusList) {
+            snapshotSizes.push_back(statusList.size());
+        });
+    ASSERT_NE(subscription, nullptr);
+
+    manager->OnActiveUserKeyChanged(UserKey { INVALID_USER_ID, INVALID_SUB_PROFILE_ID });
+    TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
+
+    EXPECT_TRUE(manager->GetAllCompanionStatus().empty());
+    EXPECT_EQ(snapshotSizes, std::vector<size_t> { 0u });
 }
 
 HWTEST_F(CompanionManagerImplTest, AddCompanionInternal_001, TestSize.Level0)
@@ -987,9 +1179,9 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_001, TestSize.Level0)
 
     std::vector<uint64_t> templateIds;
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_002, TestSize.Level0)
@@ -998,7 +1190,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -1007,11 +1199,11 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_002, TestSize.Level0)
 
     std::vector<uint64_t> templateIds = { UINT32_1 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _)).Times(0);
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_003, TestSize.Level0)
@@ -1020,7 +1212,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     persistedStatus.isValid = false;
@@ -1030,11 +1222,11 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_003, TestSize.Level0)
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _)).Times(0);
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_NotPhysicalOnline_Skips, TestSize.Level0)
@@ -1043,7 +1235,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_NotPhysicalOnline_Ski
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1061,11 +1253,11 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_NotPhysicalOnline_Ski
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _)).Times(0);
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_004, TestSize.Level0)
@@ -1074,7 +1266,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_004, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1093,11 +1285,11 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_004, TestSize.Level0)
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _)).WillOnce(Return(nullptr));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_005, TestSize.Level0)
@@ -1106,7 +1298,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_005, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1125,17 +1317,17 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_005, TestSize.Level0)
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(false));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_006, TestSize.Level0)
@@ -1144,7 +1336,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_006, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1163,17 +1355,17 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_006, TestSize.Level0)
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_CreatesRequest, TestSize.Level0)
@@ -1182,7 +1374,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1191,7 +1383,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     deviceStatus.isOnline = true;
     deviceStatus.isAuthMaintainActive = true;
     deviceStatus.capabilities = { Capability::TOKEN_AUTH };
-    deviceStatus.refreshToken = true;
+    deviceStatus.isTokenRefreshEnabled = true;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
@@ -1205,18 +1397,18 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     // Token refresh now handled inside HostIssueTokenRequest, always create request
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Disabled_Issues, TestSize.Level0)
@@ -1225,7 +1417,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Disabled
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1247,18 +1439,18 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Disabled
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
-    // Should still create issue token request — refreshToken is false
+    // Should still create issue token request — isTokenRefreshEnabled is false
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_NoCachedAtl_Issues, TestSize.Level0)
@@ -1267,7 +1459,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1276,7 +1468,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     deviceStatus.isOnline = true;
     deviceStatus.isAuthMaintainActive = true;
     deviceStatus.capabilities = { Capability::TOKEN_AUTH };
-    deviceStatus.refreshToken = true;
+    deviceStatus.isTokenRefreshEnabled = true;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
@@ -1288,18 +1480,18 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
-    // Should create issue token request — no cached ATL even though refreshToken is true
+    // Should create issue token request — no cached ATL even though isTokenRefreshEnabled is true
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_AtlMismatch_Issues, TestSize.Level0)
@@ -1308,7 +1500,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1317,7 +1509,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     deviceStatus.isOnline = true;
     deviceStatus.isAuthMaintainActive = true;
     deviceStatus.capabilities = { Capability::TOKEN_AUTH };
-    deviceStatus.refreshToken = true;
+    deviceStatus.isTokenRefreshEnabled = true;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
@@ -1331,17 +1523,17 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_AtlZero_CreatesRequest, TestSize.Level0)
@@ -1350,7 +1542,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1359,7 +1551,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     deviceStatus.isOnline = true;
     deviceStatus.isAuthMaintainActive = true;
     deviceStatus.capabilities = { Capability::TOKEN_AUTH };
-    deviceStatus.refreshToken = true;
+    deviceStatus.isTokenRefreshEnabled = true;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
@@ -1373,17 +1565,17 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_AtlHigher_CreatesRequest,
@@ -1393,7 +1585,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
 
@@ -1402,7 +1594,7 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
     deviceStatus.isOnline = true;
     deviceStatus.isAuthMaintainActive = true;
     deviceStatus.capabilities = { Capability::TOKEN_AUTH };
-    deviceStatus.refreshToken = true;
+    deviceStatus.isTokenRefreshEnabled = true;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsPhysicalOnline(_)).WillByDefault(Return(true));
 
@@ -1416,17 +1608,17 @@ HWTEST_F(CompanionManagerImplTest, StartIssueTokenRequests_RefreshToken_Enabled_
 
     std::vector<uint64_t> templateIds = { TEMPLATE_ID_12345 };
     uint32_t lockStateAuthTypeValue = 1;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostIssueTokenRequest(_, _, _, _))
         .WillOnce(Invoke([this](const UserKey &hostUserKey, TemplateId templateId, uint32_t lockStateAuthTypeValue,
-                             const std::vector<uint8_t> &fwkUnlockMsg) {
+                             const std::vector<uint8_t> &fwkUnlockMessage) {
             return std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-                fwkUnlockMsg, MOCK_COMPANION_DEVICE_KEY);
+                fwkUnlockMessage, MOCK_COMPANION_DEVICE_KEY);
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
 
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 HWTEST_F(CompanionManagerImplTest, OnTemplateListChanged_001, TestSize.Level0)
@@ -1438,7 +1630,7 @@ HWTEST_F(CompanionManagerImplTest, OnTemplateListChanged_001, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -1464,7 +1656,7 @@ HWTEST_F(CompanionManagerImplTest, OnTemplateListChanged_002, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -1493,7 +1685,7 @@ HWTEST_F(CompanionManagerImplTest, OnTemplateListChanged_003, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -1518,7 +1710,7 @@ HWTEST_F(CompanionManagerImplTest, OnTemplateListChanged_004, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
@@ -1559,10 +1751,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_001, TestSize.Level0)
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH };
     DeviceStatus deviceStatus =
         MakeOnlineStatus(persistedStatus, { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH });
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
@@ -1606,10 +1798,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_FallBackToPersisted_001
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH };
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
     std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345 };
     manager->Reload(persistedList, activeTemplateIds);
@@ -1628,10 +1820,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_FallBackToPersisted_002
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH };
     DeviceStatus deviceStatus = MakeOnlineStatus(persistedStatus, {});
     deviceStatus.isOnline = false;
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
@@ -1652,10 +1844,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_EmptyPersisted_001, Tes
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = {};
+    persistedStatus.enrolledCapabilityList = {};
     std::vector<PersistedCompanionStatus> persistedList { persistedStatus };
     std::vector<TemplateId> activeTemplateIds = { TEMPLATE_ID_12345 };
     manager->Reload(persistedList, activeTemplateIds);
@@ -1674,10 +1866,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_SyncedShrinkKeepsEnroll
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH };
 
     // Synced announcement converges to a narrower set than the enrolled capability list.
     DeviceStatus deviceStatus = MakeOnlineStatus(persistedStatus, { Capability::TOKEN_AUTH });
@@ -1700,10 +1892,10 @@ HWTEST_F(CompanionManagerImplTest, IsCapabilitySupported_OnlineEmptyKeepsEnrolle
     auto manager = CompanionManagerImpl::Create();
     ASSERT_NE(nullptr, manager);
 
-    manager->hostUserKey_.userId = activeUserId_;
+    manager->activeUserKey_.userId = activeUserId_;
 
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, activeUserId_, "device-1", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH };
     DeviceStatus deviceStatus = MakeOnlineStatus(persistedStatus, {});
     ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).WillByDefault(Return(deviceStatus));
 

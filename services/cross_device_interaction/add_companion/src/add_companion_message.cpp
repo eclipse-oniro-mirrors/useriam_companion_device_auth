@@ -32,7 +32,7 @@ void EncodeInitKeyNegotiationRequest(const InitKeyNegotiationRequest &request, A
     EncodeHostDeviceKey(request.hostDeviceKey, attributes);
     attributes.SetUint16Value(Attributes::ATTR_CDA_SA_PROTOCOL_ID,
         ProtocolIdConverter::ToUnderlying(request.selectedProtocolId));
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<InitKeyNegotiationRequest> DecodeInitKeyNegotiationRequest(const Attributes &attributes)
@@ -50,7 +50,7 @@ std::optional<InitKeyNegotiationRequest> DecodeInitKeyNegotiationRequest(const A
     } else {
         request.selectedProtocolId = ProtocolId::VERSION_1;
     }
-    if (!attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo)) {
+    if (!attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage)) {
         return std::nullopt;
     }
     return request;
@@ -62,7 +62,7 @@ void EncodeInitKeyNegotiationReply(const InitKeyNegotiationReply &reply, Attribu
     if (reply.result != ResultCode::SUCCESS) {
         return;
     }
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
 }
 
 std::optional<InitKeyNegotiationReply> DecodeInitKeyNegotiationReply(const Attributes &attributes)
@@ -75,15 +75,15 @@ std::optional<InitKeyNegotiationReply> DecodeInitKeyNegotiationReply(const Attri
     if (reply.result != ResultCode::SUCCESS) {
         return reply;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return reply;
 }
 
 void EncodeBeginAddHostBindingRequest(const BeginAddHostBindingRequest &request, Attributes &attributes)
 {
     EncodeCompanionUserKey(request.companionUserKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<BeginAddHostBindingRequest> DecodeBeginAddHostBindingRequest(const Attributes &attributes)
@@ -92,8 +92,8 @@ std::optional<BeginAddHostBindingRequest> DecodeBeginAddHostBindingRequest(const
     auto companionUserKeyOpt = DecodeCompanionUserKey(attributes);
     ENSURE_OR_RETURN_VAL(companionUserKeyOpt.has_value(), std::nullopt);
     request.companionUserKey = *companionUserKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return request;
 }
 
@@ -103,7 +103,7 @@ void EncodeBeginAddHostBindingReply(const BeginAddHostBindingReply &reply, Attri
     if (reply.result != ResultCode::SUCCESS) {
         return;
     }
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
 }
 
 std::optional<BeginAddHostBindingReply> DecodeBeginAddHostBindingReply(const Attributes &attributes)
@@ -116,8 +116,8 @@ std::optional<BeginAddHostBindingReply> DecodeBeginAddHostBindingReply(const Att
     if (reply.result != ResultCode::SUCCESS) {
         return reply;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return reply;
 }
 
@@ -126,7 +126,7 @@ void EncodeEndAddHostBindingRequest(const EndAddHostBindingRequest &request, Att
     EncodeHostDeviceKey(request.hostDeviceKey, attributes);
     EncodeCompanionUserKey(request.companionUserKey, attributes);
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(request.result));
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<EndAddHostBindingRequest> DecodeEndAddHostBindingRequest(const Attributes &attributes)
@@ -142,8 +142,8 @@ std::optional<EndAddHostBindingRequest> DecodeEndAddHostBindingRequest(const Att
     bool getResultRet = attributes.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
     ENSURE_OR_RETURN_VAL(getResultRet, std::nullopt);
     request.result = static_cast<ResultCode>(result);
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return request;
 }
 

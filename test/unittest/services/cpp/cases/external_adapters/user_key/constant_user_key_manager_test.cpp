@@ -44,14 +44,14 @@ HWTEST_F(ConstantUserKeyManagerTest, CreateUserKeyManager_001, TestSize.Level0)
     EXPECT_NE(nullptr, manager);
 }
 
-HWTEST_F(ConstantUserKeyManagerTest, GetUnlockedActiveUserkey_001, TestSize.Level0)
+HWTEST_F(ConstantUserKeyManagerTest, GetUnlockedActiveUserKey_001, TestSize.Level0)
 {
     MockGuard guard;
 
     auto manager = IUserKeyManager::Create();
     ASSERT_NE(nullptr, manager);
 
-    auto result = manager->GetUnlockedActiveUserkey();
+    auto result = manager->GetUnlockedActiveUserKey();
     EXPECT_EQ(100, result.userId);
     EXPECT_EQ(INVALID_SUB_PROFILE_ID, result.subProfileId);
 }

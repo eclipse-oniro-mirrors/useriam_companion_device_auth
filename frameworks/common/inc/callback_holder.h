@@ -132,12 +132,6 @@ public:
         return SUCCESS;
     }
 
-    std::vector<std::shared_ptr<T>> GetCallbacks() const
-    {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        return callbacks_;
-    }
-
     bool Empty() const
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);

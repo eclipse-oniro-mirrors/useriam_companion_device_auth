@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <climits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -22,7 +23,7 @@
 
 #include "mock_guard.h"
 
-#include "attributes.h"
+#include "cda_attributes.h"
 #include "companion_device_auth_all_in_one_executor.h"
 #include "fwk_common.h"
 #include "host_add_companion_request.h"
@@ -48,6 +49,21 @@ constexpr uint64_t UINT64_123 = 123;
 constexpr uint64_t UINT64_456 = 456;
 constexpr uint64_t UINT64_12345 = 12345;
 constexpr int32_t COMMAND_ID_SET_COMPANION_INVALID = 10001;
+
+// Stand-in encoder for the removed SetUint64ArrayValue: builds little-endian u64 attribute
+// bytes the way the framework TLV writer would, so the production GetUint64ArrayValue decode
+// path stays exercised.
+std::vector<uint8_t> EncodeLittleEndianU64Array(const std::vector<uint64_t> &values)
+{
+    std::vector<uint8_t> bytes;
+    bytes.reserve(values.size() * sizeof(uint64_t));
+    for (uint64_t value : values) {
+        for (size_t byteIndex = 0; byteIndex < sizeof(uint64_t); ++byteIndex) {
+            bytes.push_back(static_cast<uint8_t>((value >> (byteIndex * CHAR_BIT)) & 0xFFU));
+        }
+    }
+    return bytes;
+}
 
 class FakeUserKeyManager : public IUserKeyManager {
 public:
@@ -77,7 +93,7 @@ public:
         return std::make_unique<Subscription>([]() {});
     }
 
-    UserKey GetUnlockedActiveUserkey() const override
+    UserKey GetUnlockedActiveUserKey() const override
     {
         return UserKey { GetActiveUserId(), INVALID_SUB_PROFILE_ID };
     }
@@ -159,7 +175,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetExecutorInfo_002, TestSize.
     auto executor = CompanionDeviceAuthAllInOneExecutor::Create();
     ASSERT_NE(nullptr, executor);
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetExecutorInfo(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), GetExecutorInfo(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     FwkExecutorInfo info;
     FwkResultCode ret = executor->GetExecutorInfo(info);
@@ -189,12 +205,12 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, OnRegisterFinish_001, TestSize
     ASSERT_NE(nullptr, executor);
 
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    std::vector<uint8_t> frameworkPublicKey = { 1, 2, 3 };
+    std::vector<uint8_t> fwkPublicKey = { 1, 2, 3 };
     std::vector<uint8_t> extraInfo = { 4, 5, 6 };
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostOnRegisterFinish(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), OnRegisterFinish(_)).WillOnce(Return(ResultCode::SUCCESS));
 
-    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
+    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, fwkPublicKey, extraInfo);
 
     EXPECT_EQ(FwkResultCode::SUCCESS, ret);
 }
@@ -207,12 +223,12 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, OnRegisterFinish_002, TestSize
     ASSERT_NE(nullptr, executor);
 
     std::vector<uint64_t> templateIdList;
-    std::vector<uint8_t> frameworkPublicKey;
+    std::vector<uint8_t> fwkPublicKey;
     std::vector<uint8_t> extraInfo;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostOnRegisterFinish(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), OnRegisterFinish(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
+    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, fwkPublicKey, extraInfo);
 
     EXPECT_EQ(FwkResultCode::GENERAL_ERROR, ret);
 }
@@ -226,10 +242,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, OnRegisterFinish_003, TestSize
     executor->inner_ = nullptr;
 
     std::vector<uint64_t> templateIdList;
-    std::vector<uint8_t> frameworkPublicKey;
+    std::vector<uint8_t> fwkPublicKey;
     std::vector<uint8_t> extraInfo;
 
-    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
+    FwkResultCode ret = executor->OnRegisterFinish(templateIdList, fwkPublicKey, extraInfo);
 
     EXPECT_EQ(FwkResultCode::GENERAL_ERROR, ret);
 }
@@ -282,9 +298,9 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Enroll_001, TestSize.Level0)
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostAddCompanionRequest(_, _, _, _, _))
-        .WillOnce(Invoke([](ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, uint32_t tokenId,
+        .WillOnce(Invoke([](ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, uint32_t tokenId,
                              const std::string &additionalInfo, FwkResultCallback &&requestCallback) {
-            return std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMsg, tokenId, additionalInfo,
+            return std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMessage, tokenId, additionalInfo,
                 std::move(requestCallback));
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
@@ -342,9 +358,9 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Enroll_004, TestSize.Level0)
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
 
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostAddCompanionRequest(_, _, _, _, _))
-        .WillOnce(Invoke([](ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, uint32_t tokenId,
+        .WillOnce(Invoke([](ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, uint32_t tokenId,
                              const std::string &additionalInfo, FwkResultCallback &&requestCallback) {
-            return std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMsg, tokenId, additionalInfo,
+            return std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMessage, tokenId, additionalInfo,
                 std::move(requestCallback));
         }));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(false));
@@ -873,7 +889,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_004
         static_cast<uint32_t>(AuthType::PIN));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -908,7 +925,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_005
         static_cast<uint32_t>(AuthType::FINGERPRINT));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -943,7 +961,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_006
         static_cast<uint32_t>(AuthType::PIN));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -985,7 +1004,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_011
         static_cast<uint32_t>(AuthType::PIN));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -1027,7 +1047,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_007
         static_cast<uint32_t>(AuthType::PIN));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -1040,7 +1061,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_007
 
     EXPECT_CALL(*callback, OnResult(FwkResultCode::SUCCESS, _)).Times(1);
     EXPECT_CALL(guard.GetMiscManager(), SetCompanionAuthBlocked(false)).Times(1);
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillByDefault(Return(true));
     EXPECT_CALL(guard.GetCompanionManager(), StartIssueTokenRequests(_, _, _)).Times(1);
@@ -1068,7 +1089,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_008
         static_cast<uint32_t>(AuthType::FACE));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -1103,7 +1125,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_009
         static_cast<uint32_t>(AuthType::FACE));
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;
@@ -1116,7 +1139,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_009
 
     EXPECT_CALL(*callback, OnResult(FwkResultCode::SUCCESS, _)).Times(1);
     EXPECT_CALL(guard.GetMiscManager(), SetCompanionAuthBlocked(false)).Times(1);
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     ON_CALL(guard.GetCrossDeviceCommManager(), IsAuthMaintainActive()).WillByDefault(Return(true));
     EXPECT_CALL(guard.GetCompanionManager(), StartIssueTokenRequests(_, _, _)).Times(1);
@@ -1143,7 +1166,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, HandleFreezeRelatedCommand_010
     dataTlvAttrs.SetUint32Value(static_cast<Attributes::AttributeKey>(ATTR_LOCK_STATE_AUTH_TYPE), 999);
     dataTlvAttrs.SetInt32Value(static_cast<Attributes::AttributeKey>(ATTR_USER_ID), INT32_100);
     std::vector<uint64_t> templateIdList = { UINT64_123, UINT64_456 };
-    dataTlvAttrs.SetUint64ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST), templateIdList);
+    dataTlvAttrs.SetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_TEMPLATE_ID_LIST),
+        EncodeLittleEndianU64Array(templateIdList));
     std::vector<uint8_t> dataTlv = dataTlvAttrs.Serialize();
 
     Attributes rootTlvAttrs;

@@ -177,14 +177,10 @@ void Companion::HandleAuthMaintainActiveChanged(const DeviceStatus &deviceStatus
 
     IAM_LOGI("%{public}s auth maintain inactive, scheduling atl revoke in %{public}u ms", GetDescription(),
         delayMs.value());
-    authMaintainInactiveTimer_ = RelativeTimer::GetInstance().Register(
-        [weakSelf = weak_from_this()]() {
-            auto self = weakSelf.lock();
-            ENSURE_OR_RETURN(self != nullptr);
-            IAM_LOGI("%{public}s auth maintain inactive timeout, revoking atl", self->GetDescription());
-            self->SetCompanionTokenAuthAtl(std::nullopt);
-        },
-        delayMs.value());
+    ENSURE_OR_RETURN_DESC(GetDescription(),
+        RegisterRevokeTimer(authMaintainInactiveTimer_, delayMs.value(),
+            "failed to register atl revoke timer, revoking immediately",
+            "auth maintain inactive timeout, revoking atl"));
 }
 
 void Companion::SetEnabledBusinessIds(const std::vector<BusinessId> &enabledBusinessIds)
@@ -209,7 +205,31 @@ void Companion::SetCompanionValid(bool isValid)
     NotifySubscribers();
 }
 
-void Companion::SetCompanionTokenAuthAtl(std::optional<Atl> tokenAuthAtl, bool forEnrollment)
+bool Companion::RegisterRevokeTimer(std::unique_ptr<Subscription> &slot, uint32_t delayMs, const char *failMsg,
+    const char *fireMsg)
+{
+    // Registration failure cannot be delayed: fall back to the immediate revoke on early return.
+    // The nested revoke notifies subscribers itself, so the caller skips its own notify on failure.
+    ScopeGuard revokeGuard([weakSelf = weak_from_this(), failMsg]() {
+        auto self = weakSelf.lock();
+        ENSURE_OR_RETURN(self != nullptr);
+        IAM_LOGE("%{public}s %{public}s", self->GetDescription(), failMsg);
+        self->SetCompanionTokenAuthAtl(std::nullopt);
+    });
+    slot = RelativeTimer::GetInstance().Register(
+        [weakSelf = weak_from_this(), fireMsg]() {
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            IAM_LOGI("%{public}s %{public}s", self->GetDescription(), fireMsg);
+            self->SetCompanionTokenAuthAtl(std::nullopt);
+        },
+        delayMs);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), slot != nullptr, false);
+    revokeGuard.Cancel();
+    return true;
+}
+
+void Companion::SetCompanionTokenAuthAtl(std::optional<Atl> tokenAuthAtl, bool forAddCompanion)
 {
     if (tokenAuthAtl.has_value() && !IsValidAtl(tokenAuthAtl.value())) {
         IAM_LOGE("%{public}s invalid atl %{public}d, treat as no token", GetDescription(), tokenAuthAtl.value());
@@ -229,28 +249,19 @@ void Companion::SetCompanionTokenAuthAtl(std::optional<Atl> tokenAuthAtl, bool f
             IAM_LOGE("%{public}s HostRevokeToken failed ret %{public}d", GetDescription(), ret);
         }
     } else {
-        tokenTimeoutSubscription_ = RelativeTimer::GetInstance().Register(
-            [weakSelf = weak_from_this()]() {
-                auto self = weakSelf.lock();
-                ENSURE_OR_RETURN(self != nullptr);
-                IAM_LOGI("%{public}s token timeout, revoking token", self->GetDescription());
-                self->SetCompanionTokenAuthAtl(std::nullopt);
-            },
-            TOKEN_TIMEOUT_MS);
-        ENSURE_OR_RETURN_DESC(GetDescription(), tokenTimeoutSubscription_ != nullptr);
+        // The nested revoke notifies subscribers itself, so the early return skips the notify below.
+        ENSURE_OR_RETURN_DESC(GetDescription(),
+            RegisterRevokeTimer(tokenTimeoutSubscription_, TOKEN_VALID_PERIOD_MS,
+                "failed to register token timeout timer, revoking token", "token timeout, revoking token"));
         IAM_LOGI("%{public}s registered token timeout timer", GetDescription());
 
-        if (forEnrollment && !status_.companionDeviceStatus.isAuthMaintainActive.value_or(true)) {
-            IAM_LOGI("%{public}s device not worn when enroll, start %{public}u ms timer", GetDescription(),
-                TOKEN_ENROLL_NOT_WORN_TIMEOUT_MS);
-            authMaintainInactiveTimer_ = RelativeTimer::GetInstance().Register(
-                [weakSelf = weak_from_this()]() {
-                    auto self = weakSelf.lock();
-                    ENSURE_OR_RETURN(self != nullptr);
-                    IAM_LOGI("%{public}s enroll not worn timeout, revoking token", self->GetDescription());
-                    self->SetCompanionTokenAuthAtl(std::nullopt);
-                },
-                TOKEN_ENROLL_NOT_WORN_TIMEOUT_MS);
+        if (forAddCompanion && !status_.companionDeviceStatus.isAuthMaintainActive.value_or(true)) {
+            IAM_LOGI("%{public}s device not worn when add companion, start %{public}u ms timer", GetDescription(),
+                TOKEN_ADD_COMPANION_NOT_WORN_TIMEOUT_MS);
+            ENSURE_OR_RETURN_DESC(GetDescription(),
+                RegisterRevokeTimer(authMaintainInactiveTimer_, TOKEN_ADD_COMPANION_NOT_WORN_TIMEOUT_MS,
+                    "failed to register add companion not worn timer, revoking token",
+                    "add companion not worn timeout, revoking token"));
         }
     }
 
@@ -285,6 +296,8 @@ void Companion::HandleCompanionStatusChange(const DeviceStatus &deviceStatus)
 
 void Companion::NotifySubscribers()
 {
+    // Deferred on purpose: ~Companion() notifies while the manager is clearing its companion
+    // list, so the snapshot must be taken after that clear has completed.
     TaskRunnerManager::GetInstance().PostTaskOnResident([weakManager = weakManager_]() {
         auto manager = weakManager.lock();
         ENSURE_OR_RETURN(manager != nullptr);

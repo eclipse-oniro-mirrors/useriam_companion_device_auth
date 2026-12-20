@@ -36,7 +36,7 @@ static void FuzzStartHostTokenAuth(std::shared_ptr<RequestManagerImpl> &mgr,
     std::shared_ptr<RequestFactoryImpl> &factory, FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -46,7 +46,7 @@ static void FuzzStartHostTokenAuth(std::shared_ptr<RequestManagerImpl> &mgr,
         (void)extraInfo;
     };
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };
@@ -60,7 +60,7 @@ static void FuzzStartHostAddCompanion(std::shared_ptr<RequestManagerImpl> &mgr,
     std::shared_ptr<RequestFactoryImpl> &factory, FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     uint32_t tokenId = fuzzData.ConsumeIntegral<uint32_t>();
     std::string additionalInfo = fuzzData.ConsumeRandomLengthString(FUZZ_MAX_MESSAGE_LENGTH);
@@ -69,7 +69,7 @@ static void FuzzStartHostAddCompanion(std::shared_ptr<RequestManagerImpl> &mgr,
         (void)extraInfo;
     };
     auto request =
-        factory->CreateHostAddCompanionRequest(scheduleId, fwkMsg, tokenId, additionalInfo, std::move(callback));
+        factory->CreateHostAddCompanionRequest(scheduleId, fwkMessage, tokenId, additionalInfo, std::move(callback));
     if (request) {
         mgr->Start(request);
     }
@@ -79,7 +79,7 @@ static void FuzzStartHostDelegateAuth(std::shared_ptr<RequestManagerImpl> &mgr,
     std::shared_ptr<RequestFactoryImpl> &factory, FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -89,7 +89,7 @@ static void FuzzStartHostDelegateAuth(std::shared_ptr<RequestManagerImpl> &mgr,
         (void)extraInfo;
     };
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };

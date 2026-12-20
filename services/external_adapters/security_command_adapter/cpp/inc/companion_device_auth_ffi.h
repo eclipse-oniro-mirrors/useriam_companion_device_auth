@@ -38,16 +38,16 @@ typedef struct PlaceHolderFfi GetExecutorInfoInputFfi;
 typedef struct GetExecutorInfoOutputFfi {
     int32_t esl;
     int32_t maxTemplateAcl;
-    struct DataArray1024Ffi publicKey;
+    struct DataArray1024Ffi fwkPublicKey;
 } GetExecutorInfoOutputFfi;
 
-typedef struct HostRegisterFinishInputFfi {
+typedef struct OnRegisterFinishInputFfi {
     struct TemplateIdArrayFfi templateIds;
-    struct DataArray1024Ffi publicKey;
-    struct DataArray1024Ffi fwkMsg;
-} HostRegisterFinishInputFfi;
+    struct DataArray1024Ffi fwkPublicKey;
+    struct DataArray1024Ffi fwkMessage;
+} OnRegisterFinishInputFfi;
 
-typedef struct PlaceHolderFfi HostRegisterFinishOutputFfi;
+typedef struct PlaceHolderFfi OnRegisterFinishOutputFfi;
 
 typedef struct HostGetPersistedStatusInputFfi {
     struct UserKeyFfi userKey;
@@ -57,12 +57,12 @@ typedef struct HostGetPersistedStatusOutputFfi {
     struct CompanionStatusArrayFfi companionStatusList;
 } HostGetPersistedStatusOutputFfi;
 
-typedef struct SetActiveUserInputFfi {
+typedef struct SyncUserKeysInputFfi {
     struct UserKeyFfi userKey;
-    struct UserKeyArray64Ffi validUserIds;
-} SetActiveUserInputFfi;
+    struct UserKeyArray64Ffi validUserKeys;
+} SyncUserKeysInputFfi;
 
-typedef struct PlaceHolderFfi SetActiveUserOutputFfi;
+typedef struct PlaceHolderFfi SyncUserKeysOutputFfi;
 
 typedef struct HostBeginCompanionCheckInputFfi {
     int32_t requestId;
@@ -84,12 +84,6 @@ typedef struct HostEndCompanionCheckInputFfi {
 typedef struct HostEndCompanionCheckOutputFfi {
     struct Uint16Array64Ffi companionCapabilityList;
 } HostEndCompanionCheckOutputFfi;
-
-typedef struct HostCancelCompanionCheckInputFfi {
-    int32_t requestId;
-} HostCancelCompanionCheckInputFfi;
-
-typedef struct PlaceHolderFfi HostCancelCompanionCheckOutputFfi;
 
 typedef struct HostGetInitKeyNegotiationInputFfi {
     int32_t requestId;
@@ -127,21 +121,15 @@ typedef struct HostEndAddCompanionInputFfi {
 } HostEndAddCompanionInputFfi;
 
 typedef struct HostEndAddCompanionOutputFfi {
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkResultMessage;
     struct DataArray1024Ffi secMessage;
     uint64_t templateId;
-    int32_t tokenAtl;
+    int32_t tokenAuthAtl;
     int32_t maxAtl;
     int32_t esl;
     uint64_t addedTime;
     struct Uint16Array64Ffi enrolledCapabilityList;
 } HostEndAddCompanionOutputFfi;
-
-typedef struct HostCancelAddCompanionInputFfi {
-    int32_t requestId;
-} HostCancelAddCompanionInputFfi;
-
-typedef struct PlaceHolderFfi HostCancelAddCompanionOutputFfi;
 
 typedef struct HostRemoveCompanionInputFfi {
     uint64_t templateId;
@@ -155,7 +143,7 @@ typedef struct HostRemoveCompanionOutputFfi {
 typedef struct HostPreIssueTokenInputFfi {
     int32_t requestId;
     uint64_t templateId;
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkUnlockMessage;
 } HostPreIssueTokenInputFfi;
 
 typedef struct HostPreIssueTokenOutputFfi {
@@ -182,12 +170,6 @@ typedef struct HostEndIssueTokenOutputFfi {
     int32_t atl;
 } HostEndIssueTokenOutputFfi;
 
-typedef struct HostCancelIssueTokenInputFfi {
-    int32_t requestId;
-} HostCancelIssueTokenInputFfi;
-
-typedef struct PlaceHolderFfi HostCancelIssueTokenOutputFfi;
-
 typedef struct HostBeginTokenAuthInputFfi {
     int32_t requestId;
     uint64_t scheduleId;
@@ -209,7 +191,7 @@ typedef struct HostEndTokenAuthInputFfi {
 } HostEndTokenAuthInputFfi;
 
 typedef struct HostEndTokenAuthOutputFfi {
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkResultMessage;
 } HostEndTokenAuthOutputFfi;
 
 typedef struct HostRevokeTokenInputFfi {
@@ -224,14 +206,14 @@ typedef struct HostUpdateCompanionStatusInputFfi {
     struct DataArray256Ffi deviceName;
     struct DataArray256Ffi deviceUserName;
     struct Int32Array64Ffi supportedBusinessIds;
-    struct DataArray256Ffi deviceSubProfileIdName;
+    struct DataArray256Ffi deviceSubProfileName;
 } HostUpdateCompanionStatusInputFfi;
 
 typedef struct PlaceHolderFfi HostUpdateCompanionStatusOutputFfi;
 
 typedef struct HostUpdateCompanionEnabledBusinessIdsInputFfi {
     uint64_t templateId;
-    struct Int32Array64Ffi businessIds;
+    struct Int32Array64Ffi enabledBusinessIds;
 } HostUpdateCompanionEnabledBusinessIdsInputFfi;
 
 typedef struct PlaceHolderFfi HostUpdateCompanionEnabledBusinessIdsOutputFfi;
@@ -268,26 +250,20 @@ typedef struct HostEndDelegateAuthInputFfi {
 } HostEndDelegateAuthInputFfi;
 
 typedef struct HostEndDelegateAuthOutputFfi {
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkResultMessage;
     int32_t authType;
     int32_t atl;
 } HostEndDelegateAuthOutputFfi;
 
-typedef struct HostCancelDelegateAuthInputFfi {
-    int32_t requestId;
-} HostCancelDelegateAuthInputFfi;
-
-typedef struct PlaceHolderFfi HostCancelDelegateAuthOutputFfi;
-
-typedef struct HostProcessPreObtainTokenInputFfi {
+typedef struct HostPreObtainTokenInputFfi {
     int32_t requestId;
     uint64_t templateId;
     uint16_t secureProtocolId;
-} HostProcessPreObtainTokenInputFfi;
+} HostPreObtainTokenInputFfi;
 
-typedef struct HostProcessPreObtainTokenOutputFfi {
+typedef struct HostPreObtainTokenOutputFfi {
     struct DataArray1024Ffi secMessage;
-} HostProcessPreObtainTokenOutputFfi;
+} HostPreObtainTokenOutputFfi;
 
 typedef struct HostProcessObtainTokenInputFfi {
     int32_t requestId;
@@ -302,15 +278,9 @@ typedef struct HostProcessObtainTokenOutputFfi {
     int32_t atl;
 } HostProcessObtainTokenOutputFfi;
 
-typedef struct HostCancelObtainTokenInputFfi {
-    int32_t requestId;
-} HostCancelObtainTokenInputFfi;
-
-typedef struct PlaceHolderFfi HostCancelObtainTokenOutputFfi;
-
 typedef struct HostRefreshTokenInputFfi {
     uint64_t templateId;
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkUnlockMessage;
 } HostRefreshTokenInputFfi;
 
 typedef struct HostRefreshTokenOutputFfi {
@@ -323,7 +293,7 @@ typedef struct CompanionGetPersistedStatusInputFfi {
 } CompanionGetPersistedStatusInputFfi;
 
 typedef struct CompanionGetPersistedStatusOutputFfi {
-    struct HostBindingStatusArrayFfi bindingStatusList;
+    struct HostBindingStatusArrayFfi hostBindingStatusList;
 } CompanionGetPersistedStatusOutputFfi;
 
 typedef struct BindingSignatureProofFfi {
@@ -333,7 +303,7 @@ typedef struct BindingSignatureProofFfi {
 
 typedef struct CompanionProcessCheckInputFfi {
     int32_t bindingId;
-    struct Uint16Array64Ffi companionProofProtocolList;
+    struct Uint16Array64Ffi companionProofProtocolIdList;
     struct Uint16Array64Ffi companionCapabilityList;
     uint16_t secureProtocolId;
     struct DataArray32Ffi salt;
@@ -348,7 +318,7 @@ typedef struct CompanionProcessCheckOutputFfi {
 typedef struct CompanionInitKeyNegotiationInputFfi {
     int32_t requestId;
     uint16_t secureProtocolId;
-    struct Uint16Array64Ffi companionSupportedProtocolList;
+    struct Uint16Array64Ffi companionSupportedProtocolIdList;
     struct Uint16Array64Ffi companionCapabilityList;
     uint16_t selectedProtocolId;
     struct DeviceKeyFfi companionDeviceKey;
@@ -370,7 +340,7 @@ typedef struct CompanionBeginAddHostBindingInputFfi {
 typedef struct CompanionBeginAddHostBindingOutputFfi {
     struct DataArray1024Ffi secMessage;
     int32_t replacedBindingId;
-    struct PersistedHostBindingStatusFfi bindingStatus;
+    struct PersistedHostBindingStatusFfi hostBindingStatus;
 } CompanionBeginAddHostBindingOutputFfi;
 
 typedef struct CompanionEndAddHostBindingInputFfi {
@@ -414,12 +384,6 @@ typedef struct CompanionProcessIssueTokenOutputFfi {
     int32_t atl;
     struct DataArray1024Ffi secMessage;
 } CompanionProcessIssueTokenOutputFfi;
-
-typedef struct CompanionCancelIssueTokenInputFfi {
-    int32_t requestId;
-} CompanionCancelIssueTokenInputFfi;
-
-typedef struct PlaceHolderFfi CompanionCancelIssueTokenOutputFfi;
 
 typedef struct CompanionProcessTokenAuthInputFfi {
     int32_t bindingId;
@@ -466,7 +430,7 @@ typedef struct CompanionEndDelegateAuthOutputFfi {
 typedef struct CompanionBeginObtainTokenInputFfi {
     int32_t requestId;
     int32_t bindingId;
-    struct DataArray1024Ffi fwkMessage;
+    struct DataArray1024Ffi fwkUnlockMessage;
     uint16_t secureProtocolId;
     struct DataArray1024Ffi secMessage;
 } CompanionBeginObtainTokenInputFfi;
@@ -484,20 +448,14 @@ typedef struct CompanionEndObtainTokenInputFfi {
 
 typedef struct PlaceHolderFfi CompanionEndObtainTokenOutputFfi;
 
-typedef struct CompanionCancelObtainTokenInputFfi {
-    int32_t requestId;
-} CompanionCancelObtainTokenInputFfi;
-
-typedef struct PlaceHolderFfi CompanionCancelObtainTokenOutputFfi;
-
-typedef struct HostBindingSignInputFfi {
+typedef struct HostGetBindingSignatureInputFfi {
     uint64_t templateId;
     struct DataArray32Ffi challenge;
-} HostBindingSignInputFfi;
+} HostGetBindingSignatureInputFfi;
 
-typedef struct HostBindingSignOutputFfi {
+typedef struct HostGetBindingSignatureOutputFfi {
     struct DataArray128Ffi signature;
-} HostBindingSignOutputFfi;
+} HostGetBindingSignatureOutputFfi;
 
 typedef struct PlaceHolderFfi CompanionGenerateBindingSignatureChallengeInputFfi;
 
@@ -510,6 +468,12 @@ typedef struct CompanionPurgeBindingSignatureChallengeInputFfi {
 } CompanionPurgeBindingSignatureChallengeInputFfi;
 
 typedef struct PlaceHolderFfi CompanionPurgeBindingSignatureChallengeOutputFfi;
+
+typedef struct CancelRequestInputFfi {
+    int32_t requestId;
+} CancelRequestInputFfi;
+
+typedef struct PlaceHolderFfi CancelRequestOutputFfi;
 
 int32_t init_rust_env(void);
 

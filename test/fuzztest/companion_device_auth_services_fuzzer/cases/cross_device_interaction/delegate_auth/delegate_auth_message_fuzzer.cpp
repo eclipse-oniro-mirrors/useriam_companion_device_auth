@@ -35,7 +35,7 @@ static void FuzzEncodeStartDelegateAuthRequest(FuzzedDataProvider &fuzzData)
     StartDelegateAuthRequest request;
     request.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     request.companionUserKey.userId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeStartDelegateAuthRequest(request, attr);
@@ -67,7 +67,7 @@ static void FuzzEncodeSendDelegateAuthResultRequest(FuzzedDataProvider &fuzzData
 {
     SendDelegateAuthResultRequest request;
     request.result = GenerateFuzzResultCode(fuzzData);
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     Attributes attr;
     (void)EncodeSendDelegateAuthResultRequest(request, attr);

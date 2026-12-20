@@ -383,10 +383,12 @@ HWTEST_F(SubscriptionManagerTest, AddAvailableDeviceStatusCallback_RejectsWhenMa
 
     EXPECT_EQ(subscriptionManager->availableDeviceSubscriptions_.size(), TEST_MAX_SUBSCRIPTIONS);
 
-    // The next one should fail -- map is full, no new subscription created.
+    // The next one should fail with GENERAL_ERROR -- map is full, no new subscription created.
     auto overflowCallback = sptr<MockIIpcAvailableDeviceStatusCallback>::MakeSptr();
     ASSERT_NE(overflowCallback, nullptr);
-    subscriptionManager->AddAvailableDeviceStatusCallback(TEST_OVERFLOW_USER_ID, CallerInfo {}, overflowCallback);
+    auto ret =
+        subscriptionManager->AddAvailableDeviceStatusCallback(TEST_OVERFLOW_USER_ID, CallerInfo {}, overflowCallback);
+    EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 
     EXPECT_EQ(subscriptionManager->availableDeviceSubscriptions_.size(), TEST_MAX_SUBSCRIPTIONS);
 }
@@ -411,7 +413,8 @@ HWTEST_F(SubscriptionManagerTest, AddTemplateStatusCallback_RejectsWhenMapReache
 
     auto overflowCallback = sptr<MockIIpcTemplateStatusCallback>::MakeSptr();
     ASSERT_NE(overflowCallback, nullptr);
-    subscriptionManager->AddTemplateStatusCallback(TEST_OVERFLOW_USER_ID, CallerInfo {}, overflowCallback);
+    auto ret = subscriptionManager->AddTemplateStatusCallback(TEST_OVERFLOW_USER_ID, CallerInfo {}, overflowCallback);
+    EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 
     EXPECT_EQ(subscriptionManager->templateStatusSubscriptions_.size(), TEST_MAX_SUBSCRIPTIONS);
 }
@@ -436,8 +439,9 @@ HWTEST_F(SubscriptionManagerTest, AddContinuousAuthStatusCallback_RejectsWhenMap
 
     auto overflowCallback = sptr<MockIIpcContinuousAuthStatusCallback>::MakeSptr();
     ASSERT_NE(overflowCallback, nullptr);
-    subscriptionManager->AddContinuousAuthStatusCallback(TEST_OVERFLOW_USER_ID, TEST_OVERFLOW_TEMPLATE_ID,
+    auto ret = subscriptionManager->AddContinuousAuthStatusCallback(TEST_OVERFLOW_USER_ID, TEST_OVERFLOW_TEMPLATE_ID,
         overflowCallback);
+    EXPECT_EQ(ret, ResultCode::GENERAL_ERROR);
 
     EXPECT_EQ(subscriptionManager->continuousAuthSubscriptions_.size(), TEST_MAX_SUBSCRIPTIONS);
 }

@@ -13,15 +13,15 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::AttributeTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::{ErrorCode, INVALID_SUB_PROFILE_ID, TOKEN_KEY_LEN};
-use crate::common::secret::probe;
+use crate::common::secret::{probe, SecretBox};
 use crate::log_i;
 use crate::ut_registry_guard;
 use crate::utils::parcel::Parcel;
-use crate::utils::{Attribute, AttributeKey, MAX_MSG_LEN};
+use crate::common::constants::MAX_MSG_LEN;
+use crate::utils::{Attribute, AttributeKey};
 
 const ROOT_VALUE: u64 = 0x1122334455667788;
 const TOKEN_FILL: u8 = 0x5A;
@@ -134,7 +134,7 @@ fn to_secret_bytes_matches_to_bytes_test() {
     let _guard = ut_registry_guard!();
     let mut attribute = Attribute::new();
     attribute.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
-    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+    attribute.set_u8_slice(AttributeKey::AttrSalt, &[TOKEN_FILL; TOKEN_KEY_LEN]);
 
     let plain = attribute.to_bytes().unwrap();
     let secret = attribute.to_secret_bytes().unwrap();
@@ -160,29 +160,27 @@ fn to_secret_bytes_presizes_buffer_test() {
 
     let secret = attribute.to_secret_bytes().unwrap();
     assert_eq!(secret.len(), encoded_len);
-    assert!(
-        secret.capacity() < 2 * default_capacity,
-        "buffer was grown: capacity {}",
-        secret.capacity()
-    );
-    assert!(secret.as_slice() == attribute.to_bytes().unwrap().as_slice());
+    assert!(secret.capacity() < 2 * default_capacity, "buffer was grown: capacity {}", secret.capacity());
+    let decoded = Attribute::try_from_bytes(secret.as_slice()).unwrap();
+    assert!(decoded.get_u8_slice(AttributeKey::AttrToken).unwrap().iter().all(|&byte| byte == TOKEN_FILL));
 }
 
 #[test]
-fn zeroize_clears_value_buffers_test() {
+fn to_bytes_presizes_buffer_test() {
     let _guard = ut_registry_guard!();
+    let default_capacity = Parcel::new().capacity();
+    let blob_len = default_capacity + 100;
+
     let mut attribute = Attribute::new();
     attribute.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
-    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+    attribute.set_u8_slice(AttributeKey::AttrData, &vec![0x33u8; blob_len]);
 
-    attribute.zeroize();
-
-    for key in [AttributeKey::AttrRoot, AttributeKey::AttrToken] {
-        assert!(attribute.get_u8_slice(key).unwrap().iter().all(|&byte| byte == 0));
-    }
+    let plain = attribute.to_bytes().unwrap();
+    assert_eq!(plain.len(), (8 + 8) + (8 + blob_len));
+    assert!(plain.capacity() < 2 * default_capacity, "buffer was grown: capacity {}", plain.capacity());
 }
 
-// The test-only probe observes Drop's wipes without reading freed memory.
+// The test-only probe observes the wipes done on drop without reading freed memory.
 #[test]
 fn drop_clears_value_buffers_test() {
     let _guard = ut_registry_guard!();
@@ -196,6 +194,62 @@ fn drop_clears_value_buffers_test() {
 }
 
 #[test]
+fn replacing_secret_value_wipes_old_buffer_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+    let replacement = SecretBox::new([0x11; TOKEN_KEY_LEN]);
+
+    probe::take();
+    attribute.set_u8_slice(AttributeKey::AttrToken, &replacement);
+    assert_eq!(probe::take(), 1);
+    assert!(attribute.get_u8_slice(AttributeKey::AttrToken).unwrap().iter().all(|&byte| byte == 0x11));
+}
+
+#[test]
+fn get_secret_vec_returns_variable_length_copy_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u8_slice(AttributeKey::AttrToken, &vec![TOKEN_FILL; 37]);
+
+    let secret = attribute.get_secret_vec(AttributeKey::AttrToken).unwrap();
+    let expected = vec![TOKEN_FILL; 37];
+    assert!(secret.as_slice() == expected.as_slice());
+
+    assert!(attribute.get_secret_vec(AttributeKey::AttrSalt).is_err());
+}
+
+#[test]
+fn drop_clears_decoded_value_buffers_test() {
+    let _guard = ut_registry_guard!();
+    let mut source = Attribute::new();
+    source.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
+    source.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+    let encoded = source.to_secret_bytes().unwrap();
+
+    let decoded = Attribute::try_from_bytes(encoded.as_slice()).unwrap();
+    assert!(decoded.get_u8_slice(AttributeKey::AttrToken).unwrap().iter().all(|&byte| byte == TOKEN_FILL));
+
+    probe::take();
+    drop(decoded);
+    assert_eq!(probe::take(), 2);
+}
+
+#[test]
+fn to_secret_bytes_output_wipes_on_drop_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+
+    let encoded = attribute.to_secret_bytes().unwrap();
+    assert!(encoded.as_slice().windows(TOKEN_KEY_LEN).any(|window| window.iter().all(|&byte| byte == TOKEN_FILL)));
+
+    probe::take();
+    drop(encoded);
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
 fn debug_reports_sizes_not_bytes_test() {
     let _guard = ut_registry_guard!();
     let mut attribute = Attribute::new();
@@ -203,6 +257,21 @@ fn debug_reports_sizes_not_bytes_test() {
 
     let rendered = format!("{:?}", attribute);
     assert_eq!(rendered, format!("{{AttrToken: {}}}", TOKEN_KEY_LEN));
+}
+
+#[test]
+fn secret_accessors_test() {
+    let _guard = ut_registry_guard!();
+    let secret = SecretBox::new([TOKEN_FILL; TOKEN_KEY_LEN]);
+    let mut attribute = Attribute::new();
+    assert!(attribute.get_secret::<TOKEN_KEY_LEN>(AttributeKey::AttrToken) == Err(ErrorCode::GeneralError));
+
+    attribute.set_u8_slice(AttributeKey::AttrToken, &secret);
+    assert!(attribute.get_secret::<TOKEN_KEY_LEN>(AttributeKey::AttrToken).unwrap() == secret);
+
+    // A wrong length is an error, never a truncated or padded key.
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN - 1]);
+    assert!(attribute.get_secret::<TOKEN_KEY_LEN>(AttributeKey::AttrToken) == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -294,36 +363,6 @@ fn u8_slice_test() {
 }
 
 #[test]
-fn u64_slice_test() {
-    let _guard = ut_registry_guard!();
-    log_i!("u64_slice_test start");
-
-    let mut attribute: Attribute = Attribute::new();
-    assert_eq!(attribute.get_u64_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
-
-    attribute.set_u8_slice(AttributeKey::AttrResultCode, &[0u8; 1]);
-    assert_eq!(attribute.get_u64_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
-
-    attribute.set_u64_slice(AttributeKey::AttrResultCode, &[0u64; 1]);
-    assert!(attribute.get_u64_vec(AttributeKey::AttrResultCode).is_ok());
-}
-
-#[test]
-fn u16_slice_test() {
-    let _guard = ut_registry_guard!();
-    log_i!("u16_slice_test start");
-
-    let mut attribute: Attribute = Attribute::new();
-    assert_eq!(attribute.get_u16_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
-
-    attribute.set_u8_slice(AttributeKey::AttrResultCode, &[0u8; 1]);
-    assert_eq!(attribute.get_u16_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
-
-    attribute.set_u16_slice(AttributeKey::AttrResultCode, &[0u16; 1]);
-    assert!(attribute.get_u16_vec(AttributeKey::AttrResultCode).is_ok());
-}
-
-#[test]
 fn u8_slices_test() {
     let _guard = ut_registry_guard!();
     log_i!("u8_slices_test start");
@@ -338,26 +377,6 @@ fn u8_slices_test() {
 
     attribute.set_u8_slices(AttributeKey::AttrResultCode, &[&[0u8]]);
     assert!(attribute.get_u8_vecs(AttributeKey::AttrResultCode).is_ok());
-}
-
-#[test]
-fn try_from_bytes_msg_too_long_test() {
-    let _guard = ut_registry_guard!();
-    log_i!("try_from_bytes_msg_too_long_test start");
-
-    let data = vec![0u8; MAX_MSG_LEN + 1];
-    assert_eq!(Attribute::try_from_bytes(&data), Err(ErrorCode::GeneralError));
-}
-
-#[test]
-fn try_from_bytes_attr_data_too_long_test() {
-    let _guard = ut_registry_guard!();
-    log_i!("try_from_bytes_attr_data_too_long_test start");
-
-    let mut parcel = Parcel::new();
-    parcel.write_i32_le(AttributeKey::AttrRoot as i32);
-    parcel.write_u32_le((MAX_MSG_LEN + 1) as u32);
-    assert_eq!(Attribute::try_from_bytes(parcel.as_slice()), Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -380,6 +399,56 @@ fn get_u8_vecs_element_too_long_test() {
     let mut attribute = Attribute::new();
     attribute.set_u8_slice(AttributeKey::AttrResultCode, parcel.as_slice());
     assert_eq!(attribute.get_u8_vecs(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
+}
+
+#[test]
+fn u64_slice_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("u64_slice_test start");
+
+    let mut attribute: Attribute = Attribute::new();
+    assert_eq!(attribute.get_u64_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
+
+    attribute.set_u8_slice(AttributeKey::AttrResultCode, &[0u8; 1]);
+    assert_eq!(attribute.get_u64_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
+
+    attribute.set_u64_vec(AttributeKey::AttrResultCode, &[0u64; 1]);
+    assert!(attribute.get_u64_vec(AttributeKey::AttrResultCode).is_ok());
+}
+
+#[test]
+fn u16_slice_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("u16_slice_test start");
+
+    let mut attribute: Attribute = Attribute::new();
+    assert_eq!(attribute.get_u16_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
+
+    attribute.set_u8_slice(AttributeKey::AttrResultCode, &[0u8; 1]);
+    assert_eq!(attribute.get_u16_vec(AttributeKey::AttrResultCode), Err(ErrorCode::GeneralError));
+
+    attribute.set_u16_vec(AttributeKey::AttrResultCode, &[0u16; 1]);
+    assert!(attribute.get_u16_vec(AttributeKey::AttrResultCode).is_ok());
+}
+
+#[test]
+fn try_from_bytes_msg_too_long_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("try_from_bytes_msg_too_long_test start");
+
+    let data = vec![0u8; MAX_MSG_LEN + 1];
+    assert_eq!(Attribute::try_from_bytes(&data), Err(ErrorCode::GeneralError));
+}
+
+#[test]
+fn try_from_bytes_attr_data_too_long_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("try_from_bytes_attr_data_too_long_test start");
+
+    let mut parcel = Parcel::new();
+    parcel.write_i32_le(AttributeKey::AttrRoot as i32);
+    parcel.write_u32_le((MAX_MSG_LEN + 1) as u32);
+    assert_eq!(Attribute::try_from_bytes(parcel.as_slice()), Err(ErrorCode::GeneralError));
 }
 
 #[test]

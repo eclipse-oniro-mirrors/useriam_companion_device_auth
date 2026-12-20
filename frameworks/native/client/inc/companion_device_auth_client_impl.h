@@ -81,7 +81,6 @@ private:
     void ResubscribeAvailableDeviceStatus();
 
     sptr<ICompanionDeviceAuth> GetProxy();
-    void PrintIpcTemplateStatus(const IpcTemplateStatus &ipcTemplateStatus);
 
     int32_t SubscribeTemplateStatusChangeInner(sptr<IpcTemplateStatusCallbackService> callback);
     int32_t SubscribeAvailableDeviceStatusInner(sptr<IpcAvailableDeviceStatusCallbackService> callback);
@@ -89,6 +88,9 @@ private:
 
     sptr<ICompanionDeviceAuth> proxy_ { nullptr };
     sptr<IRemoteObject::DeathRecipient> deathRecipient_ { nullptr };
+    // Serializes the device-select and passcode-prompt register/unregister/reregister pairs.
+    // Lock order is registerMutex_ then mutex_, never reversed; GetProxy() does IPC under mutex_.
+    std::recursive_mutex registerMutex_;
     std::recursive_mutex mutex_;
     std::shared_ptr<IDeviceSelectCallback> deviceSelectCallback_ { nullptr };
     std::shared_ptr<IPasscodePromptCallback> passcodePromptCallback_ { nullptr };

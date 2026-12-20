@@ -38,9 +38,6 @@ public:
 
     std::shared_ptr<SubscriptionManager> GetSubscriptionManager() const;
     const std::vector<BusinessId> &GetHostSupportedBusinessIds() const;
-    const std::vector<Capability> &GetHostLocalCapabilities() const;
-    const std::vector<BusinessId> &GetCompanionSupportedBusinessIds() const;
-    const std::vector<Capability> &GetCompanionLocalCapabilities() const;
 
 protected:
     // Protected constructor for derived classes
@@ -93,9 +90,9 @@ private:
 
     std::shared_ptr<SubscriptionManager> subscriptionManagerHolder_;
     std::vector<BusinessId> hostSupportedBusinessIds_;
-    std::vector<Capability> hostLocalCapabilities_;
+    std::vector<Capability> hostCapabilities_;
     std::vector<BusinessId> companionSupportedBusinessIds_;
-    std::vector<Capability> companionLocalCapabilities_;
+    std::vector<Capability> companionCapabilities_;
     bool hostBindingRevokeTokenOnInactive_ { false };
     wptr<IRemoteObject> cdaService_;
 };

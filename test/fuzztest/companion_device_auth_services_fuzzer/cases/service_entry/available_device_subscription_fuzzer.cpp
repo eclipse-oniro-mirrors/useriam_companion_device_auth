@@ -38,11 +38,11 @@ static void FuzzGetUserId(std::shared_ptr<AvailableDeviceSubscription> &subscrip
     (void)userId;
 }
 
-static void FuzzGetWeakPtr(std::shared_ptr<AvailableDeviceSubscription> &subscription, FuzzedDataProvider &fuzzData)
+static void FuzzSetDeathHandler(std::shared_ptr<AvailableDeviceSubscription> &subscription,
+    FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    auto weakPtr = subscription->GetWeakPtr();
-    (void)weakPtr;
+    subscription->SetDeathHandler([](const sptr<IIpcAvailableDeviceStatusCallback> &callback) { (void)callback; });
 }
 
 static void FuzzOnCallbackAdded(std::shared_ptr<AvailableDeviceSubscription> &subscription,
@@ -65,10 +65,12 @@ static void FuzzOnCallbackAdded(std::shared_ptr<AvailableDeviceSubscription> &su
     subscription->OnCallbackAdded(callback);
 }
 
-static void FuzzOnCallbackRemoteDied(std::shared_ptr<AvailableDeviceSubscription> &subscription,
-    FuzzedDataProvider &fuzzData)
+static void FuzzDeathHandler(std::shared_ptr<AvailableDeviceSubscription> &subscription, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
+    if (!subscription->deathHandler_) {
+        return;
+    }
     class FakeCallback : public IIpcAvailableDeviceStatusCallback {
     public:
         ErrCode OnAvailableDeviceStatusChange(const std::vector<IpcDeviceStatus> &deviceStatusList) override
@@ -82,14 +84,14 @@ static void FuzzOnCallbackRemoteDied(std::shared_ptr<AvailableDeviceSubscription
         }
     };
     sptr<FakeCallback> callback = new FakeCallback();
-    subscription->OnCallbackRemoteDied(callback);
+    subscription->deathHandler_(callback);
 }
 
 static const AvailableDeviceSubscriptionFuzzFunction g_fuzzFuncs[] = {
     FuzzGetUserId,
-    FuzzGetWeakPtr,
+    FuzzSetDeathHandler,
     FuzzOnCallbackAdded,
-    FuzzOnCallbackRemoteDied,
+    FuzzDeathHandler,
 };
 
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(AvailableDeviceSubscriptionFuzzFunction);

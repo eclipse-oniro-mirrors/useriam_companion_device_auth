@@ -18,9 +18,9 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
+#include "binding_helper.h"
 #include "companion_device_auth_ani_helper.h"
 #include "continuous_auth_status_callback_wrapper.h"
-#include "framework_defines.h"
 
 #define LOG_TAG "CDA_ANI"
 #define LOG_FILE_ID LOG_FILE_ANI_CONTINUOUS_AUTH_STATUS_CB_WRAPPER
@@ -44,12 +44,13 @@ void AniContinuousAuthStatusCallbackWrapper::OnContinuousAuthStatusChange(const 
     ::taihe::optional<TaiheUserAuth::AuthTrustLevel> optAuthTrustLevel = std::nullopt;
     if (authTrustLevel) {
         IAM_LOGI("authTrustLevel:%{public}d", *authTrustLevel);
-        if (!IsAuthTrustLevelValid(*authTrustLevel)) {
-            IAM_LOGE("invalid atl");
-            return;
+        std::optional<int32_t> atl = ToOptionalAtl(authTrustLevel);
+        if (!atl.has_value()) {
+            IAM_LOGE("invalid atl, omit authTrustLevel");
+        } else {
+            optAuthTrustLevel = ::taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place,
+                CompanionDeviceAuthAniHelper::ConvertAuthTrustLevel(atl.value()));
         }
-        optAuthTrustLevel = ::taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place,
-            CompanionDeviceAuthAniHelper::ConvertAuthTrustLevel(*authTrustLevel));
     }
     this->GetCallback()(isAuthPassed, optAuthTrustLevel);
 

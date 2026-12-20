@@ -21,6 +21,8 @@
 #include "mock_request.h"
 
 #include "add_companion_message.h"
+#include "companion_device_auth_ffi_util.h"
+#include "companion_manager_impl.h"
 #include "host_add_companion_request.h"
 #include "task_runner_manager.h"
 
@@ -42,6 +44,11 @@ const std::vector<uint8_t> ICON_DATA = { 1, 2, 3, 4, 5 };
 
 const DeviceKey COMPANION_DEVICE_KEY = { .deviceId = "companion_device_id", .deviceUserId = 100 };
 const DeviceKey HOST_DEVICE_KEY = { .deviceId = "host_device_id", .deviceUserId = 100 };
+constexpr int32_t HOST_SUB_PROFILE_ID = 5;
+const UserKey SUB_PROFILE_HOST_USER_KEY = { HOST_DEVICE_KEY.deviceUserId, HOST_SUB_PROFILE_ID };
+const DeviceKey SUB_PROFILE_HOST_DEVICE_KEY = { .deviceId = HOST_DEVICE_KEY.deviceId,
+    .deviceUserId = HOST_DEVICE_KEY.deviceUserId,
+    .deviceSubProfileId = HOST_SUB_PROFILE_ID };
 const std::string HOST_USER_ICON_DIR =
     "/data/service/el1/" + std::to_string(HOST_DEVICE_KEY.deviceUserId) + "/useriam/companion_device_auth/icons";
 const DeviceStatus DEVICE_STATUS = {
@@ -73,7 +80,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnStart_001, TestSize.Level0)
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
-    EXPECT_CALL(guard.GetMiscManager(), GetDeviceDeviceSelectResult(123, SelectPurpose::SELECT_ADD_DEVICE, _))
+    EXPECT_CALL(guard.GetMiscManager(), GetDeviceSelectResult(123, SelectPurpose::SELECT_ADD_DEVICE, _))
         .WillOnce(Return(true));
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -90,7 +97,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnStart_002, TestSize.Level0)
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
-    EXPECT_CALL(guard.GetMiscManager(), GetDeviceDeviceSelectResult(123, SelectPurpose::SELECT_ADD_DEVICE, _))
+    EXPECT_CALL(guard.GetMiscManager(), GetDeviceSelectResult(123, SelectPurpose::SELECT_ADD_DEVICE, _))
         .WillOnce(Return(false));
 
     ErrorGuard errorGuard([](ResultCode) {});
@@ -147,6 +154,8 @@ HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_002, TestSize.Lev
     EXPECT_TRUE(*errorCalled);
 }
 
+// An empty selection fails the request through the ErrorGuard default, like any other
+// invalid device selection.
 HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_003, TestSize.Level0)
 {
     MockGuard guard;
@@ -192,6 +201,38 @@ HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_004, TestSize.Lev
     EXPECT_TRUE(*errorCalled);
 }
 
+// Business ids from additionalInfo must be filtered against both the local host profile and the
+// peer's announced supportedBusinessIds once the device is selected, before they are persisted
+// after enroll.
+HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_FiltersBusinessIdsBySupport, TestSize.Level0)
+{
+    MockGuard guard;
+
+    std::string additionalInfo = R"({"enabled_business_ids":[0, 1, 10000]})";
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request =
+        std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, additionalInfo, std::move(callback));
+
+    auto localProfile = LOCAL_PROFILE;
+    localProfile.hostSupportedBusinessIds = { BusinessId::DEFAULT, BusinessId::VENDOR_BEGIN };
+    DeviceStatus syncedStatus {};
+    syncedStatus.selectedProtocolId = ProtocolId::VERSION_2;
+    syncedStatus.freshBindingProtocolId = ProtocolId::VERSION_2;
+    syncedStatus.supportedBusinessIds = { BusinessId::DEFAULT };
+
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(localProfile));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
+        .WillOnce(Return(std::make_optional(syncedStatus)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), OpenConnection(_, _, _)).WillOnce(Return(true));
+
+    std::vector<DeviceKey> selectedDevices = { COMPANION_DEVICE_KEY };
+    ASSERT_NO_THROW(request->HandleDeviceSelectResult(selectedDevices, std::nullopt));
+
+    // id 1 is not in the host list and id 10000 is not announced by the peer: only DEFAULT survives.
+    std::vector<BusinessId> expectedIds = { BusinessId::DEFAULT };
+    EXPECT_EQ(request->enabledBusinessIdsFromAdditionalInfo_, expectedIds);
+}
+
 // The pairing is a fresh binding: it consumes the discovery-view candidate (freshBindingProtocolId,
 // recomputed each sync from full support lists) into selectedProtocolId_ and carries it on the wire
 // to the companion, ignoring the binding view (selectedProtocolId) that pins the old credential.
@@ -220,12 +261,11 @@ HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_StatusCarriesFres
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(dualVersionProfile));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(
-            Invoke([](const HostGetInitKeyNegotiationRequestInput &, HostGetInitKeyNegotiationRequestOutput &output) {
-                output.initKeyNegotiationRequest = { 1, 2, 3 };
-                return ResultCode::SUCCESS;
-            }));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
+        .WillOnce(Invoke([](const HostGetInitKeyNegotiationInput &, HostGetInitKeyNegotiationOutput &output) {
+            output.secMessage = { 1, 2, 3 };
+            return ResultCode::SUCCESS;
+        }));
     auto wireCarriesNegotiation = std::make_shared<bool>(false);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::INIT_KEY_NEGOTIATION, _, _))
         .WillOnce(
@@ -280,7 +320,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleDeviceSelectResult_InvalidCachedProt
 
 // A round payload this build no longer supports must fail enrollment before any negotiation
 // starts, or the companion would replace its binding with one this build rejects.
-HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_RejectsStaleDiscoveryProtocol, TestSize.Level0)
+HWTEST_F(HostAddCompanionRequestTest, ValidateSelectedProtocol_RejectsStaleDiscoveryProtocol, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -291,15 +331,15 @@ HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_RejectsStaleDisc
     request->selectedProtocolId_ = ProtocolId::VERSION_2; // not in LOCAL_PROFILE.hostProtocols
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(LOCAL_PROFILE));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).Times(0);
 
-    EXPECT_FALSE(request->ValidateAndSelectProtocol());
+    EXPECT_FALSE(request->ValidateSelectedProtocol());
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::INVALID);
 }
 
 // Selected protocol comes only from the pairing round's payload: with no payload there is
 // nothing to select, and the device-level cache must not be consulted as a fallback.
-HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_MissingRoundPayloadFails, TestSize.Level0)
+HWTEST_F(HostAddCompanionRequestTest, ValidateSelectedProtocol_MissingRoundPayloadFails, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -309,13 +349,13 @@ HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_MissingRoundPayl
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).Times(0);
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).Times(0);
 
-    EXPECT_FALSE(request->ValidateAndSelectProtocol());
+    EXPECT_FALSE(request->ValidateSelectedProtocol());
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::INVALID);
 }
 
-HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_AcceptsRoundPayload, TestSize.Level0)
+HWTEST_F(HostAddCompanionRequestTest, ValidateSelectedProtocol_AcceptsRoundPayload, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -327,7 +367,7 @@ HWTEST_F(HostAddCompanionRequestTest, ValidateAndSelectProtocol_AcceptsRoundPayl
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(LOCAL_PROFILE));
 
-    EXPECT_TRUE(request->ValidateAndSelectProtocol());
+    EXPECT_TRUE(request->ValidateSelectedProtocol());
     EXPECT_EQ(request->selectedProtocolId_, ProtocolId::VERSION_1);
 }
 
@@ -351,12 +391,11 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_001, TestSize.Level0)
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(LOCAL_PROFILE));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(
-            Invoke([](const HostGetInitKeyNegotiationRequestInput &, HostGetInitKeyNegotiationRequestOutput &output) {
-                output.initKeyNegotiationRequest = { 1, 2, 3 };
-                return ResultCode::SUCCESS;
-            }));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
+        .WillOnce(Invoke([](const HostGetInitKeyNegotiationInput &, HostGetInitKeyNegotiationOutput &output) {
+            output.secMessage = { 1, 2, 3 };
+            return ResultCode::SUCCESS;
+        }));
     auto wireCarriesNegotiation = std::make_shared<bool>(false);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::INIT_KEY_NEGOTIATION, _, _))
         .WillOnce(
@@ -402,7 +441,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_RejectsInvalidSecureProtocolId
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::INVALID)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).Times(0);
 
     request->OnConnected();
 
@@ -456,8 +495,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_003, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(LOCAL_PROFILE));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->OnConnected();
 
@@ -489,12 +527,11 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_004, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(LOCAL_PROFILE));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(
-            Invoke([](const HostGetInitKeyNegotiationRequestInput &, HostGetInitKeyNegotiationRequestOutput &output) {
-                output.initKeyNegotiationRequest = { 1, 2, 3 };
-                return ResultCode::SUCCESS;
-            }));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
+        .WillOnce(Invoke([](const HostGetInitKeyNegotiationInput &, HostGetInitKeyNegotiationOutput &output) {
+            output.secMessage = { 1, 2, 3 };
+            return ResultCode::SUCCESS;
+        }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::INIT_KEY_NEGOTIATION, _, _))
         .WillOnce(Return(false));
 
@@ -505,14 +542,14 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_004, TestSize.Level0)
 }
 
 // The pairing round never delivered a negotiated protocol, so protocol capture must fail
-// instead of falling back to the device-level cache.
+// with the protocol-negotiation error code instead of falling back to the device-level cache.
 HWTEST_F(HostAddCompanionRequestTest, OnConnected_005, TestSize.Level0)
 {
     MockGuard guard;
 
     auto errorCalled = std::make_shared<bool>(false);
     auto callback = [errorCalled](ResultCode result, const std::vector<uint8_t> &) {
-        if (result == ResultCode::GENERAL_ERROR) {
+        if (result == ResultCode::PROTOCOL_NEGOTIATION_FAILED) {
             *errorCalled = true;
         }
     };
@@ -529,7 +566,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_005, TestSize.Level0)
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_)).Times(0);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).Times(0);
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).Times(0);
 
     request->OnConnected();
 
@@ -563,8 +600,7 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_006, TestSize.Level0)
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillRepeatedly(Return(LOCAL_PROFILE));
     // The flow must reach the security layer (past the capture step) and stop there.
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->OnConnected();
 
@@ -594,12 +630,11 @@ HWTEST_F(HostAddCompanionRequestTest, OnConnected_007, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(dualVersionProfile));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
-        .WillOnce(
-            Invoke([](const HostGetInitKeyNegotiationRequestInput &, HostGetInitKeyNegotiationRequestOutput &output) {
-                output.initKeyNegotiationRequest = { 1, 2, 3 };
-                return ResultCode::SUCCESS;
-            }));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
+        .WillOnce(Invoke([](const HostGetInitKeyNegotiationInput &, HostGetInitKeyNegotiationOutput &output) {
+            output.secMessage = { 1, 2, 3 };
+            return ResultCode::SUCCESS;
+        }));
     auto wireCarriesNegotiation = std::make_shared<bool>(false);
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::INIT_KEY_NEGOTIATION, _, _))
         .WillOnce(
@@ -632,7 +667,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleInitKeyNegotiationReply_001, TestSiz
     request->selectedProtocolId_ = ProtocolId::VERSION_1;
 
     Attributes reply;
-    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeInitKeyNegotiationReply(replyMsg, reply);
 
     LocalDeviceProfile profile = { .hostProtocols = { ProtocolId::VERSION_1, ProtocolId::VERSION_2 },
@@ -641,13 +676,15 @@ HWTEST_F(HostAddCompanionRequestTest, HandleInitKeyNegotiationReply_001, TestSiz
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(DEVICE_STATUS)));
     EXPECT_CALL(guard.GetCompanionManager(), BeginAddCompanion(_, _, _))
-        .WillOnce(Invoke([&profile](const BeginAddCompanionParams &params, std::vector<uint8_t> &out,
+        .WillOnce(Invoke([&profile](const HostBeginAddCompanionInput &input,
+                             std::vector<uint8_t> &beginAddHostBindingReplySecMessage,
                              std::vector<SelectedAlgorithms> &selectedAlgorithmsList) {
             // The broadcast carries the selected protocol alone (not the full capability-table
             // list), keeping the companion's recompute anchored to the same value it was told.
-            EXPECT_EQ(params.hostCapabilityList, profile.hostCapabilities);
-            EXPECT_EQ(params.hostProtocolIdList, std::vector<ProtocolId> { ProtocolId::VERSION_1 });
-            out = { 4, 5, 6 };
+            EXPECT_EQ(input.hostCapabilityList, CapabilityConverter::ToUnderlyingVec(profile.hostCapabilities));
+            EXPECT_EQ(input.hostProtocolIdList,
+                std::vector<uint16_t> { ProtocolIdConverter::ToUnderlying(ProtocolId::VERSION_1) });
+            beginAddHostBindingReplySecMessage = { 4, 5, 6 };
             selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
             return ResultCode::SUCCESS;
         }));
@@ -693,7 +730,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleInitKeyNegotiationReply_003, TestSiz
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    InitKeyNegotiationReply replyMsg = { .result = ResultCode::GENERAL_ERROR, .extraInfo = { 1, 2, 3, 4 } };
+    InitKeyNegotiationReply replyMsg = { .result = ResultCode::GENERAL_ERROR, .secMessage = { 1, 2, 3, 4 } };
     EncodeInitKeyNegotiationReply(replyMsg, reply);
 
     request->HandleInitKeyNegotiationReply(reply);
@@ -717,7 +754,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleInitKeyNegotiationReply_004, TestSiz
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeInitKeyNegotiationReply(replyMsg, reply);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
@@ -745,18 +782,19 @@ HWTEST_F(HostAddCompanionRequestTest, HandleInitKeyNegotiationReply_005, TestSiz
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    InitKeyNegotiationReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeInitKeyNegotiationReply(replyMsg, reply);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(DEVICE_STATUS)));
     EXPECT_CALL(guard.GetCompanionManager(), BeginAddCompanion(_, _, _))
-        .WillOnce(Invoke([](const BeginAddCompanionParams &, std::vector<uint8_t> &out,
-                             std::vector<SelectedAlgorithms> &selectedAlgorithmsList) {
-            out = { 4, 5, 6 };
-            selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
-            return ResultCode::SUCCESS;
-        }));
+        .WillOnce(
+            Invoke([](const HostBeginAddCompanionInput &, std::vector<uint8_t> &beginAddHostBindingReplySecMessage,
+                       std::vector<SelectedAlgorithms> &selectedAlgorithmsList) {
+                beginAddHostBindingReplySecMessage = { 4, 5, 6 };
+                selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
+                return ResultCode::SUCCESS;
+            }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, MessageType::BEGIN_ADD_HOST_BINDING, _, _))
         .WillOnce(Return(false));
 
@@ -776,14 +814,14 @@ HWTEST_F(HostAddCompanionRequestTest, HandleBeginAddHostBindingReply_001, TestSi
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeBeginAddHostBindingReply(replyMsg, reply);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(DEVICE_STATUS)));
     EXPECT_CALL(guard.GetCompanionManager(), EndAddCompanion(_, _))
-        .WillOnce(Invoke([](const EndAddCompanionInput &, EndAddCompanionOutput &output) {
-            output.fwkMsg = { 7, 8, 9 };
+        .WillOnce(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &output) {
+            output.fwkResultMessage = { 7, 8, 9 };
             output.templateId = TEMPLATE_ID;
             return ResultCode::SUCCESS;
         }));
@@ -829,7 +867,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleBeginAddHostBindingReply_003, TestSi
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    BeginAddHostBindingReply replyMsg = { .result = ResultCode::GENERAL_ERROR, .extraInfo = { 1, 2, 3, 4 } };
+    BeginAddHostBindingReply replyMsg = { .result = ResultCode::GENERAL_ERROR, .secMessage = { 1, 2, 3, 4 } };
     EncodeBeginAddHostBindingReply(replyMsg, reply);
 
     request->HandleBeginAddHostBindingReply(reply);
@@ -853,7 +891,7 @@ HWTEST_F(HostAddCompanionRequestTest, HandleBeginAddHostBindingReply_004, TestSi
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeBeginAddHostBindingReply(replyMsg, reply);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
@@ -876,14 +914,14 @@ HWTEST_F(HostAddCompanionRequestTest, HandleBeginAddHostBindingReply_005, TestSi
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
 
     Attributes reply;
-    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    BeginAddHostBindingReply replyMsg = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     EncodeBeginAddHostBindingReply(replyMsg, reply);
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(DEVICE_STATUS)));
     EXPECT_CALL(guard.GetCompanionManager(), EndAddCompanion(_, _))
-        .WillOnce(Invoke([](const EndAddCompanionInput &, EndAddCompanionOutput &output) {
-            output.fwkMsg = { 7, 8, 9 };
+        .WillOnce(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &output) {
+            output.fwkResultMessage = { 7, 8, 9 };
             output.templateId = TEMPLATE_ID;
             return ResultCode::SUCCESS;
         }));
@@ -1025,9 +1063,9 @@ HWTEST_F(HostAddCompanionRequestTest, CompleteWithError_002, TestSize.Level0)
     };
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
-    request->needCancelCompanionAdd_ = true;
+    request->needCancelAddCompanion_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelAddCompanion(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->CompleteWithError(ResultCode::GENERAL_ERROR);
 
@@ -1047,9 +1085,9 @@ HWTEST_F(HostAddCompanionRequestTest, CompleteWithError_003, TestSize.Level0)
     };
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
-    request->enrollmentSucceeded_ = true;
+    request->addCompanionSucceeded_ = true;
 
-    // Routes through the enrollmentSucceeded_ success path, then a re-entrant
+    // Routes through the addCompanionSucceeded_ success path, then a re-entrant
     // terminal call must be suppressed by AcquireCompletion: the framework callback fires exactly once.
     request->CompleteWithError(ResultCode::GENERAL_ERROR);
     request->CompleteWithSuccess();
@@ -1100,44 +1138,46 @@ HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_001, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(deviceStatus)));
     EXPECT_CALL(guard.GetCompanionManager(), EndAddCompanion(_, _))
-        .WillOnce(Invoke([persistedProtocolId](const EndAddCompanionInput &input, EndAddCompanionOutput &output) {
-            *persistedProtocolId = input.companionStatus.enrolledProtocolId;
-            EXPECT_EQ(input.supportedBusinessIds, std::vector<BusinessId> { BusinessId::DEFAULT });
-            EXPECT_EQ(input.companionStatus.deviceModelInfo, "model");
-            EXPECT_EQ(input.companionStatus.deviceUserName, "user");
-            EXPECT_EQ(input.companionStatus.deviceName, "name");
-            EXPECT_EQ(input.companionStatus.deviceSubProfileName, "subProfile");
-            EXPECT_EQ(input.companionStatus.companionDeviceKey, COMPANION_DEVICE_KEY);
-            EXPECT_EQ(input.companionStatus.enrolledProtocolId, ProtocolId::VERSION_1);
-            EXPECT_TRUE(input.companionStatus.isValid);
-            output.templateId = TEMPLATE_ID;
-            return ResultCode::SUCCESS;
-        }));
+        .WillOnce(
+            Invoke([persistedProtocolId](const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output) {
+                *persistedProtocolId = input.companionStatus.enrolledProtocolId;
+                EXPECT_EQ(input.supportedBusinessIds, std::vector<BusinessId> { BusinessId::DEFAULT });
+                EXPECT_EQ(input.companionStatus.deviceModelInfo, "model");
+                EXPECT_EQ(input.companionStatus.deviceUserName, "user");
+                EXPECT_EQ(input.companionStatus.deviceName, "name");
+                EXPECT_EQ(input.companionStatus.deviceSubProfileName, "subProfile");
+                EXPECT_EQ(input.companionStatus.companionDeviceKey, COMPANION_DEVICE_KEY);
+                EXPECT_EQ(input.companionStatus.enrolledProtocolId, ProtocolId::VERSION_1);
+                EXPECT_TRUE(input.companionStatus.isValid);
+                output.templateId = TEMPLATE_ID;
+                return ResultCode::SUCCESS;
+            }));
 
     BeginAddHostBindingReply reply;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkResultMessage;
 
-    ResultCode result = request->EndAddCompanion(reply, fwkMsg);
+    ResultCode result = request->EndAddCompanion(reply, fwkResultMessage);
 
     EXPECT_EQ(result, ResultCode::SUCCESS);
     EXPECT_EQ(*persistedProtocolId, ProtocolId::VERSION_1);
     EXPECT_EQ(request->templateId_, TEMPLATE_ID);
 }
 
-// A request at the enrollment end: the peer is known and the protocol is selected.
-std::shared_ptr<HostAddCompanionRequest> MakeRequestAtEnrollEnd()
+// A request at the enrollment end: the peer is known, the local device key is the given one and
+// the protocol is selected.
+std::shared_ptr<HostAddCompanionRequest> MakeRequestAtAddCompanionEnd(const DeviceKey &hostDeviceKey = HOST_DEVICE_KEY)
 {
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
     request->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
-    request->hostDeviceKey_ = HOST_DEVICE_KEY;
+    request->hostDeviceKey_ = hostDeviceKey;
     request->selectedProtocolId_ = ProtocolId::VERSION_1;
     return request;
 }
 
 // The peer is in range and its binding gets persisted.
-void ExpectEnrollEndToPersist(MockGuard &guard)
+void ExpectAddCompanionEndToPersist(MockGuard &guard)
 {
     DeviceStatus deviceStatus;
     deviceStatus.supportedBusinessIds = { BusinessId::DEFAULT };
@@ -1145,7 +1185,7 @@ void ExpectEnrollEndToPersist(MockGuard &guard)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
         .WillOnce(Return(std::make_optional(deviceStatus)));
     EXPECT_CALL(guard.GetCompanionManager(), EndAddCompanion(_, _))
-        .WillOnce(Invoke([](const EndAddCompanionInput &, EndAddCompanionOutput &output) {
+        .WillOnce(Invoke([](const HostEndAddCompanionInput &, HostEndAddCompanionOutput &output) {
             output.templateId = TEMPLATE_ID;
             return ResultCode::SUCCESS;
         }));
@@ -1156,14 +1196,14 @@ void ExpectEnrollEndToPersist(MockGuard &guard)
 HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_WithIcon_StoresItThroughFileStorage, TestSize.Level0)
 {
     MockGuard guard;
-    ExpectEnrollEndToPersist(guard);
-    auto request = MakeRequestAtEnrollEnd();
+    ExpectAddCompanionEndToPersist(guard);
+    auto request = MakeRequestAtAddCompanionEnd();
     ASSERT_NE(request, nullptr);
     request->companionIcon_ = CompanionIcon { "watch.png", ICON_DATA };
 
     BeginAddHostBindingReply reply;
-    std::vector<uint8_t> fwkMsg;
-    EXPECT_EQ(request->EndAddCompanion(reply, fwkMsg), ResultCode::SUCCESS);
+    std::vector<uint8_t> fwkResultMessage;
+    EXPECT_EQ(request->EndAddCompanion(reply, fwkResultMessage), ResultCode::SUCCESS);
 
     EXPECT_EQ(guard.GetFileStorageAdapter().GetSavedFiles(),
         std::vector<MockFileStorageAdapter::SavedFile>({ { HOST_USER_ICON_DIR, "watch.png", ICON_DATA } }));
@@ -1171,32 +1211,81 @@ HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_WithIcon_StoresItThroughFi
 
 // The binding is already persisted when the icon is stored: a failing write leaves the enrollment
 // result alone.
-HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_IconStoreFailure_KeepsEnrollmentResult, TestSize.Level0)
+HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_IconStoreFailure_KeepsAddCompanionResult, TestSize.Level0)
 {
     MockGuard guard;
-    ExpectEnrollEndToPersist(guard);
+    ExpectAddCompanionEndToPersist(guard);
     guard.GetFileStorageAdapter().SetSaveResult(ResultCode::GENERAL_ERROR);
-    auto request = MakeRequestAtEnrollEnd();
+    auto request = MakeRequestAtAddCompanionEnd();
     ASSERT_NE(request, nullptr);
     request->companionIcon_ = CompanionIcon { "watch.png", ICON_DATA };
 
     BeginAddHostBindingReply reply;
-    std::vector<uint8_t> fwkMsg;
-    EXPECT_EQ(request->EndAddCompanion(reply, fwkMsg), ResultCode::SUCCESS);
+    std::vector<uint8_t> fwkResultMessage;
+    EXPECT_EQ(request->EndAddCompanion(reply, fwkResultMessage), ResultCode::SUCCESS);
     EXPECT_EQ(request->templateId_, TEMPLATE_ID);
 }
 
 HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_WithoutIcon_StoresNothing, TestSize.Level0)
 {
     MockGuard guard;
-    ExpectEnrollEndToPersist(guard);
-    auto request = MakeRequestAtEnrollEnd();
+    ExpectAddCompanionEndToPersist(guard);
+    auto request = MakeRequestAtAddCompanionEnd();
     ASSERT_NE(request, nullptr);
 
     BeginAddHostBindingReply reply;
-    std::vector<uint8_t> fwkMsg;
-    EXPECT_EQ(request->EndAddCompanion(reply, fwkMsg), ResultCode::SUCCESS);
+    std::vector<uint8_t> fwkResultMessage;
+    EXPECT_EQ(request->EndAddCompanion(reply, fwkResultMessage), ResultCode::SUCCESS);
     EXPECT_TRUE(guard.GetFileStorageAdapter().GetSavedFiles().empty());
+}
+
+// A sub-profile build identifies the host user by user id and sub-profile id. The companion manager
+// compares that whole key at the enrollment end, so the persisted status must carry the sub-profile
+// of the local device key instead of the UserKey default.
+HWTEST_F(HostAddCompanionRequestTest, EndAddCompanion_SubProfileHostKey_PassesManagerCheck, TestSize.Level0)
+{
+    MockGuard guard;
+    guard.GetTimeKeeper().AdvanceSystemTime(5000);
+
+    // The companion manager runs for real. It learns the active user key, sub-profile included,
+    // from the user key manager's notification.
+    guard.GetUserKeyManager().SetupStoreActiveUserKeyChangeCallback();
+    ON_CALL(guard.GetIdmAdapter(), SubscribeUserTemplateChange(_, _))
+        .WillByDefault(Invoke([](int32_t, TemplateChangeCallback) { return std::make_unique<Subscription>([]() {}); }));
+    ON_CALL(guard.GetIdmAdapter(), GetUserTemplates(_)).WillByDefault(Return(std::vector<uint64_t> {}));
+    auto companionManager = CompanionManagerImpl::Create();
+    ASSERT_NE(companionManager, nullptr);
+    guard.GetUserKeyManager().NotifyActiveUserKeyChanged(SUB_PROFILE_HOST_USER_KEY, UserKeyEventType::USER_KEY_UPDATE);
+
+    // The request reaches the manager through the guard's mock, which hands the enrollment end to
+    // the real manager. The forwarding captures the raw pointer only: a shared_ptr capture would
+    // be released inside MockGuard's teardown, destroying the manager (and its companion's
+    // subscriptions and fallback timer) in the middle of mock destruction instead of here, while
+    // every mock is still alive.
+    EXPECT_CALL(guard.GetCompanionManager(), EndAddCompanion(_, _))
+        .WillOnce(Invoke(
+            [companionManagerPtr = companionManager.get()](const HostEndAddCompanionInput &input,
+                HostEndAddCompanionOutput &output) { return companionManagerPtr->EndAddCompanion(input, output); }));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostEndAddCompanion(_, _))
+        .WillOnce(Invoke([](const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output) {
+            EXPECT_EQ(input.companionStatus.hostUserKey, SUB_PROFILE_HOST_USER_KEY);
+            output.templateId = TEMPLATE_ID;
+            return ResultCode::SUCCESS;
+        }));
+    ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
+        .WillByDefault(Return(std::make_optional(DEVICE_STATUS)));
+
+    auto request = MakeRequestAtAddCompanionEnd(SUB_PROFILE_HOST_DEVICE_KEY);
+    ASSERT_NE(request, nullptr);
+    BeginAddHostBindingReply reply;
+    std::vector<uint8_t> fwkResultMessage;
+
+    EXPECT_EQ(request->EndAddCompanion(reply, fwkResultMessage), ResultCode::SUCCESS);
+
+    // The in-memory companion is keyed by the whole host user key, so lookups by that key find it.
+    auto companion = companionManager->FindCompanionByTemplateId(TEMPLATE_ID);
+    ASSERT_NE(companion, nullptr);
+    EXPECT_EQ(companion->GetHostUserKey(), SUB_PROFILE_HOST_USER_KEY);
 }
 
 // The selection context carries the companion icon, kept until the enrollment end stores it.
@@ -1300,7 +1389,7 @@ HWTEST_F(HostAddCompanionRequestTest, ShouldCancelOnNewRequest_001, TestSize.Lev
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -1313,7 +1402,7 @@ HWTEST_F(HostAddCompanionRequestTest, ShouldCancelOnNewRequest_002, TestSize.Lev
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_DELEGATE_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -1326,7 +1415,7 @@ HWTEST_F(HostAddCompanionRequestTest, ShouldCancelOnNewRequest_003, TestSize.Lev
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -1335,15 +1424,15 @@ HWTEST_F(HostAddCompanionRequestTest, ParseAdditionalInfo_001, TestSize.Level0)
     // Test parsing additionalInfo with enabled_business_ids
     MockGuard guard;
 
-    // Create fwkMsg with additionalInfo
+    // Create fwkMessage with additionalInfo
     std::string additionalInfo = R"({"enabled_business_ids":[1,2,3]})";
     FwkAttribute fwkAttr;
     fwkAttr.SetStringValue(FwkAttributeKey::ATTR_ADDITIONAL_INFO, additionalInfo);
-    auto fwkMsg = fwkAttr.Serialize();
+    auto fwkMessage = fwkAttr.Serialize();
 
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
-    auto request =
-        std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMsg, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
+    auto request = std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMessage, TOKEN_ID, ADDITIONAL_INFO,
+        std::move(callback));
 
     // Parsing is done in constructor, and stored in request
     // The test passes if no exception is thrown
@@ -1358,11 +1447,11 @@ HWTEST_F(HostAddCompanionRequestTest, ParseAdditionalInfo_002, TestSize.Level0)
     std::string additionalInfo = "";
     FwkAttribute fwkAttr;
     fwkAttr.SetStringValue(FwkAttributeKey::ATTR_ADDITIONAL_INFO, additionalInfo);
-    auto fwkMsg = fwkAttr.Serialize();
+    auto fwkMessage = fwkAttr.Serialize();
 
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
-    auto request =
-        std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMsg, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
+    auto request = std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMessage, TOKEN_ID, ADDITIONAL_INFO,
+        std::move(callback));
 
     EXPECT_TRUE(request != nullptr);
 }
@@ -1375,11 +1464,11 @@ HWTEST_F(HostAddCompanionRequestTest, ParseAdditionalInfo_003, TestSize.Level0)
     std::string additionalInfo = "not a valid json";
     FwkAttribute fwkAttr;
     fwkAttr.SetStringValue(FwkAttributeKey::ATTR_ADDITIONAL_INFO, additionalInfo);
-    auto fwkMsg = fwkAttr.Serialize();
+    auto fwkMessage = fwkAttr.Serialize();
 
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
-    auto request =
-        std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMsg, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
+    auto request = std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMessage, TOKEN_ID, ADDITIONAL_INFO,
+        std::move(callback));
 
     EXPECT_TRUE(request != nullptr);
 }
@@ -1392,18 +1481,18 @@ HWTEST_F(HostAddCompanionRequestTest, ParseAdditionalInfo_004, TestSize.Level0)
     std::string additionalInfo = R"({"enabled_business_ids":["string", null, 10000]})";
     FwkAttribute fwkAttr;
     fwkAttr.SetStringValue(FwkAttributeKey::ATTR_ADDITIONAL_INFO, additionalInfo);
-    auto fwkMsg = fwkAttr.Serialize();
+    auto fwkMessage = fwkAttr.Serialize();
 
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
-    auto request =
-        std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMsg, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
+    auto request = std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, fwkMessage, TOKEN_ID, ADDITIONAL_INFO,
+        std::move(callback));
 
     EXPECT_TRUE(request != nullptr);
 }
 
-// The device list offered to SELECT_ADD_DEVICE and the supportedBusinessIds cross-check both come
-// from the synced device status, so the peer must be brought online before OnStart runs.
-HWTEST_F(HostAddCompanionRequestTest, RequireSyncedDevice_IsTrue, TestSize.Level0)
+// Add companion reads the discovery view each sync already recomputed; it never waits for a
+// bring-online round itself, so it keeps the base-class RequireSyncedDevice() == false default.
+HWTEST_F(HostAddCompanionRequestTest, RequireSyncedDevice_IsFalse, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -1411,7 +1500,7 @@ HWTEST_F(HostAddCompanionRequestTest, RequireSyncedDevice_IsTrue, TestSize.Level
     auto request =
         std::make_shared<HostAddCompanionRequest>(SCHEDULE_ID, FWK_MSG, TOKEN_ID, ADDITIONAL_INFO, std::move(callback));
 
-    EXPECT_TRUE(request->RequireSyncedDevice());
+    EXPECT_FALSE(request->RequireSyncedDevice());
 }
 
 } // namespace

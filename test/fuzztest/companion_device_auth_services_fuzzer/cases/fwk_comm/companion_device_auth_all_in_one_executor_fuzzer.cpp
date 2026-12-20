@@ -48,11 +48,11 @@ static void FuzzOnRegisterFinish(std::shared_ptr<CompanionDeviceAuthAllInOneExec
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
 
-    std::vector<uint8_t> frameworkPublicKey =
+    std::vector<uint8_t> fwkPublicKey =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     std::vector<uint8_t> extraInfo =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)executor->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
+    (void)executor->OnRegisterFinish(templateIdList, fwkPublicKey, extraInfo);
 }
 
 static void FuzzSendMessage(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,

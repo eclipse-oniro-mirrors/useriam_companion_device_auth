@@ -99,12 +99,12 @@ static void FuzzSetCompanionTokenAuthAtl(std::shared_ptr<CompanionManagerImpl> &
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
     if (fuzzData.ConsumeBool()) {
         Atl atl = fuzzData.ConsumeIntegral<Atl>();
-        bool forEnrollment = fuzzData.ConsumeBool();
-        bool result = manager->SetCompanionTokenAuthAtl(templateId, atl, forEnrollment);
+        bool forAddCompanion = fuzzData.ConsumeBool();
+        bool result = manager->SetCompanionTokenAuthAtl(templateId, atl, forAddCompanion);
         (void)result;
     } else {
-        bool forEnrollment = fuzzData.ConsumeBool();
-        bool result = manager->SetCompanionTokenAuthAtl(templateId, std::nullopt, forEnrollment);
+        bool forAddCompanion = fuzzData.ConsumeBool();
+        bool result = manager->SetCompanionTokenAuthAtl(templateId, std::nullopt, forAddCompanion);
         (void)result;
     }
 }
@@ -118,8 +118,8 @@ static void FuzzStartIssueTokenRequests(std::shared_ptr<CompanionManagerImpl> &m
     }
     uint32_t lockStateAuthTypeValue = fuzzData.ConsumeIntegral<uint32_t>();
     uint32_t msgSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-    std::vector<uint8_t> fwkMsg = fuzzData.ConsumeBytes<uint8_t>(msgSize);
-    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkMsg);
+    std::vector<uint8_t> fwkUnlockMessage = fuzzData.ConsumeBytes<uint8_t>(msgSize);
+    manager->StartIssueTokenRequests(templateIds, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 static void FuzzRevokeTokens(std::shared_ptr<CompanionManagerImpl> &manager, FuzzedDataProvider &fuzzData)
@@ -127,8 +127,8 @@ static void FuzzRevokeTokens(std::shared_ptr<CompanionManagerImpl> &manager, Fuz
     uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_DEVICE_STATUS_COUNT);
     for (uint8_t j = 0; j < count; ++j) {
         TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
-        bool forEnrollment = fuzzData.ConsumeBool();
-        manager->SetCompanionTokenAuthAtl(templateId, std::nullopt, forEnrollment);
+        bool forAddCompanion = fuzzData.ConsumeBool();
+        manager->SetCompanionTokenAuthAtl(templateId, std::nullopt, forAddCompanion);
     }
 }
 
@@ -149,24 +149,24 @@ static void FuzzFindCompanionByDeviceUser(std::shared_ptr<CompanionManagerImpl> 
 
 static void FuzzBeginAddCompanion(std::shared_ptr<CompanionManagerImpl> &manager, FuzzedDataProvider &fuzzData)
 {
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.requestId = fuzzData.ConsumeIntegral<RequestId>();
     params.scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
     params.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     params.companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    uint32_t fwkMsgSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-    params.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fwkMsgSize);
+    uint32_t fwkMessageSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH);
+    params.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fwkMessageSize);
     params.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint8_t>());
     uint32_t replySize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    params.initKeyNegotiationReply = fuzzData.ConsumeBytes<uint8_t>(replySize);
-    std::vector<uint8_t> outAddHostBindingRequest;
+    params.secMessage = fuzzData.ConsumeBytes<uint8_t>(replySize);
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
-    manager->BeginAddCompanion(params, outAddHostBindingRequest, selectedAlgorithmsList);
+    manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 }
 
 static void FuzzEndAddCompanion(std::shared_ptr<CompanionManagerImpl> &manager, FuzzedDataProvider &fuzzData)
 {
-    EndAddCompanionInput input;
+    HostEndAddCompanionInput input;
     input.requestId = fuzzData.ConsumeIntegral<RequestId>();
     input.companionStatus.templateId = fuzzData.ConsumeIntegral<TemplateId>();
     input.companionStatus.hostUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
@@ -178,8 +178,8 @@ static void FuzzEndAddCompanion(std::shared_ptr<CompanionManagerImpl> &manager, 
         input.supportedBusinessIds.push_back(static_cast<BusinessId>(fuzzData.ConsumeIntegral<int32_t>()));
     }
     uint32_t replySize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    input.addHostBindingReply = fuzzData.ConsumeBytes<uint8_t>(replySize);
-    EndAddCompanionOutput output;
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(replySize);
+    HostEndAddCompanionOutput output;
     manager->EndAddCompanion(input, output);
 }
 
@@ -256,20 +256,20 @@ static void FuzzReloadSingleCompanion(std::shared_ptr<CompanionManagerImpl> &man
 static void FuzzAddCompanionInternal(std::shared_ptr<CompanionManagerImpl> &manager, FuzzedDataProvider &fuzzData)
 {
     // Test AddCompanionInternal via BeginAddCompanion
-    BeginAddCompanionParams params;
+    HostBeginAddCompanionInput params;
     params.requestId = fuzzData.ConsumeIntegral<RequestId>();
     params.scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
     params.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     params.companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    uint32_t fwkMsgSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH);
-    params.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fwkMsgSize);
+    uint32_t fwkMessageSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH);
+    params.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fwkMessageSize);
     params.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint8_t>());
     uint32_t replySize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    params.initKeyNegotiationReply = fuzzData.ConsumeBytes<uint8_t>(replySize);
-    std::vector<uint8_t> outAddHostBindingRequest;
+    params.secMessage = fuzzData.ConsumeBytes<uint8_t>(replySize);
+    std::vector<uint8_t> beginAddHostBindingReplySecMessage;
     std::vector<SelectedAlgorithms> selectedAlgorithmsList;
 
-    manager->BeginAddCompanion(params, outAddHostBindingRequest, selectedAlgorithmsList);
+    manager->BeginAddCompanion(params, beginAddHostBindingReplySecMessage, selectedAlgorithmsList);
 }
 
 static void FuzzRemoveCompanionInternal(std::shared_ptr<CompanionManagerImpl> &manager, FuzzedDataProvider &fuzzData)

@@ -63,10 +63,10 @@ std::shared_ptr<BaseServiceInitializer> BaseServiceInitializer::Create(const wpt
 
     DeviceCapabilityInfo deviceCapabilityInfo;
     deviceCapabilityInfo.hostSupportedBusinessIds = { BusinessId::DEFAULT };
-    deviceCapabilityInfo.hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
+    deviceCapabilityInfo.hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
         Capability::OBTAIN_TOKEN };
     deviceCapabilityInfo.companionSupportedBusinessIds = { BusinessId::DEFAULT };
-    deviceCapabilityInfo.companionLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
+    deviceCapabilityInfo.companionCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
         Capability::OBTAIN_TOKEN };
 
     auto subscriptionManager = SubscriptionManager::Create();
@@ -311,9 +311,13 @@ bool BaseServiceInitializer::InitializeChannels()
 {
 #ifdef HAS_SOFT_BUS_CHANNEL
     auto softBusChannel = SoftBusChannel::Create();
-    if (softBusChannel != nullptr) {
-        channelsHolder_.push_back(softBusChannel);
+    if (softBusChannel == nullptr) {
+        IAM_LOGE("SoftBusChannel::Create failed (HAS_SOFT_BUS_CHANNEL enabled)");
+        return true;
     }
+    channelsHolder_.push_back(softBusChannel);
+#else
+    IAM_LOGI("HAS_SOFT_BUS_CHANNEL disabled, no soft bus channel created");
 #endif
     return true;
 }
@@ -323,9 +327,9 @@ bool BaseServiceInitializer::InitializeCrossDeviceCommManager()
     // clang-format off
     DeviceCapabilityInfo deviceCapabilityInfo = {
         .hostSupportedBusinessIds = hostSupportedBusinessIds_,
-        .hostLocalCapabilities = hostLocalCapabilities_,
+        .hostCapabilities = hostCapabilities_,
         .companionSupportedBusinessIds = companionSupportedBusinessIds_,
-        .companionLocalCapabilities = companionLocalCapabilities_
+        .companionCapabilities = companionCapabilities_
     };
     // clang-format on
     auto crossDeviceCommManager =
@@ -408,9 +412,9 @@ BaseServiceInitializer::BaseServiceInitializer(std::shared_ptr<SubscriptionManag
     const wptr<IRemoteObject> &cdaService)
     : subscriptionManagerHolder_(std::move(subscriptionManager)),
       hostSupportedBusinessIds_(deviceCapabilityInfo.hostSupportedBusinessIds),
-      hostLocalCapabilities_(deviceCapabilityInfo.hostLocalCapabilities),
+      hostCapabilities_(deviceCapabilityInfo.hostCapabilities),
       companionSupportedBusinessIds_(deviceCapabilityInfo.companionSupportedBusinessIds),
-      companionLocalCapabilities_(deviceCapabilityInfo.companionLocalCapabilities),
+      companionCapabilities_(deviceCapabilityInfo.companionCapabilities),
       hostBindingRevokeTokenOnInactive_(hostBindingRevokeTokenOnInactive),
       cdaService_(cdaService)
 {
@@ -424,21 +428,6 @@ std::shared_ptr<SubscriptionManager> BaseServiceInitializer::GetSubscriptionMana
 const std::vector<BusinessId> &BaseServiceInitializer::GetHostSupportedBusinessIds() const
 {
     return hostSupportedBusinessIds_;
-}
-
-const std::vector<Capability> &BaseServiceInitializer::GetHostLocalCapabilities() const
-{
-    return hostLocalCapabilities_;
-}
-
-const std::vector<BusinessId> &BaseServiceInitializer::GetCompanionSupportedBusinessIds() const
-{
-    return companionSupportedBusinessIds_;
-}
-
-const std::vector<Capability> &BaseServiceInitializer::GetCompanionLocalCapabilities() const
-{
-    return companionLocalCapabilities_;
 }
 
 } // namespace CompanionDeviceAuth

@@ -60,11 +60,11 @@ std::optional<SyncDeviceStatusReply> CompanionSyncDeviceStatusHandler::BuildSync
     SyncDeviceStatusReply syncReply = {};
     syncReply.result = ResultCode::SUCCESS;
     // Unbound discovery round: no proof exists, the proof-list field degenerates to the full
-    // announcement (legacy hosts negotiate on it). A bound round narrows it in ProcessBindingCheck.
+    // announcement (legacy hosts negotiate on it). A bound round narrows it in ProcessCompanionCheck.
     syncReply.companionProofProtocolIdList = localProfile.companionProtocols;
     syncReply.companionSupportedProtocolIdList = localProfile.companionProtocols;
     syncReply.companionCapabilityList = localProfile.companionCapabilities;
-    syncReply.businessIdList = localProfile.companionSupportedBusinessIds;
+    syncReply.companionSupportedBusinessIds = localProfile.companionSupportedBusinessIds;
     syncReply.secureProtocolId = localProfile.companionSecureProtocolId;
 #ifdef ENABLE_COMPANION_V2
     syncReply.maxAuthTrustLevel = ATL2;
@@ -85,6 +85,23 @@ std::optional<SyncDeviceStatusReply> CompanionSyncDeviceStatusHandler::BuildSync
     return syncReply;
 }
 
+namespace {
+std::optional<SyncDeviceStatusRequest> DecodeRequestWithConnection(const Attributes &request, InteractionDesc &desc,
+    InteractionEventCollector &eventCollector, std::string &connectionName)
+{
+    if (request.GetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName)) {
+        desc.SetConnectionName(connectionName);
+        eventCollector.SetConnectionName(connectionName);
+    }
+    auto syncRequestOpt = DecodeSyncDeviceStatusRequest(request);
+    if (!syncRequestOpt.has_value()) {
+        IAM_LOGE("%{public}s DecodeSyncDeviceStatusRequest failed", desc.GetCStr());
+        return std::nullopt;
+    }
+    return syncRequestOpt;
+}
+} // namespace
+
 void CompanionSyncDeviceStatusHandler::HandleRequest(const Attributes &request, Attributes &reply)
 {
     InteractionDesc desc(HANDLER_PREFIX, "HCSync");
@@ -98,21 +115,15 @@ void CompanionSyncDeviceStatusHandler::HandleRequest(const Attributes &request, 
     });
 
     std::string connectionName;
-    if (request.GetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName)) {
-        desc.SetConnectionName(connectionName);
-        eventCollector.SetConnectionName(connectionName);
-    }
-
-    auto syncRequestOpt = DecodeSyncDeviceStatusRequest(request);
+    auto syncRequestOpt = DecodeRequestWithConnection(request, desc, eventCollector, connectionName);
     if (!syncRequestOpt.has_value()) {
-        IAM_LOGE("%{public}s DecodeSyncDeviceStatusRequest failed", desc.GetCStr());
         return;
     }
     const auto &syncRequest = *syncRequestOpt;
 
     auto companionUserKey = QueryActiveUserKey();
     if (companionUserKey.userId == INVALID_USER_ID) {
-        IAM_LOGE("%{public}s GetUnlockedActiveUserkey failed", desc.GetCStr());
+        IAM_LOGE("%{public}s GetUnlockedActiveUserKey failed", desc.GetCStr());
         return;
     }
     EncodeCompanionUserKey(companionUserKey, reply);
@@ -127,7 +138,9 @@ void CompanionSyncDeviceStatusHandler::HandleRequest(const Attributes &request, 
     }
     GateBindingProofAgainstEnrolledProtocol(syncRequest, desc, eventCollector, hostBindingStatus);
 
-    ResultCode negotiateRet = NegotiateSyncParameters(syncRequest, localProfile, hostBindingStatus, errorGuard);
+    std::vector<ProtocolId> companionProofProtocolIdList;
+    ResultCode negotiateRet =
+        NegotiateSyncParameters(syncRequest, localProfile, hostBindingStatus, companionProofProtocolIdList, errorGuard);
     ENSURE_OR_RETURN_DESC(desc.GetCStr(), negotiateRet == ResultCode::SUCCESS);
 
     auto syncReplyOpt = BuildSyncDeviceStatusReply(companionUserKey, localProfile, desc);
@@ -135,7 +148,8 @@ void CompanionSyncDeviceStatusHandler::HandleRequest(const Attributes &request, 
     auto &syncReply = *syncReplyOpt;
 
     // clang-format off
-    ResultCode checkRet = ProcessBindingCheck(syncRequest, hostBindingStatus, localProfile, desc, syncReply);
+    ResultCode checkRet = ProcessCompanionCheck(syncRequest, hostBindingStatus, localProfile,
+        companionProofProtocolIdList, desc, syncReply);
     // clang-format on
     errorGuard.UpdateErrorCode(checkRet);
     ENSURE_OR_RETURN_DESC(desc.GetCStr(), checkRet == ResultCode::SUCCESS);
@@ -167,8 +181,8 @@ void CompanionSyncDeviceStatusHandler::GateBindingProofAgainstEnrolledProtocol(
     desc.SetBindingId(hostBindingStatus->bindingId);
     eventCollector.SetBindingId(hostBindingStatus->bindingId);
     bool proofPresent = syncRequest.bindingSignatureProof.has_value();
-    bool isV2Binding = hostBindingStatus->enrolledProtocolId == ProtocolId::VERSION_2;
-    if (proofPresent != isV2Binding) {
+    bool isV2HostBinding = hostBindingStatus->enrolledProtocolId == ProtocolId::VERSION_2;
+    if (proofPresent != isV2HostBinding) {
         IAM_LOGI("%{public}s sync proof mismatches enrolled protocol (proof=%{public}d, enrolled=%{public}hu), "
                  "treat as unbound discovery round",
             desc.GetCStr(), proofPresent, static_cast<uint16_t>(hostBindingStatus->enrolledProtocolId));
@@ -176,23 +190,22 @@ void CompanionSyncDeviceStatusHandler::GateBindingProofAgainstEnrolledProtocol(
     }
 }
 
-ResultCode CompanionSyncDeviceStatusHandler::ProcessBindingCheck(const SyncDeviceStatusRequest &syncRequest,
+ResultCode CompanionSyncDeviceStatusHandler::ProcessCompanionCheck(const SyncDeviceStatusRequest &syncRequest,
     const std::optional<HostBindingStatus> &hostBindingStatus, const LocalDeviceProfile &localProfile,
-    const InteractionDesc &desc, SyncDeviceStatusReply &syncReply)
+    const std::vector<ProtocolId> &companionProofProtocolIdList, const InteractionDesc &desc,
+    SyncDeviceStatusReply &syncReply)
 {
     if (!hostBindingStatus.has_value()) {
         return ResultCode::SUCCESS;
     }
     // The proof lists what the host offered and this device supports: a legacy host only ever offers
     // VERSION_1, so the proof never carries a value the legacy host's Rust rejects. The outer list
-    // mirrors it.
-    std::vector<ProtocolId> companionProofProtocolIdList =
-        IntersectLists(syncRequest.hostProtocolIdList, localProfile.companionProtocols);
+    // mirrors it. Same intersection NegotiateSyncParameters validated, passed in to avoid recomputing.
     syncReply.companionProofProtocolIdList = companionProofProtocolIdList;
     BindingSignatureProof bindingSignatureProof = syncRequest.bindingSignatureProof.value_or(BindingSignatureProof {});
     CompanionProcessCheckInput input = BuildCompanionProcessCheckInput(*hostBindingStatus, syncRequest,
         companionProofProtocolIdList, localProfile, bindingSignatureProof);
-    ResultCode checkRet = CompanionProcessCheck(input, desc, syncReply.companionCheckResponse);
+    ResultCode checkRet = CompanionProcessCheck(input, desc, syncReply.secMessage);
     if (checkRet != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s CompanionProcessCheck failed ret=%{public}d", desc.GetCStr(), checkRet);
     }
@@ -201,11 +214,10 @@ ResultCode CompanionSyncDeviceStatusHandler::ProcessBindingCheck(const SyncDevic
 
 ResultCode CompanionSyncDeviceStatusHandler::NegotiateSyncParameters(const SyncDeviceStatusRequest &syncRequest,
     const LocalDeviceProfile &localProfile, const std::optional<HostBindingStatus> &hostBindingStatus,
-    ErrorGuard &errorGuard)
+    std::vector<ProtocolId> &companionProofProtocolIdList, ErrorGuard &errorGuard)
 {
-    std::vector<ProtocolId> commonProtocolIdList =
-        IntersectLists(syncRequest.hostProtocolIdList, localProfile.companionProtocols);
-    if (commonProtocolIdList.empty()) {
+    companionProofProtocolIdList = IntersectLists(syncRequest.hostProtocolIdList, localProfile.companionProtocols);
+    if (companionProofProtocolIdList.empty()) {
         IAM_LOGE("protocol negotiation failed, offered protocol count=%{public}zu, local supported count=%{public}zu",
             syncRequest.hostProtocolIdList.size(), localProfile.companionProtocols.size());
         errorGuard.UpdateErrorCode(ResultCode::PROTOCOL_NEGOTIATION_FAILED);
@@ -213,8 +225,8 @@ ResultCode CompanionSyncDeviceStatusHandler::NegotiateSyncParameters(const SyncD
     }
     if (hostBindingStatus.has_value()) {
         const auto &enrolledProtocolId = hostBindingStatus->enrolledProtocolId;
-        if (std::find(commonProtocolIdList.begin(), commonProtocolIdList.end(), enrolledProtocolId) ==
-            commonProtocolIdList.end()) {
+        if (std::find(companionProofProtocolIdList.begin(), companionProofProtocolIdList.end(), enrolledProtocolId) ==
+            companionProofProtocolIdList.end()) {
             IAM_LOGE("enrolled protocol %{public}hu not in negotiated protocol list, bindingId=%{public}s",
                 static_cast<uint16_t>(enrolledProtocolId), GET_MASKED_NUM_STRING(hostBindingStatus->bindingId).c_str());
             errorGuard.UpdateErrorCode(ResultCode::PROTOCOL_NEGOTIATION_FAILED);
@@ -231,7 +243,7 @@ CompanionProcessCheckInput CompanionSyncDeviceStatusHandler::BuildCompanionProce
 {
     CompanionProcessCheckInput input = {};
     input.bindingId = hostBindingStatus.bindingId;
-    input.companionProofProtocolList = ProtocolIdConverter::ToUnderlyingVec(companionProofProtocolIdList);
+    input.companionProofProtocolIdList = ProtocolIdConverter::ToUnderlyingVec(companionProofProtocolIdList);
     input.companionCapabilityList = CapabilityConverter::ToUnderlyingVec(localProfile.companionCapabilities);
     input.secureProtocolId = localProfile.companionSecureProtocolId;
     input.salt = syncRequest.salt;
@@ -241,7 +253,7 @@ CompanionProcessCheckInput CompanionSyncDeviceStatusHandler::BuildCompanionProce
 }
 
 ResultCode CompanionSyncDeviceStatusHandler::CompanionProcessCheck(const CompanionProcessCheckInput &input,
-    const InteractionDesc &desc, std::vector<uint8_t> &outCompanionCheckResponse)
+    const InteractionDesc &desc, std::vector<uint8_t> &syncDeviceStatusReplySecMessage)
 {
     CompanionProcessCheckOutput output = {};
     ResultCode ret = GetSecurityAgent().CompanionProcessCheck(input, output);
@@ -249,17 +261,17 @@ ResultCode CompanionSyncDeviceStatusHandler::CompanionProcessCheck(const Compani
         IAM_LOGE("%{public}s CompanionProcessCheck failed ret=%{public}d", desc.GetCStr(), ret);
         return ret;
     }
-    if (output.companionCheckResponse.empty()) {
+    if (output.secMessage.empty()) {
         IAM_LOGE("%{public}s CompanionProcessCheck succeeded without a proof", desc.GetCStr());
         return ResultCode::GENERAL_ERROR;
     }
-    outCompanionCheckResponse.swap(output.companionCheckResponse);
+    syncDeviceStatusReplySecMessage.swap(output.secMessage);
     return ResultCode::SUCCESS;
 }
 
 UserKey CompanionSyncDeviceStatusHandler::QueryActiveUserKey()
 {
-    return GetUserKeyManager().GetUnlockedActiveUserkey();
+    return GetUserKeyManager().GetUnlockedActiveUserKey();
 }
 
 std::optional<HostBindingStatus> CompanionSyncDeviceStatusHandler::QueryHostBindingStatus(

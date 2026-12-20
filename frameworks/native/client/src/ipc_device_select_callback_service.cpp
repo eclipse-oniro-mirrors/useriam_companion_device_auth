@@ -39,7 +39,6 @@ int32_t IpcDeviceSelectCallbackService::OnDeviceSelect(const int32_t selectPurpo
     const sptr<IIpcSetDeviceSelectResultCallback> &callback)
 {
     IAM_LOGI("start, selectPurpose:%{public}d", selectPurpose);
-    std::lock_guard<std::recursive_mutex> guard(mutex_);
     if (callback_ == nullptr) {
         IAM_LOGE("callback is nullptr");
         return GENERAL_ERROR;

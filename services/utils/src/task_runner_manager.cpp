@@ -44,7 +44,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 namespace {
-thread_local bool g_runningOnDefaultTaskRunner = false;
+thread_local bool g_runningOnResidentThread = false;
 constexpr uint32_t TASK_BLOCK_MONITOR_TIMEOUT = 100;
 
 unsigned int ToXCollieFlag(TaskBlockPolicy policy)
@@ -59,20 +59,20 @@ TaskRunnerManager &TaskRunnerManager::GetInstance()
     return instance;
 }
 
-bool TaskRunnerManager::RunningOnDefaultTaskRunner() const
+bool TaskRunnerManager::RunningOnResidentThread() const
 {
-    return g_runningOnDefaultTaskRunner;
+    return g_runningOnResidentThread;
 }
 
-void TaskRunnerManager::SetRunningOnDefaultTaskRunner(bool value)
+void TaskRunnerManager::SetRunningOnResidentThread(bool value)
 {
-    g_runningOnDefaultTaskRunner = value;
+    g_runningOnResidentThread = value;
 }
 
 void TaskRunnerManager::CheckRunningOnResidentThread(const char *caller)
 {
     ENSURE_OR_RETURN(caller != nullptr);
-    if (!RunningOnDefaultTaskRunner()) {
+    if (!RunningOnResidentThread()) {
         IAM_LOGE("FATAL: %{public}s not running on resident thread!", caller);
         std::string faultInfo = std::string(caller) + ": Not running on resident thread\nCallStack:\n" + GetCallStack();
         PostTaskOnResident([faultInfo = std::move(faultInfo)]() {
@@ -182,29 +182,39 @@ std::shared_ptr<TaskRunner> TaskRunnerManager::GetTaskRunner(const std::string &
 
 void TaskRunnerManager::PostTask(const std::string &name, std::function<void()> &&task)
 {
+    (void)PostTaskToRunner(name, std::move(task));
+}
+
+bool TaskRunnerManager::PostTaskToRunner(const std::string &name, std::function<void()> &&task)
+{
+    ENSURE_OR_RETURN_VAL(task != nullptr, false);
+
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (taskRunnerMap_.find(name) == taskRunnerMap_.end()) {
         IAM_LOGE("task runner %{public}s not exist", name.c_str());
-        return;
+        return false;
     }
     auto taskRunner = taskRunnerMap_[name];
-    ENSURE_OR_RETURN(taskRunner != nullptr);
+    ENSURE_OR_RETURN_VAL(taskRunner != nullptr, false);
 
     auto taskBlockMonitor = std::make_shared<XCollieHelper>("taskBlockMonitor", TASK_BLOCK_MONITOR_TIMEOUT,
         ToXCollieFlag(taskRunner->GetBlockPolicy()));
-    ENSURE_OR_RETURN(taskBlockMonitor != nullptr);
+    ENSURE_OR_RETURN_VAL(taskBlockMonitor != nullptr, false);
 
     taskRunner->PostTask([taskRunner, taskBlockMonitor, originalTask = std::move(task)]() mutable { originalTask(); });
+    return true;
 }
 
-void TaskRunnerManager::PostTaskOnResident(std::function<void()> &&task)
+bool TaskRunnerManager::PostTaskOnResident(std::function<void()> &&task)
 {
-    PostTask(RESIDENT_TASK_RUNNER_NAME, std::move(task));
+    return PostTaskToRunner(RESIDENT_TASK_RUNNER_NAME, std::move(task));
 }
 
 bool TaskRunnerManager::RunOnResidentSyncInner(std::function<void()> &&task, uint32_t timeoutSec)
 {
-    if (RunningOnDefaultTaskRunner()) {
+    ENSURE_OR_RETURN_VAL(task != nullptr, false);
+
+    if (RunningOnResidentThread()) {
         IAM_LOGI("running on resident task runner");
         task();
         return true;
@@ -216,7 +226,7 @@ bool TaskRunnerManager::RunOnResidentSyncInner(std::function<void()> &&task, uin
     auto future = promise->get_future();
     auto cancelled = std::make_shared<std::atomic<bool>>(false);
     ENSURE_OR_RETURN_VAL(cancelled != nullptr, false);
-    PostTaskOnResident([task = std::move(task), promise, cancelled]() mutable {
+    bool posted = PostTaskOnResident([task = std::move(task), promise, cancelled]() mutable {
         if (cancelled->load()) {
             IAM_LOGI("RunOnResidentSyncInner task cancelled before execution");
             return;
@@ -224,6 +234,7 @@ bool TaskRunnerManager::RunOnResidentSyncInner(std::function<void()> &&task, uin
         task();
         promise->set_value();
     });
+    ENSURE_OR_RETURN_VAL(posted, false);
 
 #ifdef ENABLE_TEST
     timeoutSec = 0;
@@ -240,6 +251,8 @@ bool TaskRunnerManager::RunOnResidentSyncInner(std::function<void()> &&task, uin
 
 bool TaskRunnerManager::PostOneShotTask(const std::string &owner, TaskBlockPolicy policy, std::function<void()> &&task)
 {
+    ENSURE_OR_RETURN_VAL(task != nullptr, false);
+
     static std::atomic<uint32_t> runnerSerial = 1;
 
     std::lock_guard<std::recursive_mutex> lock(mutex_);

@@ -40,7 +40,7 @@ static void FuzzBuildDeviceKey(std::shared_ptr<DeviceStatusEntry> &entry, Fuzzed
 {
     UserId userId = fuzzData.ConsumeIntegral<UserId>();
     if (entry) {
-        entry->deviceUserKey.userId = userId;
+        entry->companionUserKey.userId = userId;
         auto key = entry->BuildDeviceKey();
         (void)key;
     }
@@ -50,7 +50,7 @@ static void FuzzBuildDeviceStatus(std::shared_ptr<DeviceStatusEntry> &entry, Fuz
 {
     UserId userId = fuzzData.ConsumeIntegral<UserId>();
     if (entry) {
-        entry->deviceUserKey.userId = userId;
+        entry->companionUserKey.userId = userId;
         auto status = entry->BuildDeviceStatus();
         (void)status;
     }
@@ -61,7 +61,7 @@ static void FuzzBuildDeviceKeyBoundary(std::shared_ptr<DeviceStatusEntry> &entry
     if (entry) {
         std::vector<UserId> testUserIds = { 0, INT32_100, INT32_99999, INT32_MAX, fuzzData.ConsumeIntegral<UserId>() };
         for (auto userId : testUserIds) {
-            entry->deviceUserKey.userId = userId;
+            entry->companionUserKey.userId = userId;
             auto key = entry->BuildDeviceKey();
             (void)key;
         }
@@ -74,7 +74,7 @@ static void FuzzBuildDeviceStatusBoundary(std::shared_ptr<DeviceStatusEntry> &en
     if (entry) {
         std::vector<UserId> testUserIds = { 0, INT32_50, INT32_1000, INT32_MAX, fuzzData.ConsumeIntegral<UserId>() };
         for (auto userId : testUserIds) {
-            entry->deviceUserKey.userId = userId;
+            entry->companionUserKey.userId = userId;
             auto status = entry->BuildDeviceStatus();
             (void)status;
         }
@@ -86,7 +86,7 @@ static void FuzzBuildKeyThenStatus(std::shared_ptr<DeviceStatusEntry> &entry, Fu
 {
     UserId userId = fuzzData.ConsumeIntegral<UserId>();
     if (entry) {
-        entry->deviceUserKey.userId = userId;
+        entry->companionUserKey.userId = userId;
         auto key = entry->BuildDeviceKey();
         auto status = entry->BuildDeviceStatus();
         (void)key;
@@ -121,7 +121,7 @@ static void FuzzOnSyncAbort(std::shared_ptr<DeviceStatusEntry> &entry, FuzzedDat
 static void FuzzSetSubProfileFields(std::shared_ptr<DeviceStatusEntry> &entry, FuzzedDataProvider &fuzzData)
 {
     if (entry) {
-        entry->deviceUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
+        entry->companionUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
         entry->deviceSubProfileName = GenerateFuzzString(fuzzData, TEST_VAL64);
     }
 }
@@ -129,8 +129,8 @@ static void FuzzSetSubProfileFields(std::shared_ptr<DeviceStatusEntry> &entry, F
 static void FuzzBuildDeviceKeyWithSubProfile(std::shared_ptr<DeviceStatusEntry> &entry, FuzzedDataProvider &fuzzData)
 {
     if (entry) {
-        entry->deviceUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
-        entry->deviceUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
+        entry->companionUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
+        entry->companionUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
         auto key = entry->BuildDeviceKey();
         (void)key;
     }
@@ -139,8 +139,8 @@ static void FuzzBuildDeviceKeyWithSubProfile(std::shared_ptr<DeviceStatusEntry> 
 static void FuzzBuildDeviceStatusWithSubProfile(std::shared_ptr<DeviceStatusEntry> &entry, FuzzedDataProvider &fuzzData)
 {
     if (entry) {
-        entry->deviceUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
-        entry->deviceUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
+        entry->companionUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
+        entry->companionUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
         entry->deviceSubProfileName = GenerateFuzzString(fuzzData, TEST_VAL64);
         auto status = entry->BuildDeviceStatus();
         (void)status;

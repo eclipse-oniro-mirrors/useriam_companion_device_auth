@@ -13,19 +13,17 @@
  * limitations under the License.
  */
 
-#ifndef SYNCED_PEER_REGISTRY_H
-#define SYNCED_PEER_REGISTRY_H
+#ifndef COMPANION_DEVICE_AUTH_SYNCED_PEER_REGISTRY_H
+#define COMPANION_DEVICE_AUTH_SYNCED_PEER_REGISTRY_H
 
 #include <cstdint>
 #include <map>
-#include <memory>
 
 #include "nocopyable.h"
 
 #include "cross_device_common.h"
 #include "event_bus/event_bus.h"
 #include "service_common.h"
-#include "subscription.h"
 
 namespace OHOS {
 namespace UserIam {
@@ -36,19 +34,19 @@ public:
     SyncedPeerRegistry() = default;
     ~SyncedPeerRegistry() = default;
 
-    bool Start();
+    // Called by the owning DeviceResyncScheduler's PEER_SYNCED subscription; the registry
+    // itself holds no subscription so no callback can outlive it.
+    void HandlePeerSynced(const EventData &data);
     bool IsRecentlySynced(const PhysicalDeviceKey &deviceKey) const;
 
 private:
-    void HandlePeerSynced(const EventData &data);
     void RecordPeerSync(const PhysicalDeviceKey &deviceKey);
 
     std::map<PhysicalDeviceKey, SteadyTimeMs> syncedPeers_;
-    std::shared_ptr<Subscription> peerSyncSubscription_;
 };
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SYNCED_PEER_REGISTRY_H
+#endif // COMPANION_DEVICE_AUTH_SYNCED_PEER_REGISTRY_H

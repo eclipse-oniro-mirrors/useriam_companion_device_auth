@@ -21,7 +21,6 @@
 
 #include "host_binding_manager.h"
 #include "inbound_request.h"
-#include "request_callback.h"
 #include "request_factory.h"
 #include "security_agent.h"
 
@@ -34,10 +33,10 @@ public:
     explicit CompanionDelegateAuthRequest(const CompanionDelegateAuthParams &params);
     ~CompanionDelegateAuthRequest() override;
 
-    bool CompanionBeginDelegateAuth();
+    bool StartUserAuth();
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -46,18 +45,19 @@ protected:
     void CompleteWithSuccess();
 
 private:
-    bool ResolveBinding();
+    bool ResolveHostBinding();
     std::optional<BindingId> QueryBindingIdFromHostBinding();
-    bool SecurityAgentBeginDelegateAuth(uint64_t &challenge, Atl &atl);
-    CompanionDelegateAuthBeginInput BuildCompanionDelegateAuthBeginInput();
-    ResultCode SecurityAgentEndDelegateAuth(ResultCode resultCode, const std::vector<uint8_t> &authToken,
-        CompanionDelegateAuthEndOutput &output);
-    void HandleDelegateAuthResult(ResultCode resultCode, const std::vector<uint8_t> &extraInfo);
-    bool SendDelegateAuthResult(ResultCode resultCode, const std::vector<uint8_t> &delegateAuthResult);
+    bool CallCompanionBeginDelegateAuth(uint64_t &challenge, Atl &atl);
+    CompanionBeginDelegateAuthInput BuildCompanionBeginDelegateAuthInput();
+    ResultCode CallCompanionEndDelegateAuth(ResultCode resultCode, const std::vector<uint8_t> &authToken,
+        CompanionEndDelegateAuthOutput &output);
+    void HandleDelegateAuthResult(ResultCode resultCode, const std::vector<uint8_t> &authToken);
+    bool SendDelegateAuthResult(ResultCode resultCode,
+        const std::vector<uint8_t> &sendDelegateAuthResultRequestSecMessage);
     void HandleSendDelegateAuthResultReply(const Attributes &message);
 
     UserKey companionUserKey_;
-    std::vector<uint8_t> startDelegateAuthRequest_;
+    std::vector<uint8_t> startDelegateAuthRequestSecMessage_;
     CompanionDelegateAuthParam delegateAuthParam_;
     BindingSignatureProof bindingSignatureProof_;
     std::optional<uint64_t> contextId_ = std::nullopt;

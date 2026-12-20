@@ -40,7 +40,7 @@ public:
     uint64_t GetNextGlobalId() override;
 
     bool SetDeviceSelectCallback(uint32_t tokenId, const sptr<IIpcDeviceSelectCallback> &deviceSelectCallback) override;
-    bool GetDeviceDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
+    bool GetDeviceSelectResult(uint32_t tokenId, SelectPurpose selectPurpose,
         DeviceSelectResultHandler &&resultHandler) override;
     void ClearDeviceSelectCallback(uint32_t tokenId) override;
 

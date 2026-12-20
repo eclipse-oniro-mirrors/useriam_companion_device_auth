@@ -81,13 +81,13 @@ void EncodeSyncDeviceStatusReply(const SyncDeviceStatusReply &reply, Attributes 
     attributes.SetUint16ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST,
         CapabilityConverter::ToUnderlyingVec(reply.companionCapabilityList));
     attributes.SetInt32ArrayValue(Attributes::ATTR_CDA_SA_BUSINESS_ID_LIST,
-        BusinessIdConverter::ToUnderlyingVec(reply.businessIdList));
+        BusinessIdConverter::ToUnderlyingVec(reply.companionSupportedBusinessIds));
     EncodeCompanionDeviceKey(reply.companionDeviceKey, attributes);
     attributes.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID,
         SecureProtocolIdConverter::ToUnderlying(reply.secureProtocolId));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, reply.deviceUserName);
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_DEVICE_NAME, reply.deviceName);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.companionCheckResponse);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME, reply.deviceSubProfileName);
     if (reply.maxAuthTrustLevel.has_value()) {
         attributes.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_MAX_ATL, reply.maxAuthTrustLevel.value());
@@ -130,18 +130,18 @@ bool DecodeCompanionSupportedProtocolIdList(const Attributes &attributes,
 
 bool DecodeSyncDeviceStatusReplySuccessFields(const Attributes &attributes, SyncDeviceStatusReply &reply)
 {
-    std::vector<uint16_t> companionProofProtocolList;
+    std::vector<uint16_t> companionProofProtocolIdList;
     bool getProtocolListRet =
-        attributes.GetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, companionProofProtocolList);
+        attributes.GetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, companionProofProtocolIdList);
     ENSURE_OR_RETURN_VAL(getProtocolListRet, false);
     std::vector<uint16_t> companionCapabilityList;
     bool getCapabilityListRet =
         attributes.GetUint16ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, companionCapabilityList);
     ENSURE_OR_RETURN_VAL(getCapabilityListRet, false);
-    std::vector<int32_t> businessIdList;
+    std::vector<int32_t> companionSupportedBusinessIds;
     if (attributes.HasAttribute(Attributes::ATTR_CDA_SA_BUSINESS_ID_LIST)) {
         bool getBusinessIdListRet =
-            attributes.GetInt32ArrayValue(Attributes::ATTR_CDA_SA_BUSINESS_ID_LIST, businessIdList);
+            attributes.GetInt32ArrayValue(Attributes::ATTR_CDA_SA_BUSINESS_ID_LIST, companionSupportedBusinessIds);
         ENSURE_OR_RETURN_VAL(getBusinessIdListRet, false);
     }
     auto companionDeviceKey = DecodeCompanionDeviceKey(attributes);
@@ -154,23 +154,25 @@ bool DecodeSyncDeviceStatusReplySuccessFields(const Attributes &attributes, Sync
     bool getUserNameRet = attributes.GetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, reply.deviceUserName);
     ENSURE_OR_RETURN_VAL(getUserNameRet, false);
     if (attributes.HasAttribute(Attributes::ATTR_CDA_SA_DEVICE_NAME)) {
-        attributes.GetStringValue(Attributes::ATTR_CDA_SA_DEVICE_NAME, reply.deviceName);
+        bool getDeviceNameRet = attributes.GetStringValue(Attributes::ATTR_CDA_SA_DEVICE_NAME, reply.deviceName);
+        ENSURE_OR_RETURN_VAL(getDeviceNameRet, false);
     }
     if (attributes.HasAttribute(Attributes::ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME)) {
-        attributes.GetStringValue(Attributes::ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME, reply.deviceSubProfileName);
+        bool getSubProfileNameRet =
+            attributes.GetStringValue(Attributes::ATTR_CDA_SA_DEVICE_SUB_PROFILE_NAME, reply.deviceSubProfileName);
+        ENSURE_OR_RETURN_VAL(getSubProfileNameRet, false);
     }
     std::optional<int32_t> maxAuthTrustLevel;
     ENSURE_OR_RETURN_VAL(DecodeCompanionMaxAtl(attributes, maxAuthTrustLevel), false);
     reply.maxAuthTrustLevel = maxAuthTrustLevel;
-    bool getExtraInfoRet =
-        attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.companionCheckResponse);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, false);
-    reply.companionProofProtocolIdList = ProtocolIdConverter::FromUnderlyingVec(companionProofProtocolList);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, false);
+    reply.companionProofProtocolIdList = ProtocolIdConverter::FromUnderlyingVec(companionProofProtocolIdList);
     bool decodeSupportedRet = DecodeCompanionSupportedProtocolIdList(attributes, reply.companionProofProtocolIdList,
         reply.companionSupportedProtocolIdList);
     ENSURE_OR_RETURN_VAL(decodeSupportedRet, false);
     reply.companionCapabilityList = CapabilityConverter::FromUnderlyingVec(companionCapabilityList);
-    reply.businessIdList = BusinessIdConverter::FromUnderlyingVec(businessIdList);
+    reply.companionSupportedBusinessIds = BusinessIdConverter::FromUnderlyingVec(companionSupportedBusinessIds);
     reply.secureProtocolId = SecureProtocolIdConverter::FromUnderlying(secureProtocolId);
     return true;
 }

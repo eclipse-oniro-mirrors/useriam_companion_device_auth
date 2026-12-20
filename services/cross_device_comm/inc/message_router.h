@@ -46,7 +46,7 @@ public:
 
     ~MessageRouter() = default;
 
-    std::unique_ptr<Subscription> SubscribeIncomingConnection(MessageType msgType, OnMessage &&onMessage);
+    std::unique_ptr<Subscription> SubscribeIncomingMessage(MessageType msgType, OnMessage &&onMessage);
     std::unique_ptr<Subscription> SubscribeMessage(const std::string &connectionName, MessageType msgType,
         OnMessage &&onMessage);
 
@@ -80,11 +80,15 @@ private:
 
     bool DecodeMessage(const std::vector<uint8_t> &rawMsg, MessageHeader &header, Attributes &payload);
     std::vector<uint8_t> EncodeMessage(const MessageHeader &header, const Attributes &payload);
+    std::vector<uint8_t> BuildRequestRawMessage(const std::string &connectionName, MessageType msgType,
+        Attributes &request, uint32_t messageSeq);
 
     void HandleRequest(const MessageHeader &header, const Attributes &payload, ChannelId channelId);
     void HandleReply(const MessageHeader &header, const Attributes &payload);
 
-    void RegisterSubscription(const std::string &key, OnMessage &&onMessage, const std::string &logMsg);
+    // Single-slot subscription: one key holds at most one live subscription; a duplicate
+    // registration on an existing key is rejected and the caller gets a null Subscription.
+    bool RegisterSubscription(const std::string &key, OnMessage &&onMessage, const std::string &logMsg);
     void UnregisterSubscription(const std::string &key);
 
     static std::string BuildSubscriptionKey(const std::string &connectionName, MessageType msgType);

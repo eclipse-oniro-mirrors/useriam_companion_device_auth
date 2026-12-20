@@ -156,7 +156,7 @@ bool SystemSettingsManagerImpl::Initialize()
             self->OnActiveUserChanged(userKey.userId >= 0 ? std::optional<int32_t>(userKey.userId) : std::nullopt);
         });
     ENSURE_OR_RETURN_VAL(unlockedActiveUserKeySubscription_ != nullptr, false);
-    UserId activeUserId = GetUserKeyManager().GetUnlockedActiveUserkey().userId;
+    UserId activeUserId = GetUserKeyManager().GetUnlockedActiveUserKey().userId;
     OnActiveUserChanged(activeUserId >= 0 ? std::optional<int32_t>(activeUserId) : std::nullopt);
 
     cesStatusListener_ = SaStatusListener::Create(
@@ -172,8 +172,12 @@ bool SystemSettingsManagerImpl::Initialize()
             self->OnCommonEventServiceRemoved();
         });
     if (cesStatusListener_ == nullptr) {
+#ifndef ENABLE_TEST
         IAM_LOGE("subscribe CommonEventService status failed");
         return false;
+#else
+        IAM_LOGW("CommonEventService status listener unavailable in test environment");
+#endif
     }
     return true;
 }
@@ -259,8 +263,18 @@ void SystemSettingsManagerImpl::OnCommonEventServiceRemoved()
 
 void SystemSettingsManagerImpl::OnDataShareReady()
 {
+    RefreshRegisteredCaches();
     EnsureObservers();
     NotifyAll();
+}
+
+void SystemSettingsManagerImpl::RefreshRegisteredCaches()
+{
+    for (auto &state : states_) {
+        if (state.observerRegistered) {
+            RefreshCache(state);
+        }
+    }
 }
 
 void SystemSettingsManagerImpl::EnsureObservers()
@@ -281,11 +295,15 @@ void SystemSettingsManagerImpl::EnsureObservers()
 
 void SystemSettingsManagerImpl::RefreshCache(SettingState &state)
 {
-    std::string value = QueryValue(state.userId, state.dataShareKey);
-    if (state.cachedValue != value) {
+    std::optional<std::string> value = QueryValue(state.userId, state.dataShareKey);
+    if (!value.has_value()) {
+        IAM_LOGW("query setting %{public}s failed, keep cached value", state.dataShareKey.c_str());
+        return;
+    }
+    if (state.cachedValue != value.value()) {
         IAM_LOGI("setting %{public}s changed", state.dataShareKey.c_str());
     }
-    state.cachedValue = std::move(value);
+    state.cachedValue = std::move(value.value());
 }
 
 void SystemSettingsManagerImpl::NotifySubscribers(SettingState &state)
@@ -326,12 +344,12 @@ void SystemSettingsManagerImpl::Unsubscribe(SettingKey key, SubscribeId subId)
     state->subscribers.erase(subId);
 }
 
-std::string SystemSettingsManagerImpl::QueryValue(std::optional<int32_t> userId, const std::string &key)
+std::optional<std::string> SystemSettingsManagerImpl::QueryValue(std::optional<int32_t> userId, const std::string &key)
 {
     DataShareHelperGuard guard(cdaService_, userId);
     if (!guard) {
         IAM_LOGE("create DataShareHelper failed, key=%{public}s", key.c_str());
-        return "";
+        return std::nullopt;
     }
     return QuerySettingsString(*guard, userId, key);
 }
@@ -341,7 +359,7 @@ Uri SystemSettingsManagerImpl::BuildKeyUri(std::optional<int32_t> userId, const 
     return Uri(BuildBaseUri(userId) + "&key=" + key);
 }
 
-std::string SystemSettingsManagerImpl::QuerySettingsString(DataShare::DataShareHelper &helper,
+std::optional<std::string> SystemSettingsManagerImpl::QuerySettingsString(DataShare::DataShareHelper &helper,
     std::optional<int32_t> userId, const std::string &key) const
 {
     std::vector<std::string> columns = { SETTINGS_COLUMN_VALUE };
@@ -351,19 +369,19 @@ std::string SystemSettingsManagerImpl::QuerySettingsString(DataShare::DataShareH
     Uri uri = BuildKeyUri(userId, key);
     XCollieHelper xcollie("SystemSettingsManagerImpl-QuerySettingsString", API_CALL_TIMEOUT);
     auto resultSet = helper.Query(uri, predicates, columns, nullptr);
-    ENSURE_OR_RETURN_VAL(resultSet != nullptr, "");
+    ENSURE_OR_RETURN_VAL(resultSet != nullptr, std::nullopt);
 
     int32_t count = 0;
     int32_t ret = resultSet->GetRowCount(count);
     if (ret != DataShare::E_OK) {
         IAM_LOGE("GetRowCount failed %{public}d, key=%{public}s", ret, key.c_str());
         resultSet->Close();
-        return "";
+        return std::nullopt;
     }
     if (count == 0) {
-        IAM_LOGE("not found value, key=%{public}s, count=%{public}d", key.c_str(), count);
+        IAM_LOGI("setting not configured, key=%{public}s, count=%{public}d", key.c_str(), count);
         resultSet->Close();
-        return "";
+        return std::string {};
     }
 
     const int32_t index = 0;
@@ -371,12 +389,12 @@ std::string SystemSettingsManagerImpl::QuerySettingsString(DataShare::DataShareH
     if (ret != DataShare::E_OK) {
         IAM_LOGE("GoToRow failed %{public}d, key=%{public}s", ret, key.c_str());
         resultSet->Close();
-        return "";
+        return std::nullopt;
     }
     std::string value;
     ret = resultSet->GetString(index, value);
     resultSet->Close();
-    ENSURE_OR_RETURN_VAL(ret == DataShare::E_OK, "");
+    ENSURE_OR_RETURN_VAL(ret == DataShare::E_OK, std::nullopt);
     return value;
 }
 

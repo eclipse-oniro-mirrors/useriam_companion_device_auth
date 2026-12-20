@@ -22,63 +22,63 @@ use crate::traits::log_trace::RustFileId;
 use crate::{log_e, singleton_registry, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::HostBindingDbManager as u16;
 
-pub type HostDeviceFilter = Box<dyn Fn(&HostBinding) -> bool>;
+pub type HostBindingFilter = Box<dyn Fn(&HostBinding) -> bool>;
 
 pub trait HostBindingDbManager {
-    fn add_device(
+    fn add(
         &mut self,
-        device_info: &HostBinding,
+        host_binding: &HostBinding,
         sk_info: &HostBindingSk,
     ) -> Result<Option<BindingId>, ErrorCode>;
-    fn get_device_by_binding_id(&self, binding_id: BindingId) -> Result<HostBinding, ErrorCode>;
-    fn get_device_by_device_key(&self, user_key: UserKey, device_key: &DeviceKey) -> Result<HostBinding, ErrorCode>;
-    fn remove_device(&mut self, binding_id: BindingId) -> Result<HostBinding, ErrorCode>;
-    fn update_device(&mut self, device_info: &HostBinding) -> Result<(), ErrorCode>;
+    fn get_by_binding_id(&self, binding_id: BindingId) -> Result<HostBinding, ErrorCode>;
+    fn get_by_device_key(&self, user_key: UserKey, device_key: &DeviceKey) -> Result<HostBinding, ErrorCode>;
+    fn remove(&mut self, binding_id: BindingId) -> Result<HostBinding, ErrorCode>;
+    fn update(&mut self, host_binding: &HostBinding) -> Result<(), ErrorCode>;
 
     fn generate_unique_binding_id(&self) -> Result<BindingId, ErrorCode>;
 
-    fn read_device_db(&mut self) -> Result<(), ErrorCode>;
+    fn read_db(&mut self) -> Result<(), ErrorCode>;
 
-    fn read_device_token(&self, binding_id: BindingId) -> Result<HostBindingToken, ErrorCode>;
-    fn write_device_token(&self, binding_id: BindingId, token: &HostBindingToken) -> Result<(), ErrorCode>;
-    fn delete_device_token(&self, binding_id: BindingId) -> Result<(), ErrorCode>;
-    fn is_device_token_valid(&self, binding_id: BindingId) -> Result<bool, ErrorCode>;
+    fn read_token(&self, binding_id: BindingId) -> Result<HostBindingToken, ErrorCode>;
+    fn write_token(&self, binding_id: BindingId, token: &HostBindingToken) -> Result<(), ErrorCode>;
+    fn delete_token(&self, binding_id: BindingId) -> Result<(), ErrorCode>;
+    fn is_token_valid(&self, binding_id: BindingId) -> Result<bool, ErrorCode>;
 
-    fn read_device_sk(&self, binding_id: BindingId) -> Result<HostBindingSk, ErrorCode>;
-    fn write_device_sk(&self, binding_id: BindingId, sk_info: &HostBindingSk) -> Result<(), ErrorCode>;
-    fn delete_device_sk(&self, binding_id: BindingId) -> Result<(), ErrorCode>;
+    fn read_sk(&self, binding_id: BindingId) -> Result<HostBindingSk, ErrorCode>;
+    fn write_sk(&self, binding_id: BindingId, sk_info: &HostBindingSk) -> Result<(), ErrorCode>;
+    fn delete_sk(&self, binding_id: BindingId) -> Result<(), ErrorCode>;
     fn read_binding_signature_key(&self, binding_id: BindingId) -> Result<HostBindingSignaturePubKey, ErrorCode>;
     fn write_binding_signature_key(&self, binding_id: BindingId, binding_signature_key: &HostBindingSignaturePubKey) -> Result<(), ErrorCode>;
     fn delete_binding_signature_key(&self, binding_id: BindingId) -> Result<(), ErrorCode>;
 
-    fn get_device_list(&self, filter: HostDeviceFilter) -> Vec<HostBinding>;
-    fn remove_devices_by_invalid_users(&mut self, valid_user_keys: &[UserKey]) -> Vec<BindingId>;
+    fn get_list(&self, filter: HostBindingFilter) -> Vec<HostBinding>;
+    fn remove_by_invalid_users(&mut self, valid_user_keys: &[UserKey]) -> Vec<BindingId>;
 }
 
 pub struct DummyHostBindingDbManager;
 
 impl HostBindingDbManager for DummyHostBindingDbManager {
-    fn add_device(
+    fn add(
         &mut self,
-        _device_info: &HostBinding,
+        _host_binding: &HostBinding,
         _sk_info: &HostBindingSk,
     ) -> Result<Option<BindingId>, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn get_device_by_binding_id(&self, _binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
+    fn get_by_binding_id(&self, _binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn get_device_by_device_key(&self, _user_key: UserKey, _device_key: &DeviceKey) -> Result<HostBinding, ErrorCode> {
+    fn get_by_device_key(&self, _user_key: UserKey, _device_key: &DeviceKey) -> Result<HostBinding, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn remove_device(&mut self, _binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
+    fn remove(&mut self, _binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn update_device(&mut self, _device_info: &HostBinding) -> Result<(), ErrorCode> {
+    fn update(&mut self, _host_binding: &HostBinding) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
@@ -87,38 +87,38 @@ impl HostBindingDbManager for DummyHostBindingDbManager {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn read_device_db(&mut self) -> Result<(), ErrorCode> {
+    fn read_db(&mut self) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn read_device_token(&self, _binding_id: BindingId) -> Result<HostBindingToken, ErrorCode> {
+    fn read_token(&self, _binding_id: BindingId) -> Result<HostBindingToken, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn write_device_token(&self, _binding_id: BindingId, _token: &HostBindingToken) -> Result<(), ErrorCode> {
+    fn write_token(&self, _binding_id: BindingId, _token: &HostBindingToken) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_token(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
+    fn delete_token(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn is_device_token_valid(&self, _binding_id: BindingId) -> Result<bool, ErrorCode> {
-        log_e!("not implemented");
-        Err(ErrorCode::GeneralError)
-    }
-
-    fn read_device_sk(&self, _binding_id: BindingId) -> Result<HostBindingSk, ErrorCode> {
+    fn is_token_valid(&self, _binding_id: BindingId) -> Result<bool, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
 
-    fn write_device_sk(&self, _binding_id: BindingId, _sk_info: &HostBindingSk) -> Result<(), ErrorCode> {
+    fn read_sk(&self, _binding_id: BindingId) -> Result<HostBindingSk, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
 
-    fn delete_device_sk(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
+    fn write_sk(&self, _binding_id: BindingId, _sk_info: &HostBindingSk) -> Result<(), ErrorCode> {
+        log_e!("not implemented");
+        Err(ErrorCode::GeneralError)
+    }
+
+    fn delete_sk(&self, _binding_id: BindingId) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
@@ -140,12 +140,12 @@ impl HostBindingDbManager for DummyHostBindingDbManager {
         Err(ErrorCode::GeneralError)
     }
 
-    fn get_device_list(&self, _filter: HostDeviceFilter) -> Vec<HostBinding> {
+    fn get_list(&self, _filter: HostBindingFilter) -> Vec<HostBinding> {
         log_e!("not implemented");
         Vec::new()
     }
 
-    fn remove_devices_by_invalid_users(&mut self, _valid_user_keys: &[UserKey]) -> Vec<BindingId> {
+    fn remove_by_invalid_users(&mut self, _valid_user_keys: &[UserKey]) -> Vec<BindingId> {
         log_e!("not implemented");
         Vec::new()
     }

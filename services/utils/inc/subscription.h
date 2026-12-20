@@ -31,8 +31,6 @@ public:
     explicit Subscription(CleanupFunc &&cleanup);
     ~Subscription();
 
-    void Cancel();
-
 private:
     CleanupFunc cleanup_;
 };

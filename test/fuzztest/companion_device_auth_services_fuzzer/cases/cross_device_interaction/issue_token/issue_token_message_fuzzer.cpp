@@ -39,7 +39,7 @@ static void FuzzEncodePreIssueTokenRequest(FuzzedDataProvider &fuzzData)
     request.hostDeviceKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
     request.hostDeviceKey.deviceUserId = fuzzData.ConsumeIntegral<int32_t>();
     request.companionUserKey.userId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -58,7 +58,7 @@ static void FuzzEncodePreIssueTokenReply(FuzzedDataProvider &fuzzData)
     PreIssueTokenReply reply;
     reply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegralInRange<uint32_t>(
         static_cast<uint32_t>(ResultCode::SUCCESS), static_cast<uint32_t>(ResultCode::GENERAL_ERROR)));
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -79,7 +79,7 @@ static void FuzzEncodeIssueTokenRequest(FuzzedDataProvider &fuzzData)
     request.hostDeviceKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
     request.hostDeviceKey.deviceUserId = fuzzData.ConsumeIntegral<int32_t>();
     request.companionUserKey.userId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -98,7 +98,7 @@ static void FuzzEncodeIssueTokenReply(FuzzedDataProvider &fuzzData)
     IssueTokenReply reply;
     reply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegralInRange<uint32_t>(
         static_cast<uint32_t>(ResultCode::SUCCESS), static_cast<uint32_t>(ResultCode::GENERAL_ERROR)));
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;

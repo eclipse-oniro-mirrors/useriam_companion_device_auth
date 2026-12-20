@@ -63,18 +63,10 @@ static void FuzzOpQueryPeer(SyncedPeerRegistry &registry, FuzzedDataProvider &fu
     (void)registry.IsRecentlySynced(GenerateFuzzPhysicalDeviceKey(fuzzData));
 }
 
-// Re-Start — idempotency / re-subscribe stress.
-static void FuzzOpStart(SyncedPeerRegistry &registry, FuzzedDataProvider &fuzzData)
-{
-    (void)fuzzData;
-    (void)registry.Start();
-}
-
 static const SyncedPeerRegistryFuzzFunction g_fuzzFuncs[] = {
     FuzzOpFeedFuzzedEventData,
     FuzzOpRecordPeer,
     FuzzOpQueryPeer,
-    FuzzOpStart,
 };
 
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SyncedPeerRegistryFuzzFunction);
@@ -82,7 +74,6 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SyncedPeerR
 void FuzzSyncedPeerRegistry(FuzzedDataProvider &fuzzData)
 {
     SyncedPeerRegistry registry;
-    (void)registry.Start();
 
     for (size_t i = 0; i < NUM_FUZZ_OPERATIONS; ++i) {
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {

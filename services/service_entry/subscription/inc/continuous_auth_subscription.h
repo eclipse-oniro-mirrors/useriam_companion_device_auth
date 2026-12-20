@@ -37,18 +37,15 @@ class ContinuousAuthSubscription
 public:
     static std::shared_ptr<ContinuousAuthSubscription> Create(UserId userId, std::optional<TemplateId> templateId,
         std::weak_ptr<SubscriptionManager> subscriptionManager);
-
-    ContinuousAuthSubscription(UserId userId, std::optional<TemplateId> templateId,
-        std::weak_ptr<SubscriptionManager> subscriptionManager);
     ~ContinuousAuthSubscription();
 
     UserId GetUserId() const;
     std::optional<TemplateId> GetTemplateId() const;
-    std::weak_ptr<ContinuousAuthSubscription> GetWeakPtr() override;
     void OnCallbackAdded(const sptr<IIpcContinuousAuthStatusCallback> &callback) override;
-    void OnCallbackRemoteDied(const sptr<IIpcContinuousAuthStatusCallback> &callback) override;
 
 private:
+    ContinuousAuthSubscription(UserId userId, std::optional<TemplateId> templateId,
+        std::weak_ptr<SubscriptionManager> subscriptionManager);
     bool Initialize();
     void HandleCompanionStatusChange(const std::vector<CompanionStatus> &companionStatusList);
     void NotifyAuthStatus(std::optional<Atl> authTrustLevel);

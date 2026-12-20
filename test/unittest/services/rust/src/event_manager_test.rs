@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::EventManagerTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::log_i;
 use crate::traits::event_manager::{DummyEventManager, Event, EventManager, EventType};

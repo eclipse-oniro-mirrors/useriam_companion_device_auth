@@ -88,7 +88,7 @@ static void FuzzEncodeSyncDeviceStatusReply(FuzzedDataProvider &fuzzData)
     reply.companionDeviceKey.deviceUserId = fuzzData.ConsumeIntegral<int32_t>();
     reply.companionDeviceKey.deviceSubProfileId = fuzzData.ConsumeIntegral<int32_t>();
     reply.deviceUserName = GenerateFuzzString(fuzzData, TEST_VAL64);
-    reply.companionCheckResponse =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     reply.deviceSubProfileName = GenerateFuzzString(fuzzData, TEST_VAL64);
     static constexpr int32_t fuzzAtls[] = { ATL1, ATL2, ATL3, ATL4, 12345 };

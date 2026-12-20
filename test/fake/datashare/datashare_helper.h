@@ -18,6 +18,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,8 +46,12 @@ inline std::map<std::string, sptr<AAFwk::IDataAbilityObserver>> g_registeredObse
 // per-user isolation regression (wrong userId in the URI) is detectable rather than silently masked.
 inline std::map<std::pair<int32_t, std::string>, std::string> g_queryResults;
 
+// Query-failure seam: (userId, settings key) pairs that make Query return nullptr (helper/resultSet failure).
+inline std::set<std::pair<int32_t, std::string>> g_queryFailResults;
+
 void ResetDataShareFake();
 void SetSettingsValue(int32_t userId, const std::string &key, std::string value);
+void SetQueryFailure(int32_t userId, const std::string &key, bool failed);
 
 // Extracts (userId, key) from a settings URI of the form
 // ".../USER_SETTINGSDATA_SECURE_<userId>?Proxy=true&key=<key>". On parse failure the userId stays 0

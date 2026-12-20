@@ -22,11 +22,21 @@ void ResetDataShareFake()
     g_lastRegisteredObserver = nullptr;
     g_registeredObservers.clear();
     g_queryResults.clear();
+    g_queryFailResults.clear();
 }
 
 void SetSettingsValue(int32_t userId, const std::string &key, std::string value)
 {
     g_queryResults[{ userId, key }] = std::move(value);
+}
+
+void SetQueryFailure(int32_t userId, const std::string &key, bool failed)
+{
+    if (failed) {
+        g_queryFailResults.insert({ userId, key });
+    } else {
+        g_queryFailResults.erase({ userId, key });
+    }
 }
 
 std::pair<int32_t, std::string> ParseSettingsUri(Uri &uri)
@@ -77,6 +87,9 @@ std::shared_ptr<DataShareResultSet> DataShareHelper::Query(Uri &uri, const DataS
     std::vector<std::string> &, DatashareBusinessError *)
 {
     auto [userId, key] = ParseSettingsUri(uri);
+    if (g_queryFailResults.find({ userId, key }) != g_queryFailResults.end()) {
+        return nullptr;
+    }
     auto it = g_queryResults.find({ userId, key });
     if (it == g_queryResults.end()) {
         return std::make_shared<DataShareResultSet>();

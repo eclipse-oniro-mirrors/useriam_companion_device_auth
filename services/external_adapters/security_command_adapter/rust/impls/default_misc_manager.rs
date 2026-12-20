@@ -14,14 +14,11 @@
  */
 
 use crate::common::constants::ErrorCode;
-use crate::common::secret::SecretVec;
-use crate::common::types::Udid;
 use crate::log_e;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
 use crate::traits::log_trace::RustFileId;
 use crate::traits::misc_manager::MiscManager;
 use crate::Vec;
-use core::mem::size_of;
 pub(crate) const FILE_ID: u16 = RustFileId::DefaultMiscManager as u16;
 pub struct DefaultMiscManager {
     key_pair: Option<KeyPair>,
@@ -35,26 +32,6 @@ impl DefaultMiscManager {
 }
 
 impl MiscManager for DefaultMiscManager {
-    fn get_distribute_key(&self, local_udid: Udid, peer_udid: Udid) -> Result<SecretVec, ErrorCode> {
-        // NOTE: This is a sample/default implementation for development only.
-        // Production builds must provide a real key derivation implementation via the ext warehouse.
-        const DUMMY_DISTRIBUTE_DEVICE_KEY: &[u8; 32] = b"DEVICE_AUTH_DISTRIBUT_DEVICE_KEY";
-
-        let mut salt = Vec::with_capacity(size_of::<Udid>() * 2);
-        if local_udid > peer_udid {
-            salt.extend_from_slice(&local_udid.0);
-            salt.extend_from_slice(&peer_udid.0);
-        } else {
-            salt.extend_from_slice(&peer_udid.0);
-            salt.extend_from_slice(&local_udid.0);
-        }
-
-        let mut origin_key_data = Vec::with_capacity(DUMMY_DISTRIBUTE_DEVICE_KEY.len() + salt.len());
-        origin_key_data.extend_from_slice(DUMMY_DISTRIBUTE_DEVICE_KEY);
-        origin_key_data.extend_from_slice(&salt);
-        CryptoEngineRegistry::get().sha256(&origin_key_data).map(SecretVec::from)
-    }
-
     fn set_local_key_pair(&mut self, key_pair: KeyPair) -> Result<(), ErrorCode> {
         self.key_pair = Some(key_pair);
         Ok(())

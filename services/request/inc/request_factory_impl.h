@@ -16,11 +16,7 @@
 #ifndef COMPANION_DEVICE_AUTH_REQUEST_FACTORY_IMPL_H
 #define COMPANION_DEVICE_AUTH_REQUEST_FACTORY_IMPL_H
 
-#include "cross_device_comm_manager.h"
-#include "relative_timer.h"
 #include "request_factory.h"
-#include "request_manager.h"
-#include "task_runner_manager.h"
 
 namespace OHOS {
 namespace UserIam {
@@ -31,8 +27,9 @@ public:
 
     ~RequestFactoryImpl() override = default;
 
-    std::shared_ptr<IRequest> CreateHostAddCompanionRequest(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg,
-        uint32_t tokenId, const std::string &additionalInfo, FwkResultCallback &&requestCallback) override;
+    std::shared_ptr<IRequest> CreateHostAddCompanionRequest(ScheduleId scheduleId,
+        const std::vector<uint8_t> &fwkMessage, uint32_t tokenId, const std::string &additionalInfo,
+        FwkResultCallback &&requestCallback) override;
     std::shared_ptr<IRequest> CreateHostTokenAuthRequest(const AuthRequestParams &params,
         FwkResultCallback &&requestCallback) override;
     std::shared_ptr<IRequest> CreateHostRemoveHostBindingRequest(const UserKey &hostUserKey, TemplateId templateId,
@@ -41,7 +38,7 @@ public:
         const DeviceKey &companionDeviceKey, ConnectionMode connectionMode, SyncTriggerReason triggerReason,
         SyncDeviceStatusCallback &&callback) override;
     std::shared_ptr<IRequest> CreateHostIssueTokenRequest(const UserKey &hostUserKey, TemplateId templateId,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) override;
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) override;
     std::shared_ptr<IRequest> CreateHostDelegateAuthRequest(const AuthRequestParams &params,
         FwkResultCallback &&requestCallback) override;
     std::shared_ptr<IRequest> CreateCompanionAddCompanionRequest(const std::string &connectionName,
@@ -51,7 +48,7 @@ public:
     std::shared_ptr<IRequest> CreateHostObtainTokenRequest(const std::string &connectionName, const Attributes &request,
         OnMessageReply &&replyCallback, const DeviceKey &companionDeviceKey) override;
     std::shared_ptr<IRequest> CreateCompanionObtainTokenRequest(const DeviceKey &hostDeviceKey,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) override;
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) override;
     std::shared_ptr<IRequest> CreateCompanionDelegateAuthRequest(const CompanionDelegateAuthParams &params) override;
     std::shared_ptr<IRequest> CreateCompanionRevokeTokenRequest(const UserKey &companionUserKey,
         const DeviceKey &hostDeviceKey, const std::string &triggerReason) override;

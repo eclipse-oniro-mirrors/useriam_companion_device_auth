@@ -66,7 +66,7 @@ constexpr int32_t COMMAND_ID_SET_COMPANION_INVALID = 10001;
 struct CdaAuthenticateParam {
     std::optional<uint32_t> tokenId;
     std::optional<BusinessId> businessId;
-    WidgetAuthParam delegateAuthParam;
+    WidgetAuthParam widgetAuthParam;
 };
 
 class CompanionDeviceAuthAllInOneExecutor::CompanionDeviceAuthAllInOneExecutorInner
@@ -87,7 +87,7 @@ public:
 
     FwkResultCode GetExecutorInfo(FwkExecutorInfo &info);
     FwkResultCode OnRegisterFinish(const std::vector<uint64_t> &templateIdList,
-        const std::vector<uint8_t> &frameworkPublicKey, const std::vector<uint8_t> &extraInfo);
+        const std::vector<uint8_t> &fwkPublicKey, const std::vector<uint8_t> &fwkMessage);
     FwkResultCode SendMessage(uint64_t scheduleId, int32_t srcRole, const std::vector<uint8_t> &msg);
     FwkResultCode Enroll(uint64_t scheduleId, const FwkEnrollParam &param,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj);
@@ -95,18 +95,18 @@ public:
         const CdaAuthenticateParam &cdaParam, const std::shared_ptr<FwkIExecuteCallback> &callbackObj);
     FwkResultCode Delete(const std::vector<uint64_t> &templateIdList);
     FwkResultCode Cancel(uint64_t scheduleId);
-    FwkResultCode SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &extraInfo,
+    FwkResultCode SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj);
     FwkResultCode GetProperty(const std::vector<uint64_t> &templateIdList, const std::vector<FwkAttributeKey> &keys,
         FwkProperty &property);
-    void HandleFreezeRelatedCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &extraInfo);
-    void HandleSetCompanionInvalid(const std::vector<uint8_t> &extraInfo);
+    void HandleFreezeRelatedCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage);
+    void HandleSetCompanionInvalid(const std::vector<uint8_t> &fwkMessage);
     bool Initialize();
 
 private:
     std::optional<FreezeCommand> DecodeFreezeCommand(const std::vector<uint8_t> &dataTlv);
     void HandleFreeze(const FreezeCommand &freezeCommand);
-    void HandleUnfreeze(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &extraInfo);
+    void HandleUnfreeze(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &fwkMessage);
 
     std::shared_ptr<PendingIssueTokenManager> pendingIssueTokenManager_;
     std::shared_ptr<PendingObtainTokenManager> pendingObtainTokenManager_;
@@ -119,10 +119,10 @@ FwkResultCode Inner::GetExecutorInfo(FwkExecutorInfo &info)
 {
     IAM_LOGI("start");
     const uint16_t sensorHint = 1;
-    HostGetExecutorInfoOutput output = {};
-    ResultCode result = GetSecurityAgent().HostGetExecutorInfo(output);
+    GetExecutorInfoOutput output = {};
+    ResultCode result = GetSecurityAgent().GetExecutorInfo(output);
     if (result != ResultCode::SUCCESS) {
-        IAM_LOGE("HostGetExecutorInfo fail ret=%{public}d", result);
+        IAM_LOGE("GetExecutorInfo fail ret=%{public}d", result);
         return FwkResultCode::GENERAL_ERROR;
     }
     info.authType = UserAuth::AuthType::COMPANION_DEVICE;
@@ -131,7 +131,7 @@ FwkResultCode Inner::GetExecutorInfo(FwkExecutorInfo &info)
     info.executorMatcher = 0;
     info.esl = static_cast<UserAuth::ExecutorSecureLevel>(output.executorInfo.esl);
     info.maxTemplateAcl = output.executorInfo.maxTemplateAcl;
-    info.publicKey = output.executorInfo.publicKey;
+    info.publicKey = output.executorInfo.fwkPublicKey;
     info.deviceUdid = "";
     info.signedRemoteExecutorInfo = {};
 
@@ -140,14 +140,14 @@ FwkResultCode Inner::GetExecutorInfo(FwkExecutorInfo &info)
 }
 
 FwkResultCode Inner::OnRegisterFinish(const std::vector<uint64_t> &templateIdList,
-    const std::vector<uint8_t> &frameworkPublicKey, const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &fwkPublicKey, const std::vector<uint8_t> &fwkMessage)
 {
     IAM_LOGI("start");
-    RegisterFinishInput input {};
+    OnRegisterFinishInput input {};
     input.templateIdList.assign(templateIdList.begin(), templateIdList.end());
-    input.fwkPublicKey = frameworkPublicKey;
-    input.fwkMsg = extraInfo;
-    ResultCode result = GetSecurityAgent().HostOnRegisterFinish(input);
+    input.fwkPublicKey = fwkPublicKey;
+    input.fwkMessage = fwkMessage;
+    ResultCode result = GetSecurityAgent().OnRegisterFinish(input);
     if (result != ResultCode::SUCCESS) {
         IAM_LOGE("Fail:%{public}d", result);
         return FwkResultCode::GENERAL_ERROR;
@@ -180,19 +180,19 @@ FwkResultCode Inner::Enroll(uint64_t scheduleId, const FwkEnrollParam &param,
     IAM_LOGI("scheduleId:%{public}s", ToHexString(scheduleId).c_str());
     auto callback = std::make_shared<CompanionDeviceAuthExecutorCallback>(callbackObj);
     ENSURE_OR_RETURN_VAL(callback != nullptr, FwkResultCode::GENERAL_ERROR);
-    FwkResultCallback requestCallback = [callback](ResultCode result, const std::vector<uint8_t> &extraInfo) {
-        (*callback)(result, extraInfo);
+    FwkResultCallback requestCallback = [callback](ResultCode result, const std::vector<uint8_t> &fwkResultMessage) {
+        (*callback)(result, fwkResultMessage);
     };
 
-    // Build fwkMsg with additionalInfo
-    std::vector<uint8_t> fwkMsg = param.extraInfo;
+    // Build fwkMessage with additionalInfo
+    std::vector<uint8_t> fwkMessage = param.extraInfo;
     if (!param.additionalInfo.empty()) {
-        FwkAttribute fwkAttributes(fwkMsg);
+        FwkAttribute fwkAttributes(fwkMessage);
         fwkAttributes.SetStringValue(FwkAttributeKey::ATTR_ADDITIONAL_INFO, param.additionalInfo);
-        fwkMsg = fwkAttributes.Serialize();
+        fwkMessage = fwkAttributes.Serialize();
     }
 
-    auto request = GetRequestFactory().CreateHostAddCompanionRequest(scheduleId, fwkMsg, param.tokenId,
+    auto request = GetRequestFactory().CreateHostAddCompanionRequest(scheduleId, fwkMessage, param.tokenId,
         param.additionalInfo, std::move(requestCallback));
     if (request == nullptr) {
         IAM_LOGE("CreateHostAddCompanionRequest failed");
@@ -228,14 +228,14 @@ FwkResultCode Inner::Authenticate(uint64_t scheduleId, const FwkAuthenticatePara
     IAM_LOGI("scheduleId:%{public}s", ToHexString(scheduleId).c_str());
     auto callback = std::make_shared<CompanionDeviceAuthExecutorCallback>(callbackObj);
     ENSURE_OR_RETURN_VAL(callback != nullptr, FwkResultCode::GENERAL_ERROR);
-    FwkResultCallback requestCallback = [callback](ResultCode result, const std::vector<uint8_t> &extraInfo) {
-        (*callback)(result, extraInfo);
+    FwkResultCallback requestCallback = [callback](ResultCode result, const std::vector<uint8_t> &fwkResultMessage) {
+        (*callback)(result, fwkResultMessage);
     };
 
     HostMixAuthParams params = { scheduleId, fwkParam.extraInfo,
         UserKey { fwkParam.userId, GetUserKeyManager().GetForegroundSubProfileId(fwkParam.userId) },
         fwkParam.templateIdList, cdaParam.tokenId, cdaParam.businessId, fwkParam.authIntent, fwkParam.authScene,
-        fwkParam.title, cdaParam.delegateAuthParam };
+        fwkParam.title, cdaParam.widgetAuthParam };
     auto request = GetRequestFactory().CreateHostMixAuthRequest(params, std::move(requestCallback));
     if (request == nullptr) {
         IAM_LOGE("CreateHostMixAuthRequest failed");
@@ -286,7 +286,7 @@ FwkResultCode Inner::Cancel(uint64_t scheduleId)
     return FwkResultCode::SUCCESS;
 }
 
-FwkResultCode Inner::SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &extraInfo,
+FwkResultCode Inner::SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage,
     const std::shared_ptr<FwkIExecuteCallback> &callbackObj)
 {
     IAM_LOGI("start");
@@ -295,10 +295,10 @@ FwkResultCode Inner::SendCommand(FwkPropertyMode commandId, const std::vector<ui
     // OnResult is called before processing so that the callback fires at a deterministic point.
     callbackObj->OnResult(FwkResultCode::SUCCESS, {});
     if (commandId == static_cast<FwkPropertyMode>(COMMAND_ID_SET_COMPANION_INVALID)) {
-        HandleSetCompanionInvalid(extraInfo);
+        HandleSetCompanionInvalid(fwkMessage);
     } else if (commandId == FwkPropertyMode::PROPERTY_MODE_FREEZE ||
         commandId == FwkPropertyMode::PROPERTY_MODE_UNFREEZE) {
-        HandleFreezeRelatedCommand(commandId, extraInfo);
+        HandleFreezeRelatedCommand(commandId, fwkMessage);
     } else {
         IAM_LOGI("SendCommand not implemented for commandId=%{public}d", commandId);
     }
@@ -329,17 +329,17 @@ FwkResultCode Inner::GetProperty(const std::vector<uint64_t> &templateIdList, co
     return FwkResultCode::SUCCESS;
 }
 
-void Inner::HandleSetCompanionInvalid(const std::vector<uint8_t> &extraInfo)
+void Inner::HandleSetCompanionInvalid(const std::vector<uint8_t> &fwkMessage)
 {
     IAM_LOGI("start");
-    auto json = TryParseJson(extraInfo);
+    auto json = TryParseJson(fwkMessage);
     if (!json.has_value()) {
-        IAM_LOGE("failed to parse extraInfo as JSON");
+        IAM_LOGE("failed to parse fwkMessage as JSON");
         return;
     }
     auto it = json->find("templateId");
     if (it == json->end()) {
-        IAM_LOGE("invalid extraInfo: missing templateId");
+        IAM_LOGE("invalid fwkMessage: missing templateId");
         return;
     }
     auto &val = *it;
@@ -395,9 +395,9 @@ std::optional<FreezeCommand> Inner::DecodeFreezeCommand(const std::vector<uint8_
     return freezeCommand;
 }
 
-void Inner::HandleFreezeRelatedCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &extraInfo)
+void Inner::HandleFreezeRelatedCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage)
 {
-    Attributes attrs(extraInfo);
+    Attributes attrs(fwkMessage);
     std::vector<uint8_t> rootTlv;
     bool getRootTlvRet = attrs.GetUint8ArrayValue(static_cast<Attributes::AttributeKey>(ATTR_ROOT), rootTlv);
     ENSURE_OR_RETURN(getRootTlvRet);
@@ -431,7 +431,7 @@ void Inner::HandleFreezeRelatedCommand(FwkPropertyMode commandId, const std::vec
     if (commandId == FwkPropertyMode::PROPERTY_MODE_FREEZE && lockStateAuthType == AuthType::PIN) {
         HandleFreeze(freezeCommand);
     } else if (commandId == FwkPropertyMode::PROPERTY_MODE_UNFREEZE) {
-        HandleUnfreeze(freezeCommand, extraInfo);
+        HandleUnfreeze(freezeCommand, fwkMessage);
     }
 }
 
@@ -448,25 +448,26 @@ void Inner::HandleFreeze(const FreezeCommand &freezeCommand)
     GetHostBindingManager().RevokeTokens(freezeCommand.userId);
 }
 
-void Inner::HandleUnfreeze(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &extraInfo)
+void Inner::HandleUnfreeze(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &fwkUnlockMessage)
 {
-    auto unlockedActiveUserKey = GetUserKeyManager().GetUnlockedActiveUserkey();
+    auto unlockedActiveUserKey = GetUserKeyManager().GetUnlockedActiveUserKey();
     if (unlockedActiveUserKey.userId == freezeCommand.userId) {
         GetMiscManager().SetCompanionAuthBlocked(false);
         pendingIssueTokenManager_->CancelByUserId(freezeCommand.userId);
         GetCompanionManager().StartIssueTokenRequests(freezeCommand.templateIdList,
-            freezeCommand.lockStateAuthTypeValue, extraInfo);
+            freezeCommand.lockStateAuthTypeValue, fwkUnlockMessage);
         if (GetCrossDeviceCommManager().IsAuthMaintainActive()) {
             GetHostBindingManager().StartObtainTokenRequests(unlockedActiveUserKey,
-                freezeCommand.lockStateAuthTypeValue, extraInfo);
+                freezeCommand.lockStateAuthTypeValue, fwkUnlockMessage);
         } else {
             IAM_LOGI("auth maintain inactive, deferring obtain token for userId=%{public}d", freezeCommand.userId);
-            pendingObtainTokenManager_->Defer(freezeCommand.userId, freezeCommand.lockStateAuthTypeValue, extraInfo);
+            pendingObtainTokenManager_->Defer(freezeCommand.userId, freezeCommand.lockStateAuthTypeValue,
+                fwkUnlockMessage);
         }
     } else {
         IAM_LOGI("userId %{public}d mismatch active=%{public}d, deferring", freezeCommand.userId,
             unlockedActiveUserKey.userId);
-        pendingIssueTokenManager_->Defer(freezeCommand, extraInfo);
+        pendingIssueTokenManager_->Defer(freezeCommand, fwkUnlockMessage);
     }
 }
 
@@ -525,14 +526,14 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::GetExecutorInfo(FwkExecutorIn
 }
 
 FwkResultCode CompanionDeviceAuthAllInOneExecutor::OnRegisterFinish(const std::vector<uint64_t> &templateIdList,
-    const std::vector<uint8_t> &frameworkPublicKey, const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &fwkPublicKey, const std::vector<uint8_t> &fwkMessage)
 {
     IAM_LOGI("start");
     auto inner = inner_;
     ENSURE_OR_RETURN_VAL(inner != nullptr, FwkResultCode::GENERAL_ERROR);
-    return RunOnResidentSync([inner, templateIdListCopy = templateIdList, fwkPublicKeyCopy = frameworkPublicKey,
-                                 extraInfoCopy = extraInfo]() mutable {
-        return inner->OnRegisterFinish(templateIdListCopy, fwkPublicKeyCopy, extraInfoCopy);
+    return RunOnResidentSync([inner, templateIdListCopy = templateIdList, fwkPublicKeyCopy = fwkPublicKey,
+                                 fwkMessageCopy = fwkMessage]() mutable {
+        return inner->OnRegisterFinish(templateIdListCopy, fwkPublicKeyCopy, fwkMessageCopy);
     });
 }
 
@@ -571,7 +572,7 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Authenticate(uint64_t schedul
         cdaParam.tokenId = param.tokenId;
     }
     cdaParam.businessId = GetAuthBusinessId(param.authIntent);
-    cdaParam.delegateAuthParam = GetWidgetAuthParam(param.authIntent);
+    cdaParam.widgetAuthParam = GetWidgetAuthParam(param.authIntent);
 
     return RunOnResidentSync([inner, scheduleId, fwkParam = param, cdaParam, callbackObj]() {
         return inner->Authenticate(scheduleId, fwkParam, cdaParam, callbackObj);
@@ -596,13 +597,13 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Cancel(uint64_t scheduleId)
 }
 
 FwkResultCode CompanionDeviceAuthAllInOneExecutor::SendCommand(FwkPropertyMode commandId,
-    const std::vector<uint8_t> &extraInfo, const std::shared_ptr<FwkIExecuteCallback> &callbackObj)
+    const std::vector<uint8_t> &fwkMessage, const std::shared_ptr<FwkIExecuteCallback> &callbackObj)
 {
     IAM_LOGI("start");
     auto inner = inner_;
     ENSURE_OR_RETURN_VAL(inner != nullptr, FwkResultCode::GENERAL_ERROR);
-    return RunOnResidentSync([inner, commandId, extraInfoCopy = extraInfo, cbCopy = callbackObj]() {
-        return inner->SendCommand(commandId, extraInfoCopy, cbCopy);
+    return RunOnResidentSync([inner, commandId, fwkMessageCopy = fwkMessage, cbCopy = callbackObj]() {
+        return inner->SendCommand(commandId, fwkMessageCopy, cbCopy);
     });
 }
 
@@ -657,6 +658,7 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::RunOnResidentSync(std::functi
 {
     IAM_LOGI("start");
     ENSURE_OR_RETURN_VAL(inner_ != nullptr, FwkResultCode::GENERAL_ERROR);
+    ENSURE_OR_RETURN_VAL(func != nullptr, FwkResultCode::GENERAL_ERROR);
     auto ret = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(std::move(func), timeoutSec);
     return ret.value_or(FwkResultCode::TIMEOUT);
 }

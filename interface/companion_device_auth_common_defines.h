@@ -39,8 +39,9 @@ struct ClientDeviceKey {
     int32_t deviceIdType;
     /* Device identifier content such as the Unified Device Identifier or a vendor-specific value. */
     std::string deviceId;
-    /* Local user identifier on the device. */
+    /* Device user id in remote device. */
     int32_t deviceUserId;
+    /* Sub profile id of the device user in remote device; -1 means the user has no sub profile. */
     int32_t deviceSubProfileId { -1 };
 };
 
@@ -92,13 +93,17 @@ struct ClientTemplateStatus {
  * @brief Result returned by the device selection callback.
  */
 struct ClientDeviceSelectResult {
-    /** Device keys used to identify a companion device. */
+    /* Device keys used to identify a companion device. */
     std::vector<ClientDeviceKey> deviceKeys;
-    /** Optional context information related to the device selection process. */
+    /* Optional context information related to the device selection process. */
     std::optional<std::vector<uint8_t>> selectionContext;
 };
 
+/**
+ * @brief Parameters carried in the passcode prompt callback.
+ */
 struct ClientPasscodePromptParams {
+    /* Challenge for the passcode submission; echo it back when submitting the passcode. */
     std::vector<uint8_t> challenge;
 };
 } // namespace CompanionDeviceAuth

@@ -85,7 +85,7 @@ public:
     {
         return true;
     }
-    bool ShouldCancelOnNewRequest(const IRequest &, uint32_t) const override
+    bool ShouldCancelOnNewRequest(const IRequest &) const override
     {
         return false;
     }
@@ -121,7 +121,7 @@ EventData BuildPeerSyncedEvent(const PhysicalDeviceKey &key)
     return event.Serialize();
 }
 
-// Must be installed before scheduler->Start() so the registry's PEER_SYNCED subscription
+// Must be installed before scheduler->Start() so the scheduler's PEER_SYNCED subscription
 // is captured; firing the handler afterwards simulates a peer pull for that device.
 void CapturePeerSyncHandler(MockGuard &guard, EventDataHandler &handler)
 {
@@ -165,6 +165,20 @@ HWTEST_F(DeviceResyncSchedulerTest, Start_001, TestSize.Level0)
 
     bool result = scheduler->Start();
     EXPECT_TRUE(result);
+}
+
+HWTEST_F(DeviceResyncSchedulerTest, Start_PeerSyncSubscribeFailureReturnsFalse, TestSize.Level0)
+{
+    MockGuard guard;
+    ON_CALL(guard.GetEventBus(), Subscribe(_, _)).WillByDefault(Return(nullptr));
+
+    auto manager = SoftBusDeviceStatusManager::Create();
+    ASSERT_NE(manager, nullptr);
+
+    auto scheduler = DeviceResyncScheduler::Create(manager);
+    ASSERT_NE(scheduler, nullptr);
+
+    EXPECT_FALSE(scheduler->Start());
 }
 
 // Fixed: under the new contract HandleResyncComplete no longer creates entries, and a

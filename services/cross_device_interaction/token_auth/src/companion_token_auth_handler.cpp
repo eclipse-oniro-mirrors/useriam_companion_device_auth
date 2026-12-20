@@ -73,7 +73,7 @@ void CompanionTokenAuthHandler::HandleRequest(const Attributes &request, Attribu
     }
     const auto &tokenRequest = *tokenRequestOpt;
 
-    if (!CheckLocalDeviceStatus(connectionName, tokenRequest.companionUserKey.userId, desc)) {
+    if (!IsTargetUserActiveAndAuthMaintainActive(connectionName, tokenRequest.companionUserKey.userId, desc)) {
         return;
     }
 
@@ -96,8 +96,8 @@ void CompanionTokenAuthHandler::HandleRequest(const Attributes &request, Attribu
     IAM_LOGI("%{public}s success", desc.GetCStr());
 }
 
-bool CompanionTokenAuthHandler::CheckLocalDeviceStatus(const std::string &connectionName, int32_t companionUserId,
-    const InteractionDesc &desc)
+bool CompanionTokenAuthHandler::IsTargetUserActiveAndAuthMaintainActive(const std::string &connectionName,
+    int32_t companionUserId, const InteractionDesc &desc)
 {
     if (!GetCrossDeviceCommManager().IsAuthMaintainActive()) {
         IAM_LOGE("%{public}s local auth maintain inactive", desc.GetCStr());
@@ -126,7 +126,7 @@ ResultCode CompanionTokenAuthHandler::ProcessTokenAuth(const TokenAuthRequest &t
     CompanionProcessTokenAuthInput input = {};
     input.bindingId = hostBindingStatus.bindingId;
     input.secureProtocolId = secureProtocolId;
-    input.tokenAuthRequest = tokenRequest.extraInfo;
+    input.secMessage = tokenRequest.secMessage;
     input.bindingSignatureProof = bindingSignatureProof;
 
     CompanionProcessTokenAuthOutput output = {};
@@ -135,7 +135,7 @@ ResultCode CompanionTokenAuthHandler::ProcessTokenAuth(const TokenAuthRequest &t
         return ret;
     }
 
-    TokenAuthReply replyMsg = { .result = ret, .extraInfo = output.tokenAuthReply };
+    TokenAuthReply replyMsg = { .result = ret, .secMessage = output.secMessage };
     EncodeTokenAuthReply(replyMsg, reply);
     return ResultCode::SUCCESS;
 }

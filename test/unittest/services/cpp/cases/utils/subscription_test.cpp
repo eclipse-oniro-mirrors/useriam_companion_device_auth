@@ -43,19 +43,6 @@ HWTEST_F(SubscriptionTest, Constructor_001, TestSize.Level0)
     EXPECT_TRUE(cleanupCalled);
 }
 
-HWTEST_F(SubscriptionTest, Cancel_001, TestSize.Level0)
-{
-    bool cleanupCalled = false;
-    auto cleanup = [&cleanupCalled]() { cleanupCalled = true; };
-
-    {
-        Subscription subscription(std::move(cleanup));
-        subscription.Cancel();
-    }
-
-    EXPECT_TRUE(cleanupCalled);
-}
-
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS

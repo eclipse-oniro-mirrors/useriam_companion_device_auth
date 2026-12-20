@@ -102,17 +102,6 @@ static void FuzzOp5(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzK
     attr.GetInt32Value(fuzzKey, result);
 }
 
-static void FuzzOp6(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
-{
-    (void)fuzzData;
-    // Test SetInt64Value / GetInt64Value
-    Attributes attr;
-    int64_t int64Value = fuzzData.ConsumeIntegral<int64_t>();
-    attr.SetInt64Value(fuzzKey, int64Value);
-    int64_t result;
-    attr.GetInt64Value(fuzzKey, result);
-}
-
 static void FuzzOp7(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
 {
     (void)fuzzData;
@@ -124,60 +113,15 @@ static void FuzzOp7(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzK
     attr.GetStringValue(fuzzKey, result);
 }
 
-static void FuzzOp8(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
-{
-    (void)fuzzData;
-    // Test SetAttributesValue / GetAttributesValue
-    Attributes attr;
-    Attributes innerAttr;
-    attr.SetAttributesValue(fuzzKey, innerAttr);
-    Attributes result;
-    attr.GetAttributesValue(fuzzKey, result);
-}
-
-static void FuzzOp9(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
-{
-    (void)fuzzData;
-    // Test SetAttributesArrayValue / GetAttributesArrayValue
-    Attributes attr;
-    std::vector<Attributes> attrArray;
-    uint8_t arraySize = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
-    for (uint8_t j = 0; j < arraySize; ++j) {
-        attrArray.push_back(Attributes());
-    }
-    attr.SetAttributesArrayValue(fuzzKey, attrArray);
-    std::vector<Attributes> result;
-    attr.GetAttributesArrayValue(fuzzKey, result);
-}
-
 static void FuzzOp10(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
 {
     (void)fuzzData;
-    // Test SetUint64ArrayValue / GetUint64ArrayValue
+    // Fuzz GetUint64ArrayValue over raw bytes written through SetUint8ArrayValue
     Attributes attr;
-    std::vector<uint64_t> array;
-    uint8_t arraySize = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
-    for (uint8_t j = 0; j < arraySize; ++j) {
-        array.push_back(fuzzData.ConsumeIntegral<uint64_t>());
-    }
-    attr.SetUint64ArrayValue(fuzzKey, array);
+    std::vector<uint8_t> raw = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_64));
+    attr.SetUint8ArrayValue(fuzzKey, raw);
     std::vector<uint64_t> result;
     attr.GetUint64ArrayValue(fuzzKey, result);
-}
-
-static void FuzzOp11(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
-{
-    (void)fuzzData;
-    // Test SetUint32ArrayValue / GetUint32ArrayValue
-    Attributes attr;
-    std::vector<uint32_t> array;
-    uint8_t arraySize = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
-    for (uint8_t j = 0; j < arraySize; ++j) {
-        array.push_back(fuzzData.ConsumeIntegral<uint32_t>());
-    }
-    attr.SetUint32ArrayValue(fuzzKey, array);
-    std::vector<uint32_t> result;
-    attr.GetUint32ArrayValue(fuzzKey, result);
 }
 
 static void FuzzOp12(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzzKey)
@@ -316,9 +260,9 @@ static void FuzzOp23(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzz
     (void)attr;
 }
 
-static const CdaAttributesFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
-    FuzzOp7, FuzzOp8, FuzzOp9, FuzzOp10, FuzzOp11, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16, FuzzOp17, FuzzOp18,
-    FuzzOp19, FuzzOp20, FuzzOp21, FuzzOp22, FuzzOp23 };
+static const CdaAttributesFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp7,
+    FuzzOp10, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16, FuzzOp17, FuzzOp18, FuzzOp19, FuzzOp20, FuzzOp21,
+    FuzzOp22, FuzzOp23 };
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(CdaAttributesFuzzFunction);
 
 void FuzzAttributes(FuzzedDataProvider &fuzzData)

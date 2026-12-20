@@ -51,12 +51,14 @@ protected:
     const std::string &GetConnectionName() const;
 
     void SendRequestAborted(ResultCode result, const std::string &reason);
-    void CompleteWithError(ResultCode result) override;
+    void SendErrorReply(ResultCode result, OnMessageReply &currentReply);
+    void NotifyFailure(ResultCode result, OnMessageReply &currentReply, const std::string &reason);
+    void NotifyFailure(ResultCode result, const std::string &reason);
 
     bool resultSent_ { false };
 
 private:
-    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const std::string &reason);
+    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const ConnReason &reason);
 
     std::string connectionName_;
     std::unique_ptr<Subscription> connectionStatusSubscription_;

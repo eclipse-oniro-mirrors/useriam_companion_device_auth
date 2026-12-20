@@ -46,9 +46,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostSingleMixAuthReques
     if (fuzzData.ConsumeBool()) {
         deviceKey = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(requestType, deviceKey);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzStart(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -65,9 +64,9 @@ static void FuzzCancel(std::shared_ptr<HostSingleMixAuthRequest> &request, Fuzze
 
 static void FuzzCompleteWithSuccess(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH));
-    (void)request->CompleteWithSuccess(extraInfo);
+    (void)request->CompleteWithSuccess(fwkResultMessage);
 }
 
 static void FuzzCompleteWithError(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -85,26 +84,26 @@ static void FuzzDestroy(std::shared_ptr<HostSingleMixAuthRequest> &request, Fuzz
 static void FuzzInvokeCallback(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     ResultCode result = GenerateFuzzResultCode(fuzzData);
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH));
-    (void)request->InvokeCallback(result, extraInfo);
+    (void)request->InvokeCallback(result, fwkResultMessage);
 }
 
 static void FuzzHandleTokenAuthResult(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
 {
     ResultCode result = GenerateFuzzResultCode(fuzzData);
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)request->HandleTokenAuthResult(result, extraInfo);
+    (void)request->HandleTokenAuthResult(result, fwkResultMessage);
 }
 
 static void FuzzHandleDelegateAuthResult(std::shared_ptr<HostSingleMixAuthRequest> &request,
     FuzzedDataProvider &fuzzData)
 {
     ResultCode result = GenerateFuzzResultCode(fuzzData);
-    std::vector<uint8_t> extraInfo =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)request->HandleDelegateAuthResult(result, extraInfo);
+    (void)request->HandleDelegateAuthResult(result, fwkResultMessage);
 }
 
 static void FuzzGetRequestInfo(std::shared_ptr<HostSingleMixAuthRequest> &request, FuzzedDataProvider &fuzzData)
@@ -134,7 +133,7 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostSingleM
 void FuzzHostSingleMixAuthRequest(FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_FWK_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -147,7 +146,7 @@ void FuzzHostSingleMixAuthRequest(FuzzedDataProvider &fuzzData)
 
     int32_t authScene = fuzzData.ConsumeIntegral<int32_t>();
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent,

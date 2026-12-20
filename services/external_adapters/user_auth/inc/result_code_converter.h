@@ -74,7 +74,7 @@ inline UserAuth::ResultCode ToUserAuthResultCode(ResultCode in)
             return m.userAuthCode;
         }
     }
-    IAM_LOGE("ToUserAuthResultCode: unmapped cda code %{public}d, fallback to GENERAL_ERROR", static_cast<int32_t>(in));
+    IAM_LOGI("unmapped cda code %{public}d, fallback to GENERAL_ERROR", static_cast<int32_t>(in));
     return UserAuth::ResultCode::GENERAL_ERROR;
 }
 

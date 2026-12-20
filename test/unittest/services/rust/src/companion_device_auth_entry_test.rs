@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::CompanionDeviceAuthEntryTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::ErrorCode;
 use crate::entry::companion_device_auth_entry::{handle_rust_command, handle_rust_env_uninit};
@@ -41,11 +40,11 @@ fn mock_set_init_command_env() {
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_db().returning(|| Ok(()));
+    mock_companion_device_db_manager.expect_read_db().returning(|| Ok(()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_read_device_db().returning(|| Ok(()));
+    mock_host_binding_db_manager.expect_read_db().returning(|| Ok(()));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 }
 

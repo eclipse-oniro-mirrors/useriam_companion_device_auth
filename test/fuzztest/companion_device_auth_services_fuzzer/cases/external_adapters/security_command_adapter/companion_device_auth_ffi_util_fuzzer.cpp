@@ -99,10 +99,10 @@ static void FuzzDecodePersistedCompanionStatus(FuzzedDataProvider &fuzzData)
         ffi.deviceName.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
-    // deviceSubProfileIdName
-    ffi.deviceSubProfileIdName.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL64);
-    for (uint32_t i = 0; i < ffi.deviceSubProfileIdName.len && i < TEST_VAL64; ++i) {
-        ffi.deviceSubProfileIdName.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    // deviceSubProfileName
+    ffi.deviceSubProfileName.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL64);
+    for (uint32_t i = 0; i < ffi.deviceSubProfileName.len && i < TEST_VAL64; ++i) {
+        ffi.deviceSubProfileName.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
     PersistedCompanionStatus status;
@@ -160,18 +160,18 @@ static void FuzzDecodePersistedCompanionStatusList(FuzzedDataProvider &fuzzData)
     (void)DecodePersistedCompanionStatusList(ffi, list);
 }
 
-static void FuzzDecodeExecutorInfo(FuzzedDataProvider &fuzzData)
+static void FuzzDecodeGetExecutorInfoOutput(FuzzedDataProvider &fuzzData)
 {
     GetExecutorInfoOutputFfi ffi;
     ffi.esl = fuzzData.ConsumeIntegral<uint32_t>();
     ffi.maxTemplateAcl = fuzzData.ConsumeIntegral<uint32_t>();
-    ffi.publicKey.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL256);
-    for (uint32_t i = 0; i < ffi.publicKey.len && i < TEST_VAL256; ++i) {
-        ffi.publicKey.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    ffi.fwkPublicKey.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL256);
+    for (uint32_t i = 0; i < ffi.fwkPublicKey.len && i < TEST_VAL256; ++i) {
+        ffi.fwkPublicKey.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
     SecureExecutorInfo info;
-    (void)DecodeExecutorInfo(ffi, info);
+    (void)DecodeGetExecutorInfoOutput(ffi, info);
 }
 
 static void FuzzDecodeEventArray(FuzzedDataProvider &fuzzData)
@@ -206,7 +206,7 @@ static void FuzzDecodeCompanionBeginAddHostBindingOutput(FuzzedDataProvider &fuz
         ffi.secMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
     ffi.replacedBindingId = fuzzData.ConsumeIntegral<int32_t>();
-    // Skip bindingStatus for simplicity in fuzzer
+    // Skip hostBindingStatus for simplicity in fuzzer
 
     CompanionBeginAddHostBindingOutput output;
     (void)DecodeCompanionBeginAddHostBindingOutput(ffi, output);
@@ -281,7 +281,7 @@ static void FuzzDecodeCompanionBeginDelegateAuthOutput(FuzzedDataProvider &fuzzD
     ffi.challenge = fuzzData.ConsumeIntegral<uint64_t>();
     ffi.atl = fuzzData.ConsumeIntegral<int32_t>();
 
-    CompanionDelegateAuthBeginOutput output;
+    CompanionBeginDelegateAuthOutput output;
     (void)DecodeCompanionBeginDelegateAuthOutput(ffi, output);
 }
 
@@ -295,7 +295,7 @@ static void FuzzDecodeCompanionEndDelegateAuthOutput(FuzzedDataProvider &fuzzDat
         ffi.secMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
-    CompanionDelegateAuthEndOutput output;
+    CompanionEndDelegateAuthOutput output;
     (void)DecodeCompanionEndDelegateAuthOutput(ffi, output);
 }
 
@@ -326,7 +326,7 @@ static void FuzzDecodeCompanionProcessCheckOutput(FuzzedDataProvider &fuzzData)
 }
 
 // Host operations - Priority 1 improvements
-static void FuzzDecodeHostInitKeyNegotiationOutput(FuzzedDataProvider &fuzzData)
+static void FuzzDecodeHostGetInitKeyNegotiationOutput(FuzzedDataProvider &fuzzData)
 {
     HostGetInitKeyNegotiationOutputFfi ffi;
     ffi.secMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
@@ -334,8 +334,8 @@ static void FuzzDecodeHostInitKeyNegotiationOutput(FuzzedDataProvider &fuzzData)
         ffi.secMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
-    HostGetInitKeyNegotiationRequestOutput output;
-    (void)DecodeHostInitKeyNegotiationOutput(ffi, output);
+    HostGetInitKeyNegotiationOutput output;
+    (void)DecodeHostGetInitKeyNegotiationOutput(ffi, output);
 }
 
 static void FuzzDecodeHostBeginAddCompanionOutput(FuzzedDataProvider &fuzzData)
@@ -418,10 +418,10 @@ static void FuzzDecodeHostBeginTokenAuthOutput(FuzzedDataProvider &fuzzData)
 static void FuzzDecodeHostEndTokenAuthOutput(FuzzedDataProvider &fuzzData)
 {
     HostEndTokenAuthOutputFfi ffi;
-    // Note: This struct uses fwkMessage instead of secMessage
-    ffi.fwkMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
-    for (uint32_t i = 0; i < ffi.fwkMessage.len && i < TEST_VAL1024; ++i) {
-        ffi.fwkMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    // Note: This struct uses fwkResultMessage for the result message
+    ffi.fwkResultMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
+    for (uint32_t i = 0; i < ffi.fwkResultMessage.len && i < TEST_VAL1024; ++i) {
+        ffi.fwkResultMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
     HostEndTokenAuthOutput output;
@@ -443,26 +443,26 @@ static void FuzzDecodeHostBeginDelegateAuthOutput(FuzzedDataProvider &fuzzData)
 static void FuzzDecodeHostEndDelegateAuthOutput(FuzzedDataProvider &fuzzData)
 {
     HostEndDelegateAuthOutputFfi ffi;
-    // Note: This struct uses fwkMessage instead of secMessage
-    ffi.fwkMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
-    for (uint32_t i = 0; i < ffi.fwkMessage.len && i < TEST_VAL1024; ++i) {
-        ffi.fwkMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    // Note: This struct uses fwkResultMessage for the result message
+    ffi.fwkResultMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
+    for (uint32_t i = 0; i < ffi.fwkResultMessage.len && i < TEST_VAL1024; ++i) {
+        ffi.fwkResultMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
     HostEndDelegateAuthOutput output;
     (void)DecodeHostEndDelegateAuthOutput(ffi, output);
 }
 
-static void FuzzDecodeHostProcessPreObtainTokenOutput(FuzzedDataProvider &fuzzData)
+static void FuzzDecodeHostPreObtainTokenOutput(FuzzedDataProvider &fuzzData)
 {
-    HostProcessPreObtainTokenOutputFfi ffi;
+    HostPreObtainTokenOutputFfi ffi;
     ffi.secMessage.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL1024);
     for (uint32_t i = 0; i < ffi.secMessage.len && i < TEST_VAL1024; ++i) {
         ffi.secMessage.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
     }
 
     std::vector<uint8_t> reply;
-    (void)DecodeHostProcessPreObtainTokenOutput(ffi, reply);
+    (void)DecodeHostPreObtainTokenOutput(ffi, reply);
 }
 
 static void FuzzDecodeHostProcessObtainTokenOutput(FuzzedDataProvider &fuzzData)
@@ -534,7 +534,7 @@ static void FuzzEncodeHostRefreshTokenInput(FuzzedDataProvider &fuzzData)
 {
     HostRefreshTokenInput input;
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
-    input.fwkMsg = GenerateFuzzVector<uint8_t>(fuzzData, TEST_VAL1024);
+    input.fwkUnlockMessage = GenerateFuzzVector<uint8_t>(fuzzData, TEST_VAL1024);
 
     HostRefreshTokenInputFfi ffi;
     (void)EncodeHostRefreshTokenInput(input, ffi);
@@ -588,7 +588,7 @@ static const CompanionDeviceAuthFfiUtilFuzzFunction FUZZ_FUNCS[] = {
     FuzzDecodePersistedCompanionStatus,
     FuzzEncodePersistedCompanionStatus,
     FuzzDecodePersistedCompanionStatusList,
-    FuzzDecodeExecutorInfo,
+    FuzzDecodeGetExecutorInfoOutput,
     FuzzDecodeEventArray,
     FuzzDecodeEvent,
     FuzzDecodeCommonOutput,
@@ -603,7 +603,7 @@ static const CompanionDeviceAuthFfiUtilFuzzFunction FUZZ_FUNCS[] = {
     FuzzDecodeCompanionBeginObtainTokenOutput,
     FuzzDecodeCompanionProcessCheckOutput,
     // Host operations - Priority 1 improvements
-    FuzzDecodeHostInitKeyNegotiationOutput,
+    FuzzDecodeHostGetInitKeyNegotiationOutput,
     FuzzDecodeHostBeginAddCompanionOutput,
     FuzzDecodeHostEndAddCompanionOutput,
     FuzzDecodeHostPreIssueTokenOutput,
@@ -613,7 +613,7 @@ static const CompanionDeviceAuthFfiUtilFuzzFunction FUZZ_FUNCS[] = {
     FuzzDecodeHostEndTokenAuthOutput,
     FuzzDecodeHostBeginDelegateAuthOutput,
     FuzzDecodeHostEndDelegateAuthOutput,
-    FuzzDecodeHostProcessPreObtainTokenOutput,
+    FuzzDecodeHostPreObtainTokenOutput,
     FuzzDecodeHostProcessObtainTokenOutput,
     FuzzDecodePersistedHostBindingStatusList,
     // Newly added uncovered methods
