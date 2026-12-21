@@ -74,7 +74,7 @@ services/            → 核心服务实现
 
 **单例管理器**（`services/singleton/`）：所有管理器通过集中的 `SingletonManager` 访问，提供类型化的 getter。这避免了直接使用全局状态并支持测试模拟。
 
-**单例形态**：进程级单例一律手写 Meyers 形态——`static X &GetInstance();` 声明在头文件，定义放在每个 flavor 唯一的实现 .cpp（产线与 test/fake 互斥替换）；构造/析构私有、可默认就 in-class `= default`，继承 `NoCopyable` 禁拷贝。**禁止把 GetInstance 定义内联进头文件**：函数局部 static 属 vague linkage，服务 .so 的 version script 全 local、无 interposition，头内联会让每个包含它的 DSO 各持一份实例，so 边界静默分裂状态（线程身份判断、Set 注入、事件循环都会错乱）；外联锚定让跨 DSO 误用在链接期报错。自定义生命周期的单例（如 RelativeTimer）同形态，只是构造/析构不写 `= default`、在 .cpp 给实现。
+**单例形态**：进程级单例一律手写 Meyers 形态——`static X &GetInstance();` 声明在头文件，定义放在每个 flavor 唯一的实现 .cpp（产线与 test/fake 互斥替换）；构造/析构私有、可默认就 in-class `= default`，继承 `NoCopyable` 禁拷贝。**禁止把 GetInstance 定义内联进头文件**：函数局部 static 属 vague linkage，服务 .so 的 version script 全 local、无 interposition，头内联会让每个包含它的 DSO 各持一份实例，so 边界静默分裂状态（线程身份判断、Set 注入、事件循环都会错乱）；外联锚定让跨 DSO 误用在链接期报错。自定义生命周期的单例在 .cpp 实现构造和析构。例如 RelativeTimer 在构造时创建并启动 TimerEventLoop，在析构时调用 Stop()。工作线程持有事件循环的强引用，保证回调内停止时 Run() 能完成清理。
 
 **文件存储**：业务代码不直接调用 `open/write/unlink/rename` 等文件接口，统一经 `AdapterManager` 的 `IFileStorageAdapter`（`services/external_adapters/file_storage/`）。`SaveFile(dir, fileName, data)` 建目录、写临时文件、`fdatasync` 后 `rename` 原子落盘；`DeleteFile(dir, fileName)` 对已不存在的文件返回成功。文件名是单个路径段，适配器拒绝空名、`.`、`..` 和带分隔符的名字；业务上的命名规则（如图标文件名）留在调用方。图标存储对调用方只暴露按主机用户收发的 `SaveIcon` / `DeleteIcon`，目标用户到完整路径的转换在 `companion_icon_store.cpp` 内部完成，`BuildIconDirectory` 不对外。新增适配器要同时接入 `AdapterManager`、`base_service_initializer` 的初始化表、单测 `MockGuard`、模块测试守卫和 fuzzer 的 adapter 初始化——漏掉注入的地方，代码走到未初始化的适配器会直接 abort。
 

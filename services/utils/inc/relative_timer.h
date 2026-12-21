@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,18 +19,15 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <vector>
 
 #include "nocopyable.h"
 #include "subscription.h"
 
-#ifndef ENABLE_TEST
-#include "timer.h"
-#endif
-
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
+
+class TimerEventLoop;
 
 class RelativeTimer final : public NoCopyable {
 public:
@@ -52,8 +49,8 @@ public:
     void SetTimeProvider(std::function<uint64_t()> provider);
 #else
 private:
-    Utils::Timer timer_;
-#endif // ENABLE_TEST
+    const std::shared_ptr<TimerEventLoop> eventLoop_;
+#endif
 };
 
 } // namespace CompanionDeviceAuth
