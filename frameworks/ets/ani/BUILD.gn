@@ -26,6 +26,7 @@ taihe_generated_file_path = "$taihe_file_path/out/${companion_device_auth_subsys
 ohos_taihe("companion_device_auth_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path"
   deps = [ ":companion_device_auth_copy_taihe_idl" ]
+  use_ats = true
   outputs = [
     "$taihe_generated_file_path/src/ohos.userIAM.companionDeviceAuth.ani.cpp",
     "$taihe_generated_file_path/src/ohos.userIAM.companionDeviceAuth.abi.c",
@@ -85,7 +86,7 @@ taihe_shared_library("companiondeviceauth_ani") {
 
 generate_static_abc("companiondeviceauth") {
   base_url = "$taihe_generated_file_path"
-  files = [ "$taihe_generated_file_path/@ohos.userIAM.companionDeviceAuth.ets" ]
+  files = [ "$taihe_generated_file_path/@ohos.userIAM.companionDeviceAuth.ats" ]
   is_boot_abc = "True"
   device_dst_file = "system/framework/companiondeviceauth.abc"
   dependencies = [ ":companion_device_auth_taihe" ]
