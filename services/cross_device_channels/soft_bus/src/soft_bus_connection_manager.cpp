@@ -614,8 +614,8 @@ void SoftBusConnectionManager::HandleNamingMonitorTimer()
     ENSURE_OR_RETURN(now.has_value());
 
     // Collect first, then remove: RemoveSocket mutates connections_ (and may stop
-    // this very periodic timer, which is safe for Utils::Timer but must not happen
-    // while we are iterating connections_).
+    // this very periodic timer from within its own callback, which is safe but must
+    // not happen while we are iterating connections_).
     std::vector<int32_t> expired;
     for (const auto &connection : connections_) {
         if (connection == nullptr || !connection->IsInbound() || !connection->GetConnectionName().empty()) {

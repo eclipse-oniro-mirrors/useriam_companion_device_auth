@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -15,13 +15,10 @@
 
 #include "relative_timer.h"
 
-#include <algorithm>
 #include <utility>
 
-#include "iam_logger.h"
-
-#include "subscription.h"
-#include "timer.h"
+#include "iam_check.h"
+#include "timer_event_loop.h"
 
 #define LOG_TAG "CDA_SA"
 #define LOG_FILE_ID LOG_FILE_RELATIVE_TIMER
@@ -36,33 +33,34 @@ RelativeTimer &RelativeTimer::GetInstance()
     return instance;
 }
 
-RelativeTimer::RelativeTimer() : timer_("companion_device_auth_relative_timer")
+RelativeTimer::RelativeTimer() : eventLoop_(std::make_shared<TimerEventLoop>())
 {
-    timer_.Setup();
-    IAM_LOGI("relative timer setup");
+    ENSURE_OR_RETURN(eventLoop_ != nullptr);
+    eventLoop_->Start();
 }
 
 RelativeTimer::~RelativeTimer()
 {
-    timer_.Shutdown();
-    IAM_LOGI("relative timer shutdown");
+    ENSURE_OR_RETURN(eventLoop_ != nullptr);
+    eventLoop_->Stop();
 }
 
 std::unique_ptr<Subscription> RelativeTimer::Register(TimerCallback &&callback, uint32_t ms)
 {
-    uint32_t timerId = timer_.Register(std::move(callback), ms, true);
-    return std::make_unique<Subscription>([this, timerId]() { timer_.Unregister(timerId); });
+    ENSURE_OR_RETURN_VAL(eventLoop_ != nullptr, nullptr);
+    return eventLoop_->Schedule(ms, TimerEventLoop::TimerMode::ONCE, std::move(callback));
 }
 
 std::unique_ptr<Subscription> RelativeTimer::RegisterPeriodic(TimerCallback &&callback, uint32_t ms)
 {
-    uint32_t timerId = timer_.Register(std::move(callback), ms, false);
-    return std::make_unique<Subscription>([this, timerId]() { timer_.Unregister(timerId); });
+    ENSURE_OR_RETURN_VAL(eventLoop_ != nullptr, nullptr);
+    return eventLoop_->Schedule(ms, TimerEventLoop::TimerMode::PERIODIC, std::move(callback));
 }
 
 void RelativeTimer::PostTask(TimerCallback &&callback, uint32_t ms)
 {
-    (void)timer_.Register(std::move(callback), ms, true);
+    ENSURE_OR_RETURN(eventLoop_ != nullptr);
+    eventLoop_->Schedule(ms, TimerEventLoop::TimerMode::POST, std::move(callback));
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

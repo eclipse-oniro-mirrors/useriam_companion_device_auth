@@ -127,6 +127,7 @@ ohos_unittest("companion_device_auth_services_cpp_test") {
     "cases/utils/error_guard_test.cpp",
     "cases/utils/subscription_test.cpp",
     "cases/utils/task_runner_manager_test.cpp",
+    "cases/utils/timer_event_loop_test.cpp",
   ]
 
   include_dirs = [

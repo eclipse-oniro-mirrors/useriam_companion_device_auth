@@ -175,6 +175,7 @@ companion_device_auth_service_static_sources = [
   "utils/src/subscription.cpp",
   "utils/src/task_runner_manager.cpp",
   "utils/src/temporary_task_runner.cpp",
+  "utils/src/timer_event_loop.cpp",
 ]
 
 companion_device_auth_service_external_deps = [
