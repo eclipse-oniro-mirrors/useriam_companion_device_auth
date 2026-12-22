@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::BindingChallengePoolTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::{
     ErrorCode, BINDING_SIGNATURE_CHALLENGE_LEN, BINDING_SIGNATURE_CHALLENGE_TTL_MS, BINDING_SIGNATURE_POOL_CAPACITY,

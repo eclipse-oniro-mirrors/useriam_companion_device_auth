@@ -59,7 +59,7 @@ public:
     std::optional<std::string> GetActiveUserName() const override;
     std::string GetActiveUserTypeName() const override;
     std::unique_ptr<Subscription> SubscribeActiveUserId(ActiveUserIdCallback &&callback) override;
-    UserKey GetUnlockedActiveUserkey() const override;
+    UserKey GetUnlockedActiveUserKey() const override;
     std::unique_ptr<Subscription> SubscribeUnlockedActiveUserKey(UnlockedActiveUserKeyCallback &&callback) override;
     bool IsUserIdValid(int32_t userId) override;
     std::optional<std::vector<UserKey>> GetAllValidUserKeys() const override;
@@ -226,7 +226,7 @@ std::unique_ptr<Subscription> DefaultUserKeyManager::SubscribeActiveUserId(Activ
     });
 }
 
-UserKey DefaultUserKeyManager::GetUnlockedActiveUserkey() const
+UserKey DefaultUserKeyManager::GetUnlockedActiveUserKey() const
 {
     return UserKey { unlockedUserId_, foregroundSubProfileId_ };
 }

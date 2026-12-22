@@ -14,8 +14,6 @@
  */
 
 use crate::common::constants::ErrorCode;
-use crate::common::secret::SecretVec;
-use crate::common::types::Udid;
 use crate::log_e;
 use crate::singleton_registry;
 use crate::traits::crypto_engine::KeyPair;
@@ -24,7 +22,6 @@ use crate::Vec;
 pub(crate) const FILE_ID: u16 = RustFileId::MiscManager as u16;
 
 pub trait MiscManager {
-    fn get_distribute_key(&self, local_udid: Udid, peer_udid: Udid) -> Result<SecretVec, ErrorCode>;
     fn set_local_key_pair(&mut self, key_pair: KeyPair) -> Result<(), ErrorCode>;
     fn sign_with_local_pri_key(&self, data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
     fn get_local_pub_key(&self) -> Result<crate::Vec<u8>, ErrorCode>;
@@ -35,11 +32,6 @@ pub trait MiscManager {
 pub struct DummyMiscManager;
 
 impl MiscManager for DummyMiscManager {
-    fn get_distribute_key(&self, _local_udid: Udid, _peer_udid: Udid) -> Result<SecretVec, ErrorCode> {
-        log_e!("not implemented");
-        Err(ErrorCode::GeneralError)
-    }
-
     fn set_local_key_pair(&mut self, _key_pair: KeyPair) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)

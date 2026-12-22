@@ -46,7 +46,7 @@ struct WidgetAuthParam {
 
 struct AuthRequestParams {
     ScheduleId scheduleId;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
     UserKey hostUserKey;
     TemplateId templateId;
     int32_t authIntent;
@@ -58,7 +58,7 @@ struct AuthRequestParams {
 
 struct HostMixAuthParams {
     ScheduleId scheduleId;
-    std::vector<uint8_t> fwkMsg;
+    std::vector<uint8_t> fwkMessage;
     UserKey hostUserKey;
     std::vector<TemplateId> templateIdList;
     std::optional<uint32_t> tokenId;
@@ -78,7 +78,7 @@ struct CompanionDelegateAuthParams {
     std::string connectionName;
     UserKey companionUserKey;
     DeviceKey hostDeviceKey;
-    std::vector<uint8_t> startDelegateAuthRequest;
+    std::vector<uint8_t> startDelegateAuthRequestSecMessage;
     CompanionDelegateAuthParam delegateAuthParam;
     BindingSignatureProof bindingSignatureProof {};
 };
@@ -88,7 +88,7 @@ public:
     virtual ~IRequestFactory() = default;
 
     virtual std::shared_ptr<IRequest> CreateHostAddCompanionRequest(ScheduleId scheduleId,
-        const std::vector<uint8_t> &fwkMsg, uint32_t tokenId, const std::string &additionalInfo,
+        const std::vector<uint8_t> &fwkMessage, uint32_t tokenId, const std::string &additionalInfo,
         FwkResultCallback &&requestCallback) = 0;
     virtual std::shared_ptr<IRequest> CreateHostTokenAuthRequest(const AuthRequestParams &params,
         FwkResultCallback &&requestCallback) = 0;
@@ -98,7 +98,7 @@ public:
         const DeviceKey &companionDeviceKey, ConnectionMode connectionMode, SyncTriggerReason triggerReason,
         SyncDeviceStatusCallback &&callback) = 0;
     virtual std::shared_ptr<IRequest> CreateHostIssueTokenRequest(const UserKey &hostUserKey, TemplateId templateId,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) = 0;
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) = 0;
     virtual std::shared_ptr<IRequest> CreateHostDelegateAuthRequest(const AuthRequestParams &params,
         FwkResultCallback &&requestCallback) = 0;
     virtual std::shared_ptr<IRequest> CreateCompanionAddCompanionRequest(const std::string &connectionName,
@@ -108,7 +108,7 @@ public:
     virtual std::shared_ptr<IRequest> CreateHostObtainTokenRequest(const std::string &connectionName,
         const Attributes &request, OnMessageReply &&replyCallback, const DeviceKey &companionDeviceKey) = 0;
     virtual std::shared_ptr<IRequest> CreateCompanionObtainTokenRequest(const DeviceKey &hostDeviceKey,
-        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg) = 0;
+        uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage) = 0;
     virtual std::shared_ptr<IRequest> CreateCompanionDelegateAuthRequest(const CompanionDelegateAuthParams &params) = 0;
     virtual std::shared_ptr<IRequest> CreateCompanionRevokeTokenRequest(const UserKey &companionUserKey,
         const DeviceKey &hostDeviceKey, const std::string &triggerReason) = 0;

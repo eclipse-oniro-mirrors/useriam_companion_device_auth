@@ -68,9 +68,9 @@ HWTEST_F(ConnectionModuleTest, RemoteDisconnectCancelsRequestE2E_001, TestSize.L
     // 1. Setup companion device for connection
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-disconnect-remote-001", 61001));
 
-    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequest
+    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequestSecMessage
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -88,9 +88,9 @@ HWTEST_F(ConnectionModuleTest, RemoteDisconnectCancelsRequestE2E_001, TestSize.L
     // 4. Call AuthenticateTokenAuth via ModuleTestGuard helper (mimics Executor.Authenticate())
     constexpr ScheduleId TEST_SCHEDULE_ID = 6001;
     constexpr TemplateId TEST_TEMPLATE_ID = 61001;
-    std::vector<uint8_t> testFwkMsg = { 0xAB, 0xCD };
+    std::vector<uint8_t> testFwkMessage = { 0xAB, 0xCD };
 
-    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
+    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
         std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateTokenAuth failed";
     DrainPendingTasks();
@@ -108,7 +108,8 @@ HWTEST_F(ConnectionModuleTest, RemoteDisconnectCancelsRequestE2E_001, TestSize.L
     EXPECT_EQ(msgInfo->msgType, MessageType::TOKEN_AUTH);
 
     // 6. Simulate remote disconnect
-    guard.GetChannel().TestSimulateRemoteDisconnect(connName, "remote device disconnected");
+    guard.GetChannel().TestSimulateRemoteDisconnect(connName,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "remote device disconnected"));
     DrainPendingTasks();
 
     // 7. Verify: callback invoked with COMMUNICATION_ERROR (connection loss triggers
@@ -142,9 +143,9 @@ HWTEST_F(ConnectionModuleTest, DisconnectMessageHandlingE2E_001, TestSize.Level0
     // 1. Setup companion device for connection
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-disconnect-msg-001", 62001));
 
-    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequest
+    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequestSecMessage
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -162,9 +163,9 @@ HWTEST_F(ConnectionModuleTest, DisconnectMessageHandlingE2E_001, TestSize.Level0
     // 4. Call AuthenticateTokenAuth via ModuleTestGuard helper (mimics Executor.Authenticate())
     constexpr ScheduleId TEST_SCHEDULE_ID = 6002;
     constexpr TemplateId TEST_TEMPLATE_ID = 62001;
-    std::vector<uint8_t> testFwkMsg = { 0xDE, 0xAD };
+    std::vector<uint8_t> testFwkMessage = { 0xDE, 0xAD };
 
-    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
+    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
         std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateTokenAuth failed";
     DrainPendingTasks();
@@ -208,7 +209,7 @@ HWTEST_F(ConnectionModuleTest, DisconnectMessageHandlingE2E_001, TestSize.Level0
 //
 // What this tests:
 //   Connection established and idle -> periodic HandleIdleMonitorTimer fires
-//   -> detects idle time >= CONNECTION_IDLE_TIMEOUT_MS (10s) -> sends KEEP_ALIVE
+//   -> detects idle time >= CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS (10s) -> sends KEEP_ALIVE
 //   -> companion KeepAliveHandler replies SUCCESS -> HandleKeepAliveReply refreshes
 //   lastActivityTimeMs -> connection survives
 //
@@ -235,7 +236,7 @@ HWTEST_F(ConnectionModuleTest, KeepAliveAfterIdleE2E_001, TestSize.Level0)
 
     // Setup: create outbound TokenAuth request to establish a real connection
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02 };
+    beginOutput.secMessage = { 0x01, 0x02 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -248,12 +249,12 @@ HWTEST_F(ConnectionModuleTest, KeepAliveAfterIdleE2E_001, TestSize.Level0)
     auto msgInfo = guard.CaptureOutboundMessage(connName, MessageType::TOKEN_AUTH);
     ASSERT_TRUE(msgInfo.has_value());
 
-    // Run: advance steady time past CONNECTION_IDLE_TIMEOUT_MS(10000) to trigger KeepAlive.
+    // Run: advance steady time past CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS(10000) to trigger KeepAlive.
     // Step A: advance 4999ms — well under MESSAGE_TIMEOUT_MS(10000), idle timer not yet due
     guard.GetChannel().ClearSentMessages();
     guard.GetTimeKeeper().AdvanceSteadyTime(4999);
     DrainAllTasks();
-    // Step B: advance 6002ms (total=11001ms) — exceeds CONNECTION_IDLE_TIMEOUT_MS(10000)
+    // Step B: advance 6002ms (total=11001ms) — exceeds CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS(10000)
     guard.GetTimeKeeper().AdvanceSteadyTime(6002);
     DrainAllTasks();
 
@@ -270,13 +271,13 @@ HWTEST_F(ConnectionModuleTest, KeepAliveAfterIdleE2E_001, TestSize.Level0)
             break;
         }
     }
-    // KEEP_ALIVE must be sent once the connection is idle for >= CONNECTION_IDLE_TIMEOUT_MS.
+    // KEEP_ALIVE must be sent once the connection is idle for >= CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS.
     // Made fatal: this send is the only behavior verifiable under the current timeout config.
     ASSERT_TRUE(keepAliveFound);
 
     // Inject the KeepAlive SUCCESS reply to exercise HandleKeepAliveReply (refreshes
     // lastActivityTimeMs). Survival of the connection is NOT asserted here: MESSAGE_TIMEOUT_MS
-    // equals CONNECTION_IDLE_TIMEOUT_MS (both 10s), so the still-pending TokenAuth message times
+    // equals CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS (both 10s), so the still-pending TokenAuth message times
     // out (MessageRouter::HandleMessageTimeout -> CloseConnection("message_timeout")) at the same
     // 10s mark keep-alive fires, and the keep-alive reply cannot arrive before that. Until
     // MESSAGE_TIMEOUT_MS exceeds the idle timeout, keep-alive cannot keep a connection alive;

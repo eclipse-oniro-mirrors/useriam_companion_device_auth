@@ -42,6 +42,20 @@ constexpr uint32_t UINT32_8 = 8;
 constexpr uint32_t UINT32_16 = 16;
 constexpr uint32_t UINT32_24 = 24;
 
+// Encodes u64 values the way a peer encoder would, so GetUint64ArrayValue is exercised against
+// bytes this module did not produce.
+std::vector<uint8_t> EncodeLittleEndianU64Array(const std::vector<uint64_t> &values)
+{
+    std::vector<uint8_t> bytes;
+    bytes.reserve(values.size() * sizeof(uint64_t));
+    for (uint64_t value : values) {
+        for (size_t byteIndex = 0; byteIndex < sizeof(uint64_t); ++byteIndex) {
+            bytes.push_back(static_cast<uint8_t>((value >> (byteIndex * CHAR_BIT)) & 0xFFU));
+        }
+    }
+    return bytes;
+}
+
 std::vector<uint8_t> BuildRawData(uint32_t key, const std::vector<uint8_t> &value)
 {
     std::vector<uint8_t> raw;
@@ -95,18 +109,17 @@ HWTEST_F(AttributesTest, AttributesSerialize, TestSize.Level0)
 {
     MockGuard guard;
     const std::vector<Attributes::AttributeKey> desired = { Attributes::ATTR_SIGNATURE,
-        Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, Attributes::ATTR_CDA_SA_CAPABILITY_LIST,
-        Attributes::ATTR_CDA_SA_RESULT, Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, Attributes::ATTR_CDA_SA_CHALLENGE,
+        Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, Attributes::ATTR_CDA_SA_RESULT,
+        Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, Attributes::ATTR_CDA_SA_CHALLENGE,
         Attributes::ATTR_CDA_SA_MSG_TYPE };
 
     Attributes attrs;
 
     attrs.SetBoolValue(Attributes::ATTR_CDA_SA_RESULT, true);
     attrs.SetBoolValue(Attributes::ATTR_SIGNATURE, false);
-    attrs.SetUint32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, { 1, 3, 5, 7, 9 });
     attrs.SetUint16Value(Attributes::ATTR_CDA_SA_MSG_TYPE, UINT16_MAX);
     attrs.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, UINT16_MAX);
-    attrs.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, { 2, 4, 6, 8, 10 });
+    attrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, EncodeLittleEndianU64Array({ 2, 4, 6, 8, 10 }));
     attrs.SetStringValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, "iam");
 
     EXPECT_THAT(attrs.GetKeys(), ElementsAreArray(desired));
@@ -120,10 +133,6 @@ HWTEST_F(AttributesTest, AttributesSerialize, TestSize.Level0)
 
     EXPECT_TRUE(attrs2.GetBoolValue(Attributes::ATTR_SIGNATURE, boolValue));
     EXPECT_EQ(boolValue, false);
-
-    std::vector<uint32_t> u32Vector;
-    EXPECT_TRUE(attrs2.GetUint32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, u32Vector));
-    EXPECT_THAT(u32Vector, ElementsAre(1, 3, 5, 7, 9));
 
     uint16_t u16ValueForMsg;
     EXPECT_TRUE(attrs2.GetUint16Value(Attributes::ATTR_CDA_SA_MSG_TYPE, u16ValueForMsg));
@@ -266,7 +275,7 @@ HWTEST_F(AttributesTest, AttributesUint64ByteArray, TestSize.Level0)
         for (int i = 0; i < arraySize; i++) {
             array.push_back(UINT64_MAX - i);
         }
-        attrs.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, array);
+        attrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, EncodeLittleEndianU64Array(array));
 
         std::vector<uint64_t> out;
         EXPECT_TRUE(attrs.GetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, out));
@@ -276,7 +285,7 @@ HWTEST_F(AttributesTest, AttributesUint64ByteArray, TestSize.Level0)
     {
         Attributes attrs;
         std::vector<uint64_t> array;
-        attrs.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, array);
+        attrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, EncodeLittleEndianU64Array(array));
         EXPECT_TRUE(attrs.GetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, array));
         EXPECT_TRUE(array.empty());
     }
@@ -395,9 +404,6 @@ HWTEST_F(AttributesTest, AttributesEmptyArrays, TestSize.Level0)
     bool value = true;
     attrs1.SetBoolValue(Attributes::ATTR_CDA_SA_RESULT, value);
 
-    std::vector<uint32_t> u32Vector;
-    attrs1.SetUint32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, u32Vector);
-
     std::vector<uint16_t> u16Vector;
     EXPECT_FALSE(attrs1.GetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, u16Vector));
     attrs1.SetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, u16Vector);
@@ -410,9 +416,6 @@ HWTEST_F(AttributesTest, AttributesEmptyArrays, TestSize.Level0)
     Attributes attrs2(buffer);
     EXPECT_TRUE(attrs1.GetBoolValue(Attributes::ATTR_CDA_SA_RESULT, value));
     EXPECT_TRUE(value);
-
-    EXPECT_TRUE(attrs1.GetUint32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, u32Vector));
-    EXPECT_THAT(u32Vector, IsEmpty());
 
     EXPECT_TRUE(attrs1.GetUint16ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, u16Vector));
     EXPECT_THAT(u16Vector, IsEmpty());
@@ -478,25 +481,15 @@ HWTEST_F(AttributesTest, AttributesSetAndGetAttributesArray, TestSize.Level0)
 HWTEST_F(AttributesTest, AttributesSetAndGetAttributesArray01, TestSize.Level0)
 {
     MockGuard guard;
-    Attributes attrs1;
-    int64_t value1 = 1;
-    int64_t value2 = 2;
-    attrs1.SetInt64Value(Attributes::ATTR_CDA_SA_EXTRA_INFO, value2);
-    EXPECT_EQ(attrs1.GetInt64Value(Attributes::ATTR_CDA_SA_EXTRA_INFO, value1), true);
-    EXPECT_EQ(value1, value2);
-
     Attributes setAttrs;
-    Attributes attrs2;
     std::vector<int32_t> array2;
     EXPECT_EQ(setAttrs.GetInt32ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, array2), false);
-    EXPECT_EQ(setAttrs.GetAttributesValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, attrs2), false);
-    setAttrs.SetAttributesValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, attrs1);
-    EXPECT_EQ(setAttrs.GetAttributesValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, attrs2), true);
 
     std::vector<int32_t> array1;
     array1.push_back(1);
     setAttrs.SetInt32ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, array1);
     EXPECT_EQ(setAttrs.GetInt32ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, array2), true);
+    EXPECT_THAT(array2, ElementsAre(1));
 }
 
 HWTEST_F(AttributesTest, AttributesEncodeAndDecodeUint64Value, TestSize.Level0)
@@ -606,7 +599,8 @@ HWTEST_F(AttributesTest, AttributesEncodeAndDecodeUint64Array, TestSize.Level0)
         Attributes attrsEmpty;
         std::vector<uint64_t> encodeEmptyArray;
         std::vector<uint64_t> decodeEmptyArray;
-        attrsEmpty.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, encodeEmptyArray);
+        attrsEmpty.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST,
+            EncodeLittleEndianU64Array(encodeEmptyArray));
         EXPECT_TRUE(attrsEmpty.GetUint64ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, decodeEmptyArray));
         EXPECT_THAT(encodeEmptyArray, decodeEmptyArray);
     }
@@ -620,7 +614,7 @@ HWTEST_F(AttributesTest, AttributesEncodeAndDecodeUint64Array, TestSize.Level0)
         for (int i = 0; i < arraySize; i++) {
             encodeArray.push_back(UINT64_MAX - i);
         }
-        attrs.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, encodeArray);
+        attrs.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, EncodeLittleEndianU64Array(encodeArray));
         EXPECT_TRUE(attrs.GetUint64ArrayValue(Attributes::ATTR_CDA_SA_PROTOCOL_ID_LIST, decodeArray));
         EXPECT_THAT(encodeArray, decodeArray);
     }
@@ -711,21 +705,16 @@ HWTEST_F(AttributesTest, AttributesSerializeAndDeserialize01, TestSize.Level0)
 {
     MockGuard guard;
     const uint64_t constU64Val = 0x0102030405060708;
-    const uint32_t constU32Val = 0x01020304;
     const uint16_t constU16Val = 0x0102;
     const int32_t constI32Val = 0x01020304;
     Attributes attrsSerial;
     attrsSerial.SetUint16Value(Attributes::ATTR_CDA_SA_MSG_TYPE, constU16Val);
     attrsSerial.SetUint16Value(Attributes::ATTR_CDA_SA_SECURE_PROTOCOL_ID, constU16Val);
-    attrsSerial.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE,
-        { constU64Val, constU64Val, constU64Val, constU64Val, constU64Val });
-    attrsSerial.SetUint32ArrayValue(Attributes::ATTR_CDA_SA_MSG_SEQ_NUM,
-        { constU32Val, constU32Val, constU32Val, constU32Val, constU32Val });
+    attrsSerial.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE,
+        EncodeLittleEndianU64Array({ constU64Val, constU64Val, constU64Val, constU64Val, constU64Val }));
     attrsSerial.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, constI32Val);
     attrsSerial.SetInt32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST,
         { constI32Val, constI32Val, constI32Val, constI32Val, constI32Val });
-    int64_t testInt64Val = 100;
-    attrsSerial.SetInt64Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, testInt64Val);
     auto buffer = attrsSerial.Serialize();
 
     Attributes attrsDeserial(buffer);
@@ -738,31 +727,22 @@ HWTEST_F(AttributesTest, AttributesSerializeAndDeserialize01, TestSize.Level0)
     std::vector<uint64_t> u64Vector;
     EXPECT_TRUE(attrsDeserial.GetUint64ArrayValue(Attributes::ATTR_CDA_SA_CHALLENGE, u64Vector));
     EXPECT_THAT(u64Vector, ElementsAre(constU64Val, constU64Val, constU64Val, constU64Val, constU64Val));
-    std::vector<uint32_t> u32Vector;
-    EXPECT_TRUE(attrsDeserial.GetUint32ArrayValue(Attributes::ATTR_CDA_SA_MSG_SEQ_NUM, u32Vector));
-    EXPECT_THAT(u32Vector, ElementsAre(constU32Val, constU32Val, constU32Val, constU32Val, constU32Val));
     int32_t int32Value;
     EXPECT_TRUE(attrsDeserial.GetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, int32Value));
     EXPECT_EQ(int32Value, constI32Val);
     std::vector<int32_t> int32_vector;
     EXPECT_TRUE(attrsDeserial.GetInt32ArrayValue(Attributes::ATTR_CDA_SA_CAPABILITY_LIST, int32_vector));
     EXPECT_THAT(int32_vector, ElementsAre(constI32Val, constI32Val, constI32Val, constI32Val, constI32Val));
-    int64_t int64Value;
-    EXPECT_TRUE(attrsDeserial.GetInt64Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, int64Value));
-    EXPECT_EQ(int64Value, 100);
 }
 
 HWTEST_F(AttributesTest, AttributesSerializeAndDeserialize02, TestSize.Level0)
 {
     MockGuard guard;
-    const uint32_t constU32Val = 0x01020304;
     const uint16_t constU16Val = 0x0102;
     const uint8_t constU8Val = 0x01;
     Attributes attrsSerial;
     attrsSerial.SetBoolValue(Attributes::ATTR_CDA_SA_MSG_ACK, false);
     attrsSerial.SetUint16Value(Attributes::ATTR_CDA_SA_MSG_TYPE, constU16Val);
-    attrsSerial.SetUint32ArrayValue(Attributes::ATTR_CDA_SA_MSG_SEQ_NUM,
-        { constU32Val, constU32Val, constU32Val, constU32Val, constU32Val });
     attrsSerial.SetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, "iam_unit_test");
     attrsSerial.SetUint8Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, constU8Val);
     attrsSerial.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_SALT,
@@ -777,10 +757,6 @@ HWTEST_F(AttributesTest, AttributesSerializeAndDeserialize02, TestSize.Level0)
     uint16_t u16ValueForMsg;
     EXPECT_TRUE(attrsDeserial.GetUint16Value(Attributes::ATTR_CDA_SA_MSG_TYPE, u16ValueForMsg));
     EXPECT_EQ(u16ValueForMsg, constU16Val);
-
-    std::vector<uint32_t> u32Vector;
-    EXPECT_TRUE(attrsDeserial.GetUint32ArrayValue(Attributes::ATTR_CDA_SA_MSG_SEQ_NUM, u32Vector));
-    EXPECT_THAT(u32Vector, ElementsAre(constU32Val, constU32Val, constU32Val, constU32Val, constU32Val));
 
     std::string strValue;
     EXPECT_TRUE(attrsDeserial.GetStringValue(Attributes::ATTR_CDA_SA_USER_NAME, strValue));
@@ -849,22 +825,14 @@ HWTEST_F(AttributesTest, AttributesTest01, TestSize.Level0)
     attribute.SetUint8Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, uint8Value);
     int32_t int32Value = 0;
     attribute.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, int32Value);
-    int64_t int64Value = 0;
-    attribute.SetInt64Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, int64Value);
     std::string stringValue = "";
     attribute.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, stringValue);
-    std::vector<uint64_t> uint64ArrayValue = {};
-    attribute.SetUint64ArrayValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, uint64ArrayValue);
-    std::vector<uint32_t> uint32ArrayValue = {};
-    attribute.SetUint32ArrayValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, uint32ArrayValue);
     std::vector<uint16_t> uint16ArrayValue = {};
     attribute.SetUint16ArrayValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, uint16ArrayValue);
     std::vector<uint8_t> uint8ArrayValue = {};
     attribute.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, uint8ArrayValue);
     std::vector<int32_t> int32ArrayValue = {};
     attribute.SetInt32ArrayValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, int32ArrayValue);
-    Attributes attributesValue = Attributes(extraInfo);
-    attribute.SetAttributesValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, attributesValue);
     IAM_LOGI("AttributesTest01 end\n");
 }
 

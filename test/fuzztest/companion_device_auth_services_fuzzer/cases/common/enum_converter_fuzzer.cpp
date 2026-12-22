@@ -19,7 +19,7 @@
 
 #include "fuzzer/FuzzedDataProvider.h"
 
-#include "enum_converter.h"
+#include "companion_device_auth_ffi_util.h"
 #include "fuzz_constants.h"
 #include "fuzz_data_generator.h"
 #include "fuzz_registry.h"

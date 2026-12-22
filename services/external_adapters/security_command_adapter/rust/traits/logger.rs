@@ -22,16 +22,6 @@ pub enum LogLevel {
     ERROR,
 }
 
-impl core::fmt::Display for LogLevel {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            LogLevel::DEBUG => write!(f, "D"),
-            LogLevel::INFO => write!(f, "I"),
-            LogLevel::ERROR => write!(f, "E"),
-        }
-    }
-}
-
 pub trait Logger {
     fn log(&self, level: LogLevel, file_id: u16, line_num: u32, args: crate::Arguments<'_>);
 }
@@ -98,73 +88,7 @@ macro_rules! p {
 }
 
 #[macro_export]
-macro_rules! unwrap_opt_or_return {
-    ($expr:expr) => {
-        match $expr {
-            Some(value) => value,
-            None => {
-                log_e!("Option is None, return");
-                return;
-            },
-        }
-    };
-
-    ($expr:expr, $error_code:expr) => {
-        match $expr {
-            Some(value) => value,
-            None => {
-                log_e!("Option is None, return {:?}", $error_code);
-                return core::result::Result::Err($error_code);
-            },
-        }
-    };
-}
-
-#[macro_export]
-macro_rules! unwrap_or_return {
-    ($expr:expr) => {
-        match $expr {
-            core::result::Result::Ok(value) => value,
-            core::result::Result::Err(err) => {
-                log_e!("Result is Err: {:?}, return", err);
-                return;
-            },
-        }
-    };
-}
-
-#[macro_export]
-macro_rules! unwrap_or_return_val {
-    ($expr:expr) => {
-        match $expr {
-            core::result::Result::Ok(value) => value,
-            core::result::Result::Err(err) => {
-                log_e!("Result is Err: {:?}, return {:?}", err, err);
-                return core::result::Result::Err(err);
-            },
-        }
-    };
-
-    ($expr:expr, $error_code:expr) => {
-        match $expr {
-            core::result::Result::Ok(value) => value,
-            core::result::Result::Err(err) => {
-                log_e!("Result is Err: {:?}, return {:?}", err, $error_code);
-                return core::result::Result::Err($error_code);
-            },
-        }
-    };
-}
-
-#[macro_export]
 macro_rules! ensure_or_return_val {
-    ($expr1:expr) => {{
-        if !$expr1 {
-            log_e!("Assertion failed: {} (value: {:?})", stringify!($expr1), $expr1);
-            return;
-        }
-    }};
-
     ($expr1:expr, $return_val:expr) => {{
         if !$expr1 {
             log_e!("Assertion failed: {} (value: {:?}), return {:?}", stringify!($expr1), $expr1, $return_val);

@@ -52,16 +52,8 @@ taihe_shared_library("companiondeviceauth_ani") {
     "src/ohos.userIAM.companionDeviceAuth.impl.cpp",
   ]
   external_deps = [
-    "ability_base:want",
-    "ability_runtime:ability_context_native",
-    "ability_runtime:ability_manager",
-    "ability_runtime:abilitykit_native",
-    "ability_runtime:ani_base_context",
-    "ability_runtime:app_context",
-    "ability_runtime:ui_extension",
     "access_token:libaccesstoken_sdk",
     "access_token:libtokenid_sdk",
-    "ace_engine:ace_uicontent",
     "bounds_checking_function:libsec_shared",
     "c_utils:utils",
     "hilog:libhilog",
@@ -75,6 +67,7 @@ taihe_shared_library("companiondeviceauth_ani") {
 
   deps = [
     ":companion_device_auth_taihe",
+    "${companion_device_auth_path}/frameworks/common:companion_device_auth_binding_helper",
     "${companion_device_auth_path}/frameworks/native/client:companion_device_auth_client",
   ]
   taihe_generated_file_path = "$taihe_generated_file_path"

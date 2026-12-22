@@ -58,12 +58,12 @@ constexpr StageId DONE_ISSUE_TOKEN_REPLY = 4;
 namespace HostAddCompanionStages {
 constexpr StageId WAIT_DEVICE_SELECT = 1;
 constexpr StageId DONE_DEVICE_SELECT = 2;
-constexpr StageId WAIT_INIT_KEY_NEG_REPLY = 3;
-constexpr StageId DONE_INIT_KEY_NEG_REPLY = 4;
-constexpr StageId WAIT_BEGIN_ADD_BINDING_REPLY = 5;
-constexpr StageId DONE_BEGIN_ADD_BINDING_REPLY = 6;
-constexpr StageId WAIT_END_ADD_BINDING_REPLY = 7;
-constexpr StageId DONE_END_ADD_BINDING_REPLY = 8;
+constexpr StageId WAIT_INIT_KEY_NEGOTIATION_REPLY = 3;
+constexpr StageId DONE_INIT_KEY_NEGOTIATION_REPLY = 4;
+constexpr StageId WAIT_BEGIN_ADD_HOST_BINDING_REPLY = 5;
+constexpr StageId DONE_BEGIN_ADD_HOST_BINDING_REPLY = 6;
+constexpr StageId WAIT_END_ADD_HOST_BINDING_REPLY = 7;
+constexpr StageId DONE_END_ADD_HOST_BINDING_REPLY = 8;
 } // namespace HostAddCompanionStages
 
 namespace HostRemoveHostBindingStages {
@@ -96,10 +96,10 @@ constexpr StageId DONE_ISSUE_TOKEN = 2;
 } // namespace CompanionIssueTokenStages
 
 namespace CompanionAddCompanionStages {
-constexpr StageId WAIT_BEGIN_BINDING = 1;
-constexpr StageId DONE_BEGIN_BINDING = 2;
-constexpr StageId WAIT_END_BINDING = 3;
-constexpr StageId DONE_END_BINDING = 4;
+constexpr StageId WAIT_BEGIN_ADD_HOST_BINDING = 1;
+constexpr StageId DONE_BEGIN_ADD_HOST_BINDING = 2;
+constexpr StageId WAIT_END_ADD_HOST_BINDING = 3;
+constexpr StageId DONE_END_ADD_HOST_BINDING = 4;
 } // namespace CompanionAddCompanionStages
 
 namespace CompanionRevokeTokenStages {

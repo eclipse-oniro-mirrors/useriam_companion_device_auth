@@ -30,28 +30,28 @@ namespace CompanionDeviceAuth {
 struct PreIssueTokenRequest {
     DeviceKey hostDeviceKey {};
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
     std::optional<BindingSignatureProof> bindingSignatureProof;
 };
 
 // Companion -> Host
 struct PreIssueTokenReply {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Host -> Companion
 struct IssueTokenRequest {
     DeviceKey hostDeviceKey {};
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
     std::optional<BindingSignatureProof> bindingSignatureProof;
 };
 
 // Companion -> Host
 struct IssueTokenReply {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 void EncodePreIssueTokenRequest(const PreIssueTokenRequest &request, Attributes &attributes);

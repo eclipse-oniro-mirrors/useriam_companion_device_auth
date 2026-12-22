@@ -199,7 +199,7 @@ HWTEST_F(HostDelegateAuthRequestTest, OnConnected_001, TestSize.Level0)
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, MessageType::REQUEST_ABORTED, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -214,7 +214,7 @@ HWTEST_F(HostDelegateAuthRequestTest, OnConnected_001, TestSize.Level0)
     request->OnConnected();
 }
 
-HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_001, TestSize.Level0)
+HWTEST_F(HostDelegateAuthRequestTest, SendStartDelegateAuth_001, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -239,7 +239,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_001, TestSize.Level0
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, MessageType::REQUEST_ABORTED, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -255,7 +255,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_001, TestSize.Level0
     EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
 }
 
-HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_002, TestSize.Level0)
+HWTEST_F(HostDelegateAuthRequestTest, SendStartDelegateAuth_002, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -280,7 +280,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_002, TestSize.Level0
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, MessageType::REQUEST_ABORTED, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -297,7 +297,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_002, TestSize.Level0
     EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
 }
 
-HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_003, TestSize.Level0)
+HWTEST_F(HostDelegateAuthRequestTest, SendStartDelegateAuth_003, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -323,7 +323,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HostBeginDelegateAuth_003, TestSize.Level0
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, MessageType::REQUEST_ABORTED, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -360,7 +360,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleStartDelegateAuthReply_001, TestSize
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, MessageType::REQUEST_ABORTED, _))
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -480,17 +480,17 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_001, TestSize
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .extraInfo = { 5, 6, 7, 8 } };
+    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .secMessage = { 5, 6, 7, 8 } };
     Attributes req;
     EncodeSendDelegateAuthResultRequest(resultRequest, req);
 
     HostEndDelegateAuthOutput output = {};
-    output.fwkMsg = { 9, 10, 11 };
+    output.fwkResultMessage = { 9, 10, 11 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(output), Return(ResultCode::SUCCESS)));
 
-    std::vector<uint8_t> fwkMsg;
-    ResultCode result = request->HandleSendDelegateAuthResult(req, fwkMsg);
+    std::vector<uint8_t> fwkResultMessage;
+    ResultCode result = request->HandleSendDelegateAuthResult(req, fwkResultMessage);
 
     EXPECT_EQ(result, ResultCode::SUCCESS);
 }
@@ -521,8 +521,8 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_002, TestSize
 
     Attributes badRequest;
 
-    std::vector<uint8_t> fwkMsg;
-    ResultCode result = request->HandleSendDelegateAuthResult(badRequest, fwkMsg);
+    std::vector<uint8_t> fwkResultMessage;
+    ResultCode result = request->HandleSendDelegateAuthResult(badRequest, fwkResultMessage);
 
     EXPECT_NE(result, ResultCode::SUCCESS);
 }
@@ -548,21 +548,25 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_003, TestSize
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetRequestManager(), Remove(_)).Times(AnyNumber());
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .extraInfo = { 5, 6, 7, 8 } };
+    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .secMessage = { 5, 6, 7, 8 } };
     Attributes req;
     EncodeSendDelegateAuthResultRequest(resultRequest, req);
 
+    request->needCancelDelegateAuth_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    std::vector<uint8_t> fwkMsg;
-    ResultCode result = request->HandleSendDelegateAuthResult(req, fwkMsg);
-
-    EXPECT_EQ(result, ResultCode::GENERAL_ERROR);
+    OnMessageReply reply = [](const Attributes &message) {
+        int32_t result = 0;
+        EXPECT_TRUE(message.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result));
+        EXPECT_EQ(result, static_cast<int32_t>(ResultCode::GENERAL_ERROR));
+    };
+    request->HandleSendDelegateAuthResultMessage(req, reply);
 }
 
 HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_004, TestSize.Level0)
@@ -572,7 +576,11 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_004, TestSize
 
     AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
         AUTH_INTENTION };
-    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    auto callback = [callbackResult](ResultCode code, const std::vector<uint8_t> &message) {
+        *callbackResult = code;
+        EXPECT_TRUE(message.empty());
+    };
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     EXPECT_CALL(guard.GetCompanionManager(), IsCapabilitySupported(_, Capability::DELEGATE_AUTH))
@@ -586,23 +594,26 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResult_004, TestSize
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetRequestManager(), Remove(_)).Times(AnyNumber());
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ErrorGuard errorGuard([](ResultCode) {});
-    EXPECT_TRUE(request->OnStart(errorGuard));
+    ASSERT_TRUE(request->OnStart(errorGuard));
+    request->needCancelDelegateAuth_ = true;
 
-    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::GENERAL_ERROR, .extraInfo = { 5, 6, 7, 8 } };
+    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::CANCELED, .secMessage = {} };
     Attributes req;
     EncodeSendDelegateAuthResultRequest(resultRequest, req);
+    int32_t result = static_cast<int32_t>(ResultCode::SUCCESS);
+    OnMessageReply onMessageReply = [&result](const Attributes &reply) {
+        EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result));
+    };
+    request->HandleSendDelegateAuthResultMessage(req, onMessageReply);
 
-    HostEndDelegateAuthOutput output = {};
-    EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _))
-        .WillOnce(DoAll(SetArgReferee<1>(output), Return(ResultCode::SUCCESS)));
-
-    std::vector<uint8_t> fwkMsg;
-    ResultCode result = request->HandleSendDelegateAuthResult(req, fwkMsg);
-
-    EXPECT_EQ(result, ResultCode::GENERAL_ERROR);
+    EXPECT_EQ(result, static_cast<int32_t>(ResultCode::CANCELED));
+    EXPECT_FALSE(request->needCancelDelegateAuth_);
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_EQ(*callbackResult, ResultCode::CANCELED);
 }
 
 HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResultMessage_001, TestSize.Level0)
@@ -626,12 +637,12 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResultMessage_001, T
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetRequestManager(), Remove(_)).Times(AnyNumber());
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .extraInfo = { 5, 6, 7, 8 } };
+    SendDelegateAuthResultRequest resultRequest = { .result = ResultCode::SUCCESS, .secMessage = { 5, 6, 7, 8 } };
     Attributes req;
     EncodeSendDelegateAuthResultRequest(resultRequest, req);
 
@@ -671,7 +682,7 @@ HWTEST_F(HostDelegateAuthRequestTest, HandleSendDelegateAuthResultMessage_002, T
         .WillOnce(Return(ByMove(MakeSubscription())));
     EXPECT_CALL(guard.GetRequestManager(), Remove(_)).Times(AnyNumber());
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), CloseConnection(_, _)).Times(AnyNumber());
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(AnyNumber());
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(AnyNumber());
 
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
@@ -706,7 +717,7 @@ HWTEST_F(HostDelegateAuthRequestTest, CompleteWithError_001, TestSize.Level0)
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
     request->needCancelDelegateAuth_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     request->CompleteWithError(ResultCode::GENERAL_ERROR);
 
@@ -727,7 +738,7 @@ HWTEST_F(HostDelegateAuthRequestTest, CompleteWithError_002, TestSize.Level0)
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
     request->needCancelDelegateAuth_ = false;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(0);
 
     request->CompleteWithError(ResultCode::GENERAL_ERROR);
 
@@ -746,7 +757,7 @@ HWTEST_F(HostDelegateAuthRequestTest, CompleteWithError_003, TestSize.Level0)
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
     request->needCancelDelegateAuth_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelDelegateAuth(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -759,23 +770,23 @@ HWTEST_F(HostDelegateAuthRequestTest, CompleteWithSuccess_001, TestSize.Level0)
         AUTH_INTENTION };
     auto callbackCalled = std::make_shared<bool>(false);
     auto callbackResult = std::make_shared<ResultCode>(ResultCode::GENERAL_ERROR);
-    auto callbackFwkMsg = std::make_shared<std::vector<uint8_t>>();
-    auto callback = [&callbackCalled, &callbackResult, &callbackFwkMsg](ResultCode result,
-                        const std::vector<uint8_t> &fwkMsg) {
+    auto callbackFwkMessage = std::make_shared<std::vector<uint8_t>>();
+    auto callback = [&callbackCalled, &callbackResult, &callbackFwkMessage](ResultCode result,
+                        const std::vector<uint8_t> &fwkResultMessage) {
         *callbackCalled = true;
         *callbackResult = result;
-        *callbackFwkMsg = fwkMsg;
+        *callbackFwkMessage = fwkResultMessage;
     };
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
-    std::vector<uint8_t> testFwkMsg = { 1, 2, 3 };
-    request->CompleteWithSuccess(testFwkMsg);
+    std::vector<uint8_t> testFwkMessage = { 1, 2, 3 };
+    request->CompleteWithSuccess(testFwkMessage);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*callbackCalled);
     EXPECT_EQ(*callbackResult, ResultCode::SUCCESS);
-    EXPECT_EQ(*callbackFwkMsg, testFwkMsg);
+    EXPECT_EQ(*callbackFwkMessage, testFwkMessage);
 }
 
 HWTEST_F(HostDelegateAuthRequestTest, GetWeakPtr_001, TestSize.Level0)
@@ -831,7 +842,7 @@ HWTEST_F(HostDelegateAuthRequestTest, ShouldCancelOnNewRequest_001, TestSize.Lev
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -846,13 +857,13 @@ HWTEST_F(HostDelegateAuthRequestTest, ShouldCancelOnNewRequest_002, TestSize.Lev
 
     // Different device (nullopt) should not preempt
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_DELEGATE_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 
     // Same device should preempt
     auto newRequest2 = std::make_shared<MockIRequest>(RequestType::HOST_DELEGATE_AUTH_REQUEST);
     newRequest2->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
-    result = request->ShouldCancelOnNewRequest(*newRequest2, 0);
+    result = request->ShouldCancelOnNewRequest(*newRequest2);
     EXPECT_TRUE(result);
 }
 
@@ -866,7 +877,7 @@ HWTEST_F(HostDelegateAuthRequestTest, ShouldCancelOnNewRequest_003, TestSize.Lev
     auto request = std::make_shared<HostDelegateAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

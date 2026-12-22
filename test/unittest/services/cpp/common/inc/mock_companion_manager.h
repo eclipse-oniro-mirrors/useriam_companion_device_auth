@@ -40,20 +40,20 @@ public:
         (OnCompanionDeviceStatusChange && callback), (override));
     MOCK_METHOD(void, UnsubscribeCompanionDeviceStatusChange, (SubscribeId subscriptionId), (override));
     MOCK_METHOD(ResultCode, BeginAddCompanion,
-        (const BeginAddCompanionParams &params, std::vector<uint8_t> &outAddHostBindingRequest,
+        (const HostBeginAddCompanionInput &input, std::vector<uint8_t> &beginAddHostBindingReplySecMessage,
             std::vector<SelectedAlgorithms> &selectedAlgorithmsList),
         (override));
-    MOCK_METHOD(ResultCode, EndAddCompanion, (const EndAddCompanionInput &input, EndAddCompanionOutput &output),
+    MOCK_METHOD(ResultCode, EndAddCompanion, (const HostEndAddCompanionInput &input, HostEndAddCompanionOutput &output),
         (override));
     MOCK_METHOD(ResultCode, RemoveCompanion,
         (TemplateId templateId, bool removeHostBinding, ConnectionMode connectionMode), (override));
     MOCK_METHOD(ResultCode, UpdateCompanionEnabledBusinessIds,
         (TemplateId templateId, const std::vector<BusinessId> &enabledBusinessIds), (override));
-    MOCK_METHOD(bool, SetCompanionTokenAuthAtl, (TemplateId templateId, std::optional<Atl> atl, bool forEnrollment),
+    MOCK_METHOD(bool, SetCompanionTokenAuthAtl, (TemplateId templateId, std::optional<Atl> atl, bool forAddCompanion),
         (override));
     MOCK_METHOD(void, StartIssueTokenRequests,
         (const std::vector<TemplateId> &templateIds, uint32_t lockStateAuthTypeValue,
-            const std::vector<uint8_t> &fwkUnlockMsg),
+            const std::vector<uint8_t> &fwkUnlockMessage),
         (override));
     MOCK_METHOD(bool, IsCapabilitySupported, (TemplateId templateId, Capability capability), (override));
     MOCK_METHOD(void, NotifyCompanionStatusChange, (), (override));

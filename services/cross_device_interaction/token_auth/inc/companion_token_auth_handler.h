@@ -36,7 +36,7 @@ protected:
 private:
     ResultCode ProcessTokenAuth(const TokenAuthRequest &tokenRequest, const HostBindingStatus &hostBindingStatus,
         const BindingSignatureProof &bindingSignatureProof, Attributes &reply);
-    bool CheckLocalDeviceStatus(const std::string &connectionName, int32_t companionUserId,
+    bool IsTargetUserActiveAndAuthMaintainActive(const std::string &connectionName, int32_t companionUserId,
         const InteractionDesc &desc);
 };
 } // namespace CompanionDeviceAuth

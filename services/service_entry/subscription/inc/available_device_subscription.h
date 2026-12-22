@@ -42,15 +42,14 @@ public:
     ~AvailableDeviceSubscription();
 
     UserId GetUserId() const;
-    std::weak_ptr<AvailableDeviceSubscription> GetWeakPtr() override;
     void OnCallbackAdded(const sptr<IIpcAvailableDeviceStatusCallback> &callback) override;
-    void OnCallbackRemoteDied(const sptr<IIpcAvailableDeviceStatusCallback> &callback) override;
 
 private:
     AvailableDeviceSubscription(UserId userId, std::weak_ptr<SubscriptionManager> subscriptionManager);
     bool Initialize();
     void HandleDeviceStatusChange();
-    bool MatchesRegisteredCompanion(const UserKey &activeUserKey, const DeviceStatus &deviceStatus) const;
+    bool MatchesRegisteredCompanion(const UserKey &activeUserKey,
+        const std::vector<CompanionStatus> &companionStatusList, const DeviceStatus &deviceStatus) const;
 
     UserId userId_;
     std::weak_ptr<SubscriptionManager> subscriptionManager_;

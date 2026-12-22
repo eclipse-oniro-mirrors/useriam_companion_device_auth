@@ -36,8 +36,8 @@
 #include "sa_manager_adapter.h"
 #include "security_command_adapter.h"
 #include "service_common.h"
-#include "soft_bus_adapter.h"
 #include "soft_bus_adapter_manager.h"
+#include "soft_bus_socket_adapter.h"
 #include "subscription.h"
 #include "system_param_manager.h"
 #include "system_settings_manager.h"
@@ -67,13 +67,13 @@ private:
     FuzzedDataProvider &fuzzData_ [[maybe_unused]];
 };
 
-class MockSoftBusAdapter : public ISoftBusAdapter {
+class MockSoftBusAdapter : public ISoftBusSocketAdapter {
 public:
     explicit MockSoftBusAdapter(FuzzedDataProvider &fuzzData) : fuzzData_(fuzzData)
     {
     }
 
-    void RegisterCallback(const std::shared_ptr<ISoftBusSocketCallback> &callback) override
+    void RegisterCallback(const std::weak_ptr<ISoftBusSocketCallback> &callback) override
     {
         (void)callback;
     }
@@ -379,7 +379,7 @@ public:
         return std::make_unique<Subscription>([] {});
     }
 
-    UserKey GetUnlockedActiveUserkey() const override
+    UserKey GetUnlockedActiveUserKey() const override
     {
         return UserKey { GetActiveUserId(), INVALID_SUB_PROFILE_ID };
     }

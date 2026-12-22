@@ -49,9 +49,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostAddCompanionRequest
     if (fuzzData.ConsumeBool()) {
         newPeerDevice = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t subsequentSameTypeCount = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newRequestType, newPeerDevice);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, subsequentSameTypeCount);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostAddCompanionRequest> &request, FuzzedDataProvider &fuzzData)
@@ -138,23 +137,23 @@ static void FuzzBeginAddCompanion(std::shared_ptr<HostAddCompanionRequest> &requ
 {
     InitKeyNegotiationReply reply;
     reply.result = GenerateFuzzResultCode(fuzzData);
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    std::vector<uint8_t> addHostBindingRequest =
+    std::vector<uint8_t> beginAddHostBindingRequestSecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     ErrorGuard errorGuard([](ResultCode result) { (void)result; });
-    request->BeginAddCompanion(reply, addHostBindingRequest, errorGuard);
+    request->BeginAddCompanion(reply, beginAddHostBindingRequestSecMessage, errorGuard);
 }
 
 static void FuzzEndAddCompanion(std::shared_ptr<HostAddCompanionRequest> &request, FuzzedDataProvider &fuzzData)
 {
     BeginAddHostBindingReply reply;
     reply.result = GenerateFuzzResultCode(fuzzData);
-    reply.extraInfo =
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkResultMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    request->EndAddCompanion(reply, fwkMsg);
+    request->EndAddCompanion(reply, fwkResultMessage);
 }
 
 static const HostAddCompanionRequestFuzzFunction g_fuzzFuncs[] = {
@@ -180,7 +179,7 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostAddComp
 void FuzzHostAddCompanionRequest(FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     uint32_t tokenId = fuzzData.ConsumeIntegral<uint32_t>();
     std::string additionalInfo = fuzzData.ConsumeRandomLengthString(FUZZ_MAX_MESSAGE_LENGTH);
@@ -191,7 +190,7 @@ void FuzzHostAddCompanionRequest(FuzzedDataProvider &fuzzData)
     };
 
     auto request =
-        std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMsg, tokenId, additionalInfo, std::move(callback));
+        std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMessage, tokenId, additionalInfo, std::move(callback));
     if (!request) {
         return;
     }

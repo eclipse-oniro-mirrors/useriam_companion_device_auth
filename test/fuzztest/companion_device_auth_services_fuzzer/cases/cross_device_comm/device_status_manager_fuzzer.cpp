@@ -106,7 +106,8 @@ static void FuzzHandleSyncResult(std::shared_ptr<DeviceStatusManager> &mgr, Fuzz
     syncStatus.needSync = fuzzData.ConsumeBool();
     // Randomly decide whether to add protocols (to test empty protocol list scenario)
     if (fuzzData.ConsumeBool()) {
-        syncStatus.companionCapabilityList.push_back(static_cast<Capability>(fuzzData.ConsumeIntegral<uint8_t>()));
+        syncStatus.selectedCompanionCapabilityList.push_back(
+            static_cast<Capability>(fuzzData.ConsumeIntegral<uint8_t>()));
         syncStatus.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint8_t>());
         syncStatus.deviceUserName = GenerateFuzzString(fuzzData, TEST_VAL64);
         syncStatus.maxAuthTrustLevel = static_cast<int32_t>(fuzzData.ConsumeIntegral<uint32_t>());
@@ -242,12 +243,12 @@ void FuzzDeviceStatusManager(FuzzedDataProvider &fuzzData)
         return;
     }
 
-    auto connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto connectionMgr = ConnectionManager::Create(channelMgr);
     if (!connectionMgr) {
         return;
     }
 
-    auto mgr = DeviceStatusManager::Create({ BusinessId::DEFAULT }, connectionMgr, channelMgr, localDeviceStatusMgr);
+    auto mgr = DeviceStatusManager::Create({ BusinessId::DEFAULT }, connectionMgr, channelMgr);
     if (!mgr) {
         return;
     }

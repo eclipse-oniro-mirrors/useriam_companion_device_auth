@@ -16,8 +16,6 @@
 #ifndef IPC_DEVICE_SELECT_CALLBACK_SERVICE_H
 #define IPC_DEVICE_SELECT_CALLBACK_SERVICE_H
 
-#include <mutex>
-
 #include "companion_device_auth_types.h"
 #include "idevice_select_callback.h"
 #include "ipc_device_select_callback_stub.h"
@@ -37,7 +35,6 @@ public:
 
 private:
     std::shared_ptr<IDeviceSelectCallback> callback_ { nullptr };
-    std::recursive_mutex mutex_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

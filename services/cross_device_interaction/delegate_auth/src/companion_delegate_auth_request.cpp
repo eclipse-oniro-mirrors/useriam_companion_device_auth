@@ -22,8 +22,8 @@
 
 #include "adapter_manager.h"
 #include "common_message.h"
+#include "companion_device_auth_ffi_util.h"
 #include "delegate_auth_message.h"
-#include "enum_converter.h"
 #include "error_guard.h"
 #include "host_binding_manager.h"
 #include "request_stages.h"
@@ -42,7 +42,7 @@ namespace CompanionDeviceAuth {
 CompanionDelegateAuthRequest::CompanionDelegateAuthRequest(const CompanionDelegateAuthParams &params)
     : InboundRequest(RequestType::COMPANION_DELEGATE_AUTH_REQUEST, params.connectionName, params.hostDeviceKey),
       companionUserKey_(params.companionUserKey),
-      startDelegateAuthRequest_(params.startDelegateAuthRequest),
+      startDelegateAuthRequestSecMessage_(params.startDelegateAuthRequestSecMessage),
       delegateAuthParam_(params.delegateAuthParam),
       bindingSignatureProof_(params.bindingSignatureProof)
 {
@@ -84,24 +84,24 @@ bool CompanionDelegateAuthRequest::OnStart(ErrorGuard &errorGuard)
     secureProtocolId_ = GetCrossDeviceCommManager().CompanionGetSecureProtocolId();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), secureProtocolId_ != SecureProtocolId::INVALID, false);
 
-    bool ret = CompanionBeginDelegateAuth();
+    bool ret = StartUserAuth();
     if (!ret) {
         return false;
     }
     return true;
 }
 
-bool CompanionDelegateAuthRequest::CompanionBeginDelegateAuth()
+bool CompanionDelegateAuthRequest::StartUserAuth()
 {
     IAM_LOGI("%{public}s start", GetDescription());
     auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), false);
 
-    bool bindingResolved = ResolveBinding();
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), bindingResolved, false);
+    bool hostBindingResolved = ResolveHostBinding();
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), hostBindingResolved, false);
     uint64_t challenge = 0;
     Atl atl = 0;
-    bool ret = SecurityAgentBeginDelegateAuth(challenge, atl);
+    bool ret = CallCompanionBeginDelegateAuth(challenge, atl);
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), ret, false);
     if (!IsValidAtl(atl)) {
         IAM_LOGE("%{public}s invalid atl %{public}d from delegate auth begin", GetDescription(), atl);
@@ -134,13 +134,13 @@ bool CompanionDelegateAuthRequest::CompanionBeginDelegateAuth()
     return true;
 }
 
-CompanionDelegateAuthBeginInput CompanionDelegateAuthRequest::BuildCompanionDelegateAuthBeginInput()
+CompanionBeginDelegateAuthInput CompanionDelegateAuthRequest::BuildCompanionBeginDelegateAuthInput()
 {
-    CompanionDelegateAuthBeginInput input = {};
+    CompanionBeginDelegateAuthInput input = {};
     input.requestId = GetRequestId();
     input.bindingId = bindingId_;
     input.secureProtocolId = secureProtocolId_;
-    input.startDelegateAuthRequest = startDelegateAuthRequest_;
+    input.secMessage = startDelegateAuthRequestSecMessage_;
     input.bindingSignatureProof = std::move(bindingSignatureProof_);
     return input;
 }
@@ -152,7 +152,7 @@ std::optional<BindingId> CompanionDelegateAuthRequest::QueryBindingIdFromHostBin
     return hostBindingStatus->bindingId;
 }
 
-bool CompanionDelegateAuthRequest::ResolveBinding()
+bool CompanionDelegateAuthRequest::ResolveHostBinding()
 {
     auto bindingIdOpt = QueryBindingIdFromHostBinding();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), bindingIdOpt.has_value(), false);
@@ -162,10 +162,10 @@ bool CompanionDelegateAuthRequest::ResolveBinding()
     return true;
 }
 
-bool CompanionDelegateAuthRequest::SecurityAgentBeginDelegateAuth(uint64_t &challenge, Atl &atl)
+bool CompanionDelegateAuthRequest::CallCompanionBeginDelegateAuth(uint64_t &challenge, Atl &atl)
 {
-    CompanionDelegateAuthBeginOutput output = {};
-    ResultCode ret = GetSecurityAgent().CompanionBeginDelegateAuth(BuildCompanionDelegateAuthBeginInput(), output);
+    CompanionBeginDelegateAuthOutput output = {};
+    ResultCode ret = GetSecurityAgent().CompanionBeginDelegateAuth(BuildCompanionBeginDelegateAuthInput(), output);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s CompanionBeginDelegateAuth failed ret=%{public}d", GetDescription(), ret);
         return false;
@@ -176,7 +176,8 @@ bool CompanionDelegateAuthRequest::SecurityAgentBeginDelegateAuth(uint64_t &chal
     return true;
 }
 
-void CompanionDelegateAuthRequest::HandleDelegateAuthResult(ResultCode resultCode, const std::vector<uint8_t> &token)
+void CompanionDelegateAuthRequest::HandleDelegateAuthResult(ResultCode resultCode,
+    const std::vector<uint8_t> &authToken)
 {
     eventCollector_.ExitWait(CompanionDelegateAuthStages::DONE_USER_AUTH);
     LogTraceGuard guard;
@@ -189,8 +190,8 @@ void CompanionDelegateAuthRequest::HandleDelegateAuthResult(ResultCode resultCod
     IAM_LOGI("%{public}s start", GetDescription());
     contextId_.reset();
 
-    CompanionDelegateAuthEndOutput output = {};
-    ResultCode endRet = SecurityAgentEndDelegateAuth(resultCode, token, output);
+    CompanionEndDelegateAuthOutput output = {};
+    ResultCode endRet = CallCompanionEndDelegateAuth(resultCode, authToken, output);
     if (endRet == ResultCode::SUCCESS && resultCode == ResultCode::SUCCESS) {
         eventCollector_.SetSuccessAuthType(output.authType);
         eventCollector_.SetAtl(output.atl);
@@ -199,7 +200,7 @@ void CompanionDelegateAuthRequest::HandleDelegateAuthResult(ResultCode resultCod
         resultCode = endRet;
     }
 
-    bool sendResult = SendDelegateAuthResult(resultCode, output.delegateAuthResult);
+    bool sendResult = SendDelegateAuthResult(resultCode, output.secMessage);
     if (!sendResult) {
         IAM_LOGE("%{public}s SendDelegateAuthResult failed", GetDescription());
         errorGuard.UpdateErrorCode(ResultCode::COMMUNICATION_ERROR);
@@ -209,9 +210,10 @@ void CompanionDelegateAuthRequest::HandleDelegateAuthResult(ResultCode resultCod
 }
 
 bool CompanionDelegateAuthRequest::SendDelegateAuthResult(ResultCode resultCode,
-    const std::vector<uint8_t> &delegateAuthResult)
+    const std::vector<uint8_t> &sendDelegateAuthResultRequestSecMessage)
 {
-    SendDelegateAuthResultRequest requestMsg = { .result = resultCode, .extraInfo = delegateAuthResult };
+    SendDelegateAuthResultRequest requestMsg = { .result = resultCode,
+        .secMessage = sendDelegateAuthResultRequestSecMessage };
     Attributes request = {};
     EncodeSendDelegateAuthResultRequest(requestMsg, request);
     eventCollector_.EnterWait(CompanionDelegateAuthStages::WAIT_SEND_RESULT_REPLY);
@@ -230,18 +232,19 @@ bool CompanionDelegateAuthRequest::SendDelegateAuthResult(ResultCode resultCode,
     return true;
 }
 
-ResultCode CompanionDelegateAuthRequest::SecurityAgentEndDelegateAuth(ResultCode resultCode,
-    const std::vector<uint8_t> &authToken, CompanionDelegateAuthEndOutput &output)
+ResultCode CompanionDelegateAuthRequest::CallCompanionEndDelegateAuth(ResultCode resultCode,
+    const std::vector<uint8_t> &authToken, CompanionEndDelegateAuthOutput &output)
 {
     IAM_LOGI("%{public}s result=%{public}d", GetDescription(), resultCode);
 
-    CompanionDelegateAuthEndInput input = {};
+    CompanionEndDelegateAuthInput input = {};
     input.requestId = GetRequestId();
     input.resultCode = resultCode;
     input.authToken = authToken;
     ResultCode ret = GetSecurityAgent().CompanionEndDelegateAuth(input, output);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s CompanionEndDelegateAuth failed ret=%{public}d", GetDescription(), ret);
+        return ret;
     }
     needEndDelegateAuth_ = false;
     return ret;
@@ -275,9 +278,7 @@ void CompanionDelegateAuthRequest::CompleteWithError(ResultCode result)
         return;
     }
     IAM_LOGI("%{public}s complete with error: %{public}d", GetDescription(), result);
-    if (!resultSent_) {
-        SendRequestAborted(ResultCode::GENERAL_ERROR, "delegate auth failed before completion");
-    }
+    NotifyFailure(result, "delegate auth failed before completion");
     eventCollector_.Report(result);
     if (contextId_.has_value()) {
         IAM_LOGI("%{public}s delegate auth not completed, cancelling", GetDescription());
@@ -288,11 +289,10 @@ void CompanionDelegateAuthRequest::CompleteWithError(ResultCode result)
         contextId_.reset();
     }
     if (needEndDelegateAuth_) {
-        IAM_LOGI("%{public}s security agent begin was started, calling End for cleanup", GetDescription());
-        CompanionDelegateAuthEndOutput output = {};
-        ResultCode endRet = SecurityAgentEndDelegateAuth(result, {}, output);
-        if (endRet != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s SecurityAgentEndDelegateAuth failed", GetDescription());
+        IAM_LOGI("%{public}s security agent begin was started, cancelling request context", GetDescription());
+        ResultCode cancelRet = GetSecurityAgent().CancelRequest({ GetRequestId() });
+        if (cancelRet != ResultCode::SUCCESS) {
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), cancelRet);
         }
     }
     Destroy();
@@ -304,8 +304,7 @@ void CompanionDelegateAuthRequest::CompleteWithSuccess()
         return;
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t CompanionDelegateAuthRequest::GetMaxConcurrency() const
@@ -313,18 +312,12 @@ uint32_t CompanionDelegateAuthRequest::GetMaxConcurrency() const
     return 1; // Spec: max 1 concurrent CompanionDelegateAuthRequest
 }
 
-bool CompanionDelegateAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool CompanionDelegateAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new CompanionDelegateAuthRequest to same device preempts existing one
-    if (newRequest.GetRequestType() == RequestType::COMPANION_DELEGATE_AUTH_REQUEST) {
-        auto currentPeerDevice = GetPeerDeviceKey();
-        auto newPeerDevice = newRequest.GetPeerDeviceKey();
-        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
-            currentPeerDevice.value() == newPeerDevice.value()) {
-            IAM_LOGI("%{public}s: preempted by new CompanionDelegateAuth from same device", GetDescription());
-            return true;
-        }
+    if (newRequest.GetRequestType() == RequestType::COMPANION_DELEGATE_AUTH_REQUEST && IsSamePeerDevice(newRequest)) {
+        IAM_LOGI("%{public}s: preempted by new CompanionDelegateAuth from same device", GetDescription());
+        return true;
     }
 
     return false;

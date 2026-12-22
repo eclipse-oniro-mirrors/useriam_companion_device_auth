@@ -22,7 +22,6 @@
 
 #include "irequest.h"
 #include "request_manager.h"
-#include "task_runner_manager.h"
 
 namespace OHOS {
 namespace UserIam {

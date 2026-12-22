@@ -23,6 +23,7 @@
 #include "iam_logger.h"
 #include "iam_para2str.h"
 
+#include "cda_scope_guard.h"
 #include "companion_manager.h"
 #include "cross_device_comm_manager.h"
 #include "host_binding_manager.h"
@@ -56,16 +57,16 @@ HostBindingStatus BuildHostBindingStatus(const PersistedHostBindingStatus &persi
 
 std::shared_ptr<HostBinding> HostBinding::Create(const PersistedHostBindingStatus &persistedStatus)
 {
-    auto binding = std::shared_ptr<HostBinding>(new (std::nothrow) HostBinding(persistedStatus));
-    ENSURE_OR_RETURN_VAL(binding != nullptr, nullptr);
+    auto hostBinding = std::shared_ptr<HostBinding>(new (std::nothrow) HostBinding(persistedStatus));
+    ENSURE_OR_RETURN_VAL(hostBinding != nullptr, nullptr);
 
-    if (!binding->Initialize()) {
-        IAM_LOGE("%{public}s failed to initialize", binding->GetDescription());
+    if (!hostBinding->Initialize()) {
+        IAM_LOGE("%{public}s failed to initialize", hostBinding->GetDescription());
         return nullptr;
     }
 
-    IAM_LOGI("%{public}s created", binding->GetDescription());
-    return binding;
+    IAM_LOGI("%{public}s created", hostBinding->GetDescription());
+    return hostBinding;
 }
 
 HostBinding::HostBinding(const PersistedHostBindingStatus &persistedStatus)
@@ -203,6 +204,12 @@ void HostBinding::HandleAuthMaintainActiveChanged(bool isActive)
 
     IAM_LOGI("%{public}s auth maintain inactive, scheduling token revoke in %{public}u ms", GetDescription(),
         delayMs.value());
+    ScopeGuard revokeGuard([weakSelf = weak_from_this()]() {
+        auto self = weakSelf.lock();
+        ENSURE_OR_RETURN(self != nullptr);
+        IAM_LOGE("%{public}s failed to register token revoke timer, revoking immediately", self->GetDescription());
+        self->SetTokenValid(false, "auth maintain inactive");
+    });
     authMaintainInactiveTimer_ = RelativeTimer::GetInstance().Register(
         [weakSelf = weak_from_this()]() {
             auto self = weakSelf.lock();
@@ -211,6 +218,8 @@ void HostBinding::HandleAuthMaintainActiveChanged(bool isActive)
             self->SetTokenValid(false, "auth maintain inactive");
         },
         delayMs.value());
+    ENSURE_OR_RETURN_DESC(GetDescription(), authMaintainInactiveTimer_ != nullptr);
+    revokeGuard.Cancel();
 }
 
 void HostBinding::SetTokenValid(bool isTokenValid, const std::string &triggerReason)

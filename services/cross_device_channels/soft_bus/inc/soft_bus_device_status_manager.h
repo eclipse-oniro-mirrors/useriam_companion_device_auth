@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef SOFT_BUS_DEVICE_STATUS_MANAGER_H
-#define SOFT_BUS_DEVICE_STATUS_MANAGER_H
+#ifndef COMPANION_DEVICE_AUTH_SOFT_BUS_DEVICE_STATUS_MANAGER_H
+#define COMPANION_DEVICE_AUTH_SOFT_BUS_DEVICE_STATUS_MANAGER_H
 
 #include <map>
 #include <memory>
@@ -45,7 +45,7 @@ public:
     bool GetAuthMaintainActive() const;
     std::optional<PhysicalDeviceKey> GetLocalPhysicalDeviceKey() const;
 
-    void RefreshDeviceStatus();
+    void RefreshPhysicalDeviceStatus();
     void HandleLocalIsAuthMaintainActiveChange(bool isAuthMaintainActive);
 
 private:
@@ -65,7 +65,7 @@ private:
     void UnregisterDeviceStatusCallback();
 
     bool QueryNodeOsInfo(std::map<std::string, std::string> &osVersionMap);
-    std::vector<DistributedHardware::DmDeviceInfo> QueryTrustedDevices(
+    std::optional<std::vector<DistributedHardware::DmDeviceInfo>> QueryTrustedDevices(
         const std::map<std::string, std::string> &osVersionMap);
     bool ConvertToPhysicalDevices(const std::vector<DistributedHardware::DmDeviceInfo> &deviceList,
         const std::map<std::string, std::string> &osVersionMap, std::vector<PhysicalDeviceStatus> &statuses);
@@ -76,8 +76,8 @@ private:
 
     std::unique_ptr<SaStatusListener> saStatusListener_;
     std::shared_ptr<DistributedHardware::DeviceStatusCallback> dsCallback_;
-    std::map<int32_t, OnPhysicalDeviceStatusChange> physicalDeviceStatusSubscribers_;
-    std::map<int32_t, OnAuthMaintainActiveChange> authMaintainActiveSubscribers_;
+    std::map<SubscribeId, OnPhysicalDeviceStatusChange> physicalDeviceStatusSubscribers_;
+    std::map<SubscribeId, OnAuthMaintainActiveChange> authMaintainActiveSubscribers_;
     std::unique_ptr<Subscription> systemParamSubscription_;
 
     bool dmInitialized_ { false };
@@ -90,4 +90,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFT_BUS_DEVICE_STATUS_MANAGER_H
+#endif // COMPANION_DEVICE_AUTH_SOFT_BUS_DEVICE_STATUS_MANAGER_H

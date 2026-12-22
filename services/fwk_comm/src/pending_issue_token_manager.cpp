@@ -40,7 +40,7 @@ constexpr uint32_t PENDING_ISSUE_TOKEN_TIMEOUT_MS = 10000; // 10 s
 constexpr uint32_t TIMEOUT_CHECK_INTERVAL_MS = 1000;       // 1 s
 } // namespace
 
-void PendingIssueTokenManager::Defer(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &extraInfo)
+void PendingIssueTokenManager::Defer(const FreezeCommand &freezeCommand, const std::vector<uint8_t> &fwkUnlockMessage)
 {
     ENSURE_OR_RETURN(!freezeCommand.templateIdList.empty());
 
@@ -61,7 +61,7 @@ void PendingIssueTokenManager::Defer(const FreezeCommand &freezeCommand, const s
         PendingEntry msg;
         msg.userId = freezeCommand.userId;
         msg.lockStateAuthTypeValue = freezeCommand.lockStateAuthTypeValue;
-        msg.fwkMsg = extraInfo;
+        msg.fwkUnlockMessage = fwkUnlockMessage;
         msg.createTimeMs = createTimeMs.value();
         pendingEntries_[templateId] = std::move(msg);
     }
@@ -98,7 +98,7 @@ void PendingIssueTokenManager::OnCompanionStatusChange(const std::vector<Compani
         auto entry = std::move(it->second);
         pendingEntries_.erase(it);
         GetCompanionManager().StartIssueTokenRequests({ status.templateId }, entry.lockStateAuthTypeValue,
-            entry.fwkMsg);
+            entry.fwkUnlockMessage);
     }
 
     EnsureSubscription();

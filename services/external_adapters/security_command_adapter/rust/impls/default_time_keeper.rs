@@ -45,10 +45,6 @@ impl TimeKeeper for DefaultTimeKeeper {
     fn get_rtc_time(&self) -> Result<u64, ErrorCode> {
         self.get_clock_time(CLOCK_REALTIME)
     }
-
-    fn get_ree_time(&self) -> Result<u64, ErrorCode> {
-        self.get_clock_time(CLOCK_REALTIME)
-    }
 }
 
 impl Default for DefaultTimeKeeper {

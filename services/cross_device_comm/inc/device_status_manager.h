@@ -51,9 +51,8 @@ enum class DeviceReconcilePolicy : int32_t {
 // Remote device status management and subscription mode control
 class DeviceStatusManager : public std::enable_shared_from_this<DeviceStatusManager>, public NoCopyable {
 public:
-    static std::shared_ptr<DeviceStatusManager> Create(const std::vector<BusinessId> &hostSupportBusinessIds,
-        std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr,
-        std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusMgr);
+    static std::shared_ptr<DeviceStatusManager> Create(const std::vector<BusinessId> &hostSupportedBusinessIds,
+        std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr);
 
     ~DeviceStatusManager();
 
@@ -83,9 +82,8 @@ private:
         SyncDemand demand { SyncDemand::NONE };
     };
 
-    DeviceStatusManager(const std::vector<BusinessId> &hostSupportBusinessIds,
-        std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr,
-        std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusMgr);
+    DeviceStatusManager(const std::vector<BusinessId> &hostSupportedBusinessIds,
+        std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr);
 
     bool Initialize();
 
@@ -97,7 +95,7 @@ private:
         OnDeviceSyncResult onResult = nullptr);
     void HandleSyncFailure(DeviceStatusEntry &deviceStatus, const DeviceKey &deviceKey, ResultCode resultCode,
         ErrorGuard &errorGuard);
-    bool NegotiateSyncProtocol(DeviceStatusEntry &deviceStatus, const DeviceKey &deviceKey,
+    bool ResolveSyncProtocolViews(DeviceStatusEntry &deviceStatus, const DeviceKey &deviceKey,
         const SyncDeviceStatus &syncDeviceStatus, ErrorGuard &errorGuard);
     void StartDeviceSync(DeviceStatusEntry &entry, ConnectionMode mode, SyncTriggerReason reason,
         OnDeviceSyncResult &onResult, ErrorGuard &settleGuard);
@@ -125,13 +123,12 @@ private:
     SubscribeMode currentMode_ { SUBSCRIBE_MODE_SUBSCRIBED_ONLY };
     std::optional<SteadyTimeMs> templateStatusSubscribeTimeMs_;
     std::vector<DeviceStatusSubscriptionInfo> subscriptions_;
-    std::vector<BusinessId> hostSupportBusinessIds_;
+    std::vector<BusinessId> hostSupportedBusinessIds_;
 
     std::map<ChannelId, std::unique_ptr<Subscription>> channelSubscriptions_;
 
     std::shared_ptr<ConnectionManager> connectionMgr_;
     std::shared_ptr<ChannelManager> channelMgr_;
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusMgr_;
 };
 
 } // namespace CompanionDeviceAuth

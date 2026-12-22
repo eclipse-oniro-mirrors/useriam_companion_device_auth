@@ -39,7 +39,7 @@ static void FuzzEncodePreObtainTokenRequest(FuzzedDataProvider &fuzzData)
     request.companionDeviceKey.idType = GenerateFuzzDeviceIdType(fuzzData);
     request.companionDeviceKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
     request.companionDeviceKey.deviceUserId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -56,8 +56,8 @@ static void FuzzDecodePreObtainTokenRequest(FuzzedDataProvider &fuzzData)
 static void FuzzEncodePreObtainTokenReply(FuzzedDataProvider &fuzzData)
 {
     PreObtainTokenReply reply;
-    reply.result = fuzzData.ConsumeIntegral<int32_t>();
-    reply.extraInfo =
+    reply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegral<int32_t>());
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -78,7 +78,7 @@ static void FuzzEncodeObtainTokenRequest(FuzzedDataProvider &fuzzData)
     request.companionDeviceKey.idType = GenerateFuzzDeviceIdType(fuzzData);
     request.companionDeviceKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
     request.companionDeviceKey.deviceUserId = fuzzData.ConsumeIntegral<int32_t>();
-    request.extraInfo =
+    request.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;
@@ -95,8 +95,8 @@ static void FuzzDecodeObtainTokenRequest(FuzzedDataProvider &fuzzData)
 static void FuzzEncodeObtainTokenReply(FuzzedDataProvider &fuzzData)
 {
     ObtainTokenReply reply;
-    reply.result = fuzzData.ConsumeIntegral<int32_t>();
-    reply.extraInfo =
+    reply.result = static_cast<ResultCode>(fuzzData.ConsumeIntegral<int32_t>());
+    reply.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
 
     Attributes attr;

@@ -53,12 +53,12 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResultSuccessPropagatesNegotiatedSta
 
     SyncDeviceStatus syncStatus;
     syncStatus.needSync = true;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "tester";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
     // The round payload carries the negotiated protocol (first(host offer ∩ reply list),
     // computed by the sync request); the manager consumes it as the authoritative verdict.
-    syncStatus.selectedProtocolId = static_cast<uint16_t>(ProtocolId::VERSION_1);
+    syncStatus.selectedProtocolId = ProtocolId::VERSION_1;
 
     ctx.manager->HandleSyncResult(deviceKey, 0, SUCCESS, syncStatus);
 
@@ -230,7 +230,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResultFailureMarksEntryAndSkipsNotif
 
     SyncDeviceStatus syncStatus;
     syncStatus.needSync = true;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "tester";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
     ctx.manager->HandleSyncResult(deviceKey, 0, GENERAL_ERROR, syncStatus);
@@ -290,7 +290,7 @@ HWTEST_F(DeviceStatusManagerTest, AttachOrStartDeviceSyncStartsRequestAndHandles
     ctx.manager->AttachOrStartDeviceSync(physicalStatus.physicalDeviceKey, SyncTriggerReason::RESYNC);
     uint64_t attemptId = ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).inProgressAttemptId;
     SyncDeviceStatus syncStatus;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "remote-user";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
     ctx.manager->HandleSyncResult(deviceKey, attemptId, SUCCESS, syncStatus);
@@ -313,22 +313,22 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_IgnoresDeviceUserId, TestSize
     ctx.manager->deviceStatusMap_.emplace(physicalStatus.physicalDeviceKey, std::move(entry));
 
     // HandleSyncResult no longer filters by deviceUserId. The device's userId comes from the
-    // sync response (syncDeviceStatus.deviceUserKey), not from the active user.
+    // sync response (syncDeviceStatus.companionUserKey), not from the active user.
     DeviceKey keyWithDifferentUser = MakeDeviceKey(physicalStatus.physicalDeviceKey);
     keyWithDifferentUser.deviceUserId = activeUserId_ + 1;
 
     int32_t reportedDeviceUserId = activeUserId_ + 1;
     SyncDeviceStatus syncStatus;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "user";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
-    syncStatus.deviceUserKey = UserKey { reportedDeviceUserId, INVALID_SUB_PROFILE_ID };
+    syncStatus.companionUserKey = UserKey { reportedDeviceUserId, INVALID_SUB_PROFILE_ID };
 
     ASSERT_NO_THROW(ctx.manager->HandleSyncResult(keyWithDifferentUser, 0, SUCCESS, syncStatus));
 
     const auto &syncedEntry = ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey);
     EXPECT_TRUE(syncedEntry.isSynced);
-    EXPECT_EQ(reportedDeviceUserId, syncedEntry.deviceUserKey.userId);
+    EXPECT_EQ(reportedDeviceUserId, syncedEntry.companionUserKey.userId);
 }
 
 HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_DeviceNotInCache, TestSize.Level0)
@@ -340,7 +340,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_DeviceNotInCache, TestSize.Le
     nonExistentKey.deviceUserId = activeUserId_;
 
     SyncDeviceStatus syncStatus;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "user";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 
@@ -402,7 +402,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_NoCommonProtocol, TestSize.Le
 
     SyncDeviceStatus syncStatus;
     syncStatus.needSync = true;
-    syncStatus.companionCapabilityList = { Capability::TOKEN_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::TOKEN_AUTH };
     syncStatus.deviceUserName = "user";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 
@@ -601,7 +601,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_NoCommonCapabilities, TestSiz
     SyncDeviceStatus syncStatus;
     syncStatus.needSync = true;
     // Use incompatible protocol to trigger sync failure
-    syncStatus.companionCapabilityList = { Capability::DELEGATE_AUTH };
+    syncStatus.selectedCompanionCapabilityList = { Capability::DELEGATE_AUTH };
     syncStatus.deviceUserName = "user";
     syncStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 

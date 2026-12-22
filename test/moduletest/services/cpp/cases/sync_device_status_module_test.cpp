@@ -390,7 +390,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncCoordinatorRejectedViaConnectionSta
 
     // Deny every outbound connection like a coordinator rejection before the device comes online,
     // so the lifecycle sync attempt is rejected at open time.
-    guard.GetChannel().TestSetRejectConnections(REASON_COORDINATOR_REJECTED);
+    guard.GetChannel().TestSetRejectConnections(ConnReasonCode::COORDINATOR_REJECTED);
     guard.SimulateDeviceOnline(deviceId, true);
     DrainPendingTasks();
 
@@ -432,7 +432,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncCoordinatorRejectedViaConnectionSta
 // What this tests:
 //   Incoming SYNC_DEVICE_STATUS request → MessageRouter → CompanionSyncDeviceStatusHandler
 //     → DecodeSyncDeviceStatusRequest
-//     → GetUnlockedActiveUserkey/Name → BuildSyncDeviceStatusReply
+//     → GetUnlockedActiveUserKey/Name → BuildSyncDeviceStatusReply
 //     → GetHostBindingStatus = nullopt → skip CompanionProcessCheck
 //     → EncodeSyncDeviceStatusReply → SendReply → FakeChannel
 //
@@ -522,13 +522,13 @@ HWTEST_F(SyncDeviceStatusModuleTest, CompanionResponseNoBindingE2E_001, TestSize
 //
 // What this tests:
 //   Pre-register a companion via CompanionManager (simulates prior enrollment)
-//   Subscribe → device online → sync → reply with companionCheckResponse
+//   Subscribe → device online → sync → reply with secMessage
 //   → HostEndCompanionCheck called → callback fires
 //
 // E2E level: HIGH
 //   - Setup: Real CompanionManager via BeginAddCompanion/EndAddCompanion
 //   - Entry: service-level SubscribeAvailableDeviceStatus API
-//   - Verification: HostEndCompanionCheck called with templateId + companionCheckResponse
+//   - Verification: HostEndCompanionCheck called with templateId + secMessage
 // ============================================================================
 HWTEST_F(SyncDeviceStatusModuleTest, HostSyncWithTemplateCheckSuccessE2E_001, TestSize.Level0)
 {
@@ -552,7 +552,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncWithTemplateCheckSuccessE2E_001, Te
         .WillRepeatedly(DoAll(SetArgReferee<1>(checkOutput), Return(ResultCode::SUCCESS)));
 
     // Expect HostEndCompanionCheck to be called with templateId.
-    // Note: companionCheckResponse may be empty because the companion side has no host binding
+    // Note: secMessage may be empty because the companion side has no host binding
     // (this is a host-side test, the companion doesn't know about the host binding).
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndCompanionCheck(_, _))
         .WillRepeatedly([&](const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &output) {
@@ -575,7 +575,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncWithTemplateCheckSuccessE2E_001, Te
     EXPECT_EQ(companionStatus->templateId, TEMPLATE_ID);
 
     // 4. Verify device is synced and HostEndCompanionCheck mock expectation validates
-    // that it was called with the correct templateId and non-empty companionCheckResponse.
+    // that it was called with the correct templateId and non-empty secMessage.
     auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(queryKey);
     ASSERT_TRUE(deviceStatus.has_value()) << "Device should be synced";
     EXPECT_EQ(deviceStatus->deviceKey.deviceId, companionDeviceId);
@@ -616,7 +616,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncWithAuthenticatedDivergenceE2E_001,
     // the secure layer.
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndCompanionCheck(_, _))
         .WillRepeatedly([](const HostEndCompanionCheckInput &input, HostEndCompanionCheckOutput &) {
-            EXPECT_FALSE(input.companionCheckResponse.empty()) << "invalidation may only follow an authenticated reply";
+            EXPECT_FALSE(input.secMessage.empty()) << "invalidation may only follow an authenticated reply";
             return ResultCode::PROTOCOL_NEGOTIATION_FAILED;
         });
 
@@ -644,17 +644,17 @@ HWTEST_F(SyncDeviceStatusModuleTest, HostSyncWithAuthenticatedDivergenceE2E_001,
 }
 
 // ============================================================================
-// Test 5: Companion side — has host binding → reply includes companionCheckResponse
+// Test 5: Companion side — has host binding → reply includes secMessage
 // ============================================================================
 //
 // What this tests:
 //   Setup host binding via HostBindingManager → receive sync request
-//   → CompanionProcessCheck called → reply includes companionCheckResponse
+//   → CompanionProcessCheck called → reply includes secMessage
 //
 // E2E level: HIGH
 //   - Setup: Real HostBindingManager via BeginAddHostBinding
 //   - Entry: raw message injection at FakeChannel boundary
-//   - Verification: reply includes non-empty companionCheckResponse
+//   - Verification: reply includes non-empty secMessage
 // ============================================================================
 HWTEST_F(SyncDeviceStatusModuleTest, CompanionResponseWithBindingE2E_001, TestSize.Level0)
 {
@@ -679,7 +679,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, CompanionResponseWithBindingE2E_001, TestSi
             EXPECT_GT(input.bindingId, 0);
             EXPECT_FALSE(input.salt.empty());
             EXPECT_GT(input.challenge, 0);
-            output.companionCheckResponse = expectedCheckResponse;
+            output.secMessage = expectedCheckResponse;
             return ResultCode::SUCCESS;
         });
 
@@ -716,7 +716,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, CompanionResponseWithBindingE2E_001, TestSi
     EXPECT_TRUE(replyInfo->isReply);
     EXPECT_EQ(replyInfo->msgType, MessageType::SYNC_DEVICE_STATUS);
 
-    // 7. Verify reply includes companionCheckResponse
+    // 7. Verify reply includes secMessage
     // Note: Cannot use DecodeSyncDeviceStatusReply because EncodeSyncDeviceStatusReply only writes
     // companionUserId, not the full companionDeviceKey. DecodeSyncDeviceStatusReply expects the full key.
     // Verify individual fields instead.
@@ -726,8 +726,7 @@ HWTEST_F(SyncDeviceStatusModuleTest, CompanionResponseWithBindingE2E_001, TestSi
 
     std::vector<uint8_t> checkResponse;
     EXPECT_TRUE(replyInfo->payload.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, checkResponse));
-    EXPECT_EQ(checkResponse, expectedCheckResponse)
-        << "Reply should include companionCheckResponse when binding exists";
+    EXPECT_EQ(checkResponse, expectedCheckResponse) << "Reply should include secMessage when binding exists";
 }
 
 } // namespace

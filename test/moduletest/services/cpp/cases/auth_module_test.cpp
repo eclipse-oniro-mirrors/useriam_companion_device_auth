@@ -58,12 +58,12 @@ std::optional<RawMsgInfo> CompanionInjectAndCapture(ModuleTestGuard &guard, cons
 
 // Build PreIssueToken request payload
 Attributes BuildPreIssueTokenPayload(const std::string &hostDeviceId, UserId hostUserId, UserId companionUserId,
-    const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &secMessage)
 {
     PreIssueTokenRequest req;
     req.hostDeviceKey = MakeDeviceKey(hostDeviceId, hostUserId);
     req.companionUserKey.userId = companionUserId;
-    req.extraInfo = extraInfo;
+    req.secMessage = secMessage;
     Attributes payload;
     EncodePreIssueTokenRequest(req, payload);
     return payload;
@@ -71,12 +71,12 @@ Attributes BuildPreIssueTokenPayload(const std::string &hostDeviceId, UserId hos
 
 // Build IssueToken request payload
 Attributes BuildIssueTokenPayload(const std::string &hostDeviceId, UserId hostUserId, UserId companionUserId,
-    const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &secMessage)
 {
     IssueTokenRequest req;
     req.hostDeviceKey = MakeDeviceKey(hostDeviceId, hostUserId);
     req.companionUserKey.userId = companionUserId;
-    req.extraInfo = extraInfo;
+    req.secMessage = secMessage;
     Attributes payload;
     EncodeIssueTokenRequest(req, payload);
     return payload;
@@ -133,9 +133,9 @@ HWTEST_F(AuthModuleTest, RequestAbortedReceivedE2E_001, TestSize.Level0)
     // 3. Call AuthenticateDelegateAuth via ModuleTestGuard helper (mimics Executor.Authenticate())
     constexpr ScheduleId TEST_SCHEDULE_ID = 2001;
     constexpr TemplateId TEST_TEMPLATE_ID = 54321;
-    std::vector<uint8_t> testFwkMsg = { 0xAB, 0xCD };
+    std::vector<uint8_t> testFwkMessage = { 0xAB, 0xCD };
 
-    bool authRet = guard.AuthenticateDelegateAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
+    bool authRet = guard.AuthenticateDelegateAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
         std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateDelegateAuth failed";
     DrainPendingTasks();
@@ -197,9 +197,9 @@ HWTEST_F(AuthModuleTest, RequestAbortedPreemptedE2E_002, TestSize.Level0)
     // 3. Create HostTokenAuthRequest (another OutboundRequest type)
     constexpr ScheduleId TEST_SCHEDULE_ID = 2002;
     constexpr TemplateId TEST_TEMPLATE_ID = 54322;
-    std::vector<uint8_t> testFwkMsg = { 0xDE, 0xAD };
+    std::vector<uint8_t> testFwkMessage = { 0xDE, 0xAD };
 
-    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
+    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEST_TEMPLATE_ID, 0,
         std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateTokenAuth failed";
     DrainPendingTasks();
@@ -312,13 +312,13 @@ HWTEST_F(AuthModuleTest, HostIssueTokenFullE2E_001, TestSize.Level0)
 
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-test-device-issue-001", 54324));
 
-    HostPreIssueTokenOutput preIssueOutput;
-    preIssueOutput.preIssueTokenRequest = { 0x01, 0x02, 0x03 };
+    HostPreIssueTokenOutput preIssueTokenOutput;
+    preIssueTokenOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostPreIssueToken(_, _))
-        .WillOnce(DoAll(SetArgReferee<1>(preIssueOutput), Return(ResultCode::SUCCESS)));
+        .WillOnce(DoAll(SetArgReferee<1>(preIssueTokenOutput), Return(ResultCode::SUCCESS)));
 
     HostBeginIssueTokenOutput beginIssueOutput;
-    beginIssueOutput.issueTokenRequest = { 0x04, 0x05, 0x06 };
+    beginIssueOutput.secMessage = { 0x04, 0x05, 0x06 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginIssueToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginIssueOutput), Return(ResultCode::SUCCESS)));
 
@@ -347,7 +347,7 @@ HWTEST_F(AuthModuleTest, HostIssueTokenFullE2E_001, TestSize.Level0)
 
     PreIssueTokenReply preReply;
     preReply.result = ResultCode::SUCCESS;
-    preReply.extraInfo = { 0xCC, 0xDD };
+    preReply.secMessage = { 0xCC, 0xDD };
     Attributes preReplyPayload;
     EncodePreIssueTokenReply(preReply, preReplyPayload);
     CaptureAndReply(guard.GetChannel(), connName, MessageType::PRE_ISSUE_TOKEN, preReplyPayload);
@@ -361,7 +361,7 @@ HWTEST_F(AuthModuleTest, HostIssueTokenFullE2E_001, TestSize.Level0)
 
     IssueTokenReply issueReply;
     issueReply.result = ResultCode::SUCCESS;
-    issueReply.extraInfo = { 0xEE, 0xFF };
+    issueReply.secMessage = { 0xEE, 0xFF };
     Attributes issueReplyPayload;
     EncodeIssueTokenReply(issueReply, issueReplyPayload);
     CaptureAndReply(guard.GetChannel(), connName, MessageType::ISSUE_TOKEN, issueReplyPayload);
@@ -386,14 +386,14 @@ HWTEST_F(AuthModuleTest, CompanionProcessIssueTokenFullE2E_002, TestSize.Level0)
     ModuleTestGuard guard;
     const std::string connName = "test-conn-companion-issue-001";
 
-    CompanionPreIssueTokenOutput preIssueOutput;
-    preIssueOutput.preIssueTokenReply = { 0x11, 0x22, 0x33 };
+    CompanionPreIssueTokenOutput preIssueTokenOutput;
+    preIssueTokenOutput.secMessage = { 0x11, 0x22, 0x33 };
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionPreIssueToken(_, _))
-        .WillOnce(DoAll(SetArgReferee<1>(preIssueOutput), Return(ResultCode::SUCCESS)));
+        .WillOnce(DoAll(SetArgReferee<1>(preIssueTokenOutput), Return(ResultCode::SUCCESS)));
 
     CompanionProcessIssueTokenOutput processOutput;
     processOutput.atl = 3;
-    processOutput.issueTokenReply = { 0x44, 0x55, 0x66 };
+    processOutput.secMessage = { 0x44, 0x55, 0x66 };
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessIssueToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(processOutput), Return(ResultCode::SUCCESS)));
 
@@ -410,7 +410,7 @@ HWTEST_F(AuthModuleTest, CompanionProcessIssueTokenFullE2E_002, TestSize.Level0)
     auto preReply = DecodePreIssueTokenReply(r1->payload);
     ASSERT_TRUE(preReply.has_value());
     EXPECT_EQ(preReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(preReply->extraInfo, preIssueOutput.preIssueTokenReply);
+    EXPECT_EQ(preReply->secMessage, preIssueTokenOutput.secMessage);
 
     // Round 2: ISSUE_TOKEN
     auto r2 = CompanionInjectAndCapture(guard, connName, 2, MessageType::ISSUE_TOKEN,
@@ -420,7 +420,7 @@ HWTEST_F(AuthModuleTest, CompanionProcessIssueTokenFullE2E_002, TestSize.Level0)
     auto issueReply = DecodeIssueTokenReply(r2->payload);
     ASSERT_TRUE(issueReply.has_value());
     EXPECT_EQ(issueReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(issueReply->extraInfo, processOutput.issueTokenReply);
+    EXPECT_EQ(issueReply->secMessage, processOutput.secMessage);
 }
 
 // ============================================================================
@@ -447,19 +447,19 @@ HWTEST_F(AuthModuleTest, HostIssueTokenPreIssueFailedE2E_003, TestSize.Level0)
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-test-device-issue-fail-001", 54325));
 
     // 2. Setup Mock: HostPreIssueToken succeeds
-    HostPreIssueTokenOutput preIssueOutput;
-    preIssueOutput.preIssueTokenRequest = { 0x01, 0x02 };
+    HostPreIssueTokenOutput preIssueTokenOutput;
+    preIssueTokenOutput.secMessage = { 0x01, 0x02 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostPreIssueToken(_, _))
-        .WillOnce(DoAll(SetArgReferee<1>(preIssueOutput), Return(ResultCode::SUCCESS)));
+        .WillOnce(DoAll(SetArgReferee<1>(preIssueTokenOutput), Return(ResultCode::SUCCESS)));
 
     // 3. Note: HostIssueTokenRequest does NOT have a framework callback.
     // It completes via CompleteWithSuccess/CompleteWithError internally.
     // The test verifies the E2E error flow through message exchange and SecurityAgent mock calls.
 
     // 4. Create and start HostIssueTokenRequest
-    std::vector<uint8_t> fwkUnlockMsg = { 0xAA };
+    std::vector<uint8_t> fwkUnlockMessage = { 0xAA };
     auto request = GetRequestFactory().CreateHostIssueTokenRequest(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
-        TEST_TEMPLATE_ID, lockStateAuthType, fwkUnlockMsg);
+        TEST_TEMPLATE_ID, lockStateAuthType, fwkUnlockMessage);
     ASSERT_NE(request, nullptr);
 
     bool startRet = GetRequestManager().Start(request);
@@ -480,7 +480,7 @@ HWTEST_F(AuthModuleTest, HostIssueTokenPreIssueFailedE2E_003, TestSize.Level0)
     // 6. Inject PreIssueTokenReply with ERROR from companion
     PreIssueTokenReply preReply;
     preReply.result = ResultCode::GENERAL_ERROR;
-    preReply.extraInfo = { 0xBB };
+    preReply.secMessage = { 0xBB };
 
     Attributes preReplyPayload;
     EncodePreIssueTokenReply(preReply, preReplyPayload);
@@ -507,13 +507,13 @@ HWTEST_F(AuthModuleTest, CompanionObtainTokenFullE2E_001, TestSize.Level0)
 
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, deviceId, 54330));
 
-    HostProcessPreObtainTokenOutput preObtainOutput;
-    preObtainOutput.preObtainTokenReply = { 0x11, 0x22, 0x33 };
-    EXPECT_CALL(guard.GetSecurityAgent(), HostProcessPreObtainToken(_, _))
+    HostPreObtainTokenOutput preObtainOutput;
+    preObtainOutput.secMessage = { 0x11, 0x22, 0x33 };
+    EXPECT_CALL(guard.GetSecurityAgent(), HostPreObtainToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(preObtainOutput), Return(ResultCode::SUCCESS)));
 
     HostProcessObtainTokenOutput obtainOutput;
-    obtainOutput.obtainTokenReply = { 0x44, 0x55, 0x66 };
+    obtainOutput.secMessage = { 0x44, 0x55, 0x66 };
     obtainOutput.atl = 3;
     EXPECT_CALL(guard.GetSecurityAgent(), HostProcessObtainToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(obtainOutput), Return(ResultCode::SUCCESS)));
@@ -524,7 +524,7 @@ HWTEST_F(AuthModuleTest, CompanionObtainTokenFullE2E_001, TestSize.Level0)
     PreObtainTokenRequest preReq;
     preReq.hostUserKey.userId = HOST_USER_ID;
     preReq.companionDeviceKey = MakeDeviceKey(deviceId, HOST_USER_ID);
-    preReq.extraInfo = { 0xAA, 0xBB };
+    preReq.secMessage = { 0xAA, 0xBB };
     Attributes prePayload;
     EncodePreObtainTokenRequest(preReq, prePayload);
 
@@ -535,12 +535,12 @@ HWTEST_F(AuthModuleTest, CompanionObtainTokenFullE2E_001, TestSize.Level0)
     auto preReply = DecodePreObtainTokenReply(r1->payload);
     ASSERT_TRUE(preReply.has_value());
     EXPECT_EQ(preReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(preReply->extraInfo, preObtainOutput.preObtainTokenReply);
+    EXPECT_EQ(preReply->secMessage, preObtainOutput.secMessage);
 
     ObtainTokenRequest obtainReq;
     obtainReq.hostUserKey.userId = HOST_USER_ID;
     obtainReq.companionDeviceKey = MakeDeviceKey(deviceId, HOST_USER_ID);
-    obtainReq.extraInfo = { 0xCC, 0xDD };
+    obtainReq.secMessage = { 0xCC, 0xDD };
     Attributes obtainPayload;
     EncodeObtainTokenRequest(obtainReq, obtainPayload);
 
@@ -550,7 +550,7 @@ HWTEST_F(AuthModuleTest, CompanionObtainTokenFullE2E_001, TestSize.Level0)
     auto obtainReply = DecodeObtainTokenReply(r2->payload);
     ASSERT_TRUE(obtainReply.has_value());
     EXPECT_EQ(obtainReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(obtainReply->extraInfo, obtainOutput.obtainTokenReply);
+    EXPECT_EQ(obtainReply->secMessage, obtainOutput.secMessage);
 }
 
 // ============================================================================
@@ -563,13 +563,13 @@ HWTEST_F(AuthModuleTest, HostProcessObtainTokenE2E_002, TestSize.Level0)
     const std::string connName = "test-conn-host-obtain-001";
     const std::string deviceId = "companion-test-device-host-obtain-001";
 
-    HostProcessPreObtainTokenOutput preObtainOutput;
-    preObtainOutput.preObtainTokenReply = { 0x11, 0x22 };
-    EXPECT_CALL(guard.GetSecurityAgent(), HostProcessPreObtainToken(_, _))
+    HostPreObtainTokenOutput preObtainOutput;
+    preObtainOutput.secMessage = { 0x11, 0x22 };
+    EXPECT_CALL(guard.GetSecurityAgent(), HostPreObtainToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(preObtainOutput), Return(ResultCode::SUCCESS)));
 
     HostProcessObtainTokenOutput obtainOutput;
-    obtainOutput.obtainTokenReply = { 0x33, 0x44 };
+    obtainOutput.secMessage = { 0x33, 0x44 };
     obtainOutput.atl = 4;
     EXPECT_CALL(guard.GetSecurityAgent(), HostProcessObtainToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(obtainOutput), Return(ResultCode::SUCCESS)));
@@ -582,7 +582,7 @@ HWTEST_F(AuthModuleTest, HostProcessObtainTokenE2E_002, TestSize.Level0)
     PreObtainTokenRequest preReq;
     preReq.hostUserKey.userId = HOST_USER_ID;
     preReq.companionDeviceKey = MakeDeviceKey(deviceId, HOST_USER_ID);
-    preReq.extraInfo = { 0xAA };
+    preReq.secMessage = { 0xAA };
     Attributes prePayload;
     EncodePreObtainTokenRequest(preReq, prePayload);
 
@@ -593,12 +593,12 @@ HWTEST_F(AuthModuleTest, HostProcessObtainTokenE2E_002, TestSize.Level0)
     auto preReply = DecodePreObtainTokenReply(r1->payload);
     ASSERT_TRUE(preReply.has_value());
     EXPECT_EQ(preReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(preReply->extraInfo, preObtainOutput.preObtainTokenReply);
+    EXPECT_EQ(preReply->secMessage, preObtainOutput.secMessage);
 
     ObtainTokenRequest obtainReq;
     obtainReq.hostUserKey.userId = HOST_USER_ID;
     obtainReq.companionDeviceKey = MakeDeviceKey(deviceId, HOST_USER_ID);
-    obtainReq.extraInfo = { 0xBB };
+    obtainReq.secMessage = { 0xBB };
     Attributes obtainPayload;
     EncodeObtainTokenRequest(obtainReq, obtainPayload);
 
@@ -608,16 +608,16 @@ HWTEST_F(AuthModuleTest, HostProcessObtainTokenE2E_002, TestSize.Level0)
     auto obtainReply = DecodeObtainTokenReply(r2->payload);
     ASSERT_TRUE(obtainReply.has_value());
     EXPECT_EQ(obtainReply->result, ResultCode::SUCCESS);
-    EXPECT_EQ(obtainReply->extraInfo, obtainOutput.obtainTokenReply);
+    EXPECT_EQ(obtainReply->secMessage, obtainOutput.secMessage);
 }
 
 // ============================================================================
-// Test 9: HostProcessPreObtainTokenFailedE2E_003
+// Test 9: HostPreObtainTokenFailedE2E_003
 //         Host ObtainToken flow with PreObtainToken failure
 // ============================================================================
 //
 // What this tests:
-//   Host receives PRE_OBTAIN_TOKEN → HostProcessPreObtainToken returns error →
+//   Host receives PRE_OBTAIN_TOKEN → HostPreObtainToken returns error →
 //   error reply sent
 //
 // E2E level: HIGH
@@ -625,16 +625,16 @@ HWTEST_F(AuthModuleTest, HostProcessObtainTokenE2E_002, TestSize.Level0)
 //   - Production path: Error handling in HostObtainTokenHandler
 //   - Verification: error reply with correct result code
 // ============================================================================
-HWTEST_F(AuthModuleTest, HostProcessPreObtainTokenFailedE2E_003, TestSize.Level0)
+HWTEST_F(AuthModuleTest, HostPreObtainTokenFailedE2E_003, TestSize.Level0)
 {
     ModuleTestGuard guard;
 
     const std::string connName = "test-conn-host-obtain-fail-001";
 
-    // 1. Setup Mock: HostProcessPreObtainToken returns error
-    HostProcessPreObtainTokenOutput preObtainOutput;
-    preObtainOutput.preObtainTokenReply = { 0x11 };
-    EXPECT_CALL(guard.GetSecurityAgent(), HostProcessPreObtainToken(_, _))
+    // 1. Setup Mock: HostPreObtainToken returns error
+    HostPreObtainTokenOutput preObtainOutput;
+    preObtainOutput.secMessage = { 0x11 };
+    EXPECT_CALL(guard.GetSecurityAgent(), HostPreObtainToken(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(preObtainOutput), Return(ResultCode::GENERAL_ERROR)));
 
     // 2. Create inbound connection
@@ -652,7 +652,7 @@ HWTEST_F(AuthModuleTest, HostProcessPreObtainTokenFailedE2E_003, TestSize.Level0
     PreObtainTokenRequest preRequest;
     preRequest.hostUserKey.userId = HOST_USER_ID;
     preRequest.companionDeviceKey = MakeDeviceKey("companion-test-device-host-obtain-fail-001", HOST_USER_ID);
-    preRequest.extraInfo = { 0xAA };
+    preRequest.secMessage = { 0xAA };
 
     Attributes prePayload;
     EncodePreObtainTokenRequest(preRequest, prePayload);
@@ -793,7 +793,6 @@ HWTEST_F(AuthModuleTest, CompanionRemoveHostBindingE2E_002, TestSize.Level0)
     RemoveHostBindingRequest removeRequest;
     removeRequest.hostDeviceKey = MakeDeviceKey("host-test-device-companion-remove-001", HOST_USER_ID);
     removeRequest.companionUserKey.userId = HOST_USER_ID;
-    removeRequest.extraInfo = { 0xAA, 0xBB };
 
     Attributes removePayload;
     EncodeRemoveHostBindingRequest(removeRequest, removePayload);
@@ -855,7 +854,6 @@ HWTEST_F(AuthModuleTest, CompanionRemoveHostBindingFailedE2E_003, TestSize.Level
     RemoveHostBindingRequest removeRequest;
     removeRequest.hostDeviceKey = MakeDeviceKey("host-test-device-companion-remove-fail-001", HOST_USER_ID);
     removeRequest.companionUserKey.userId = HOST_USER_ID;
-    removeRequest.extraInfo = { 0xAA };
 
     Attributes removePayload;
     EncodeRemoveHostBindingRequest(removeRequest, removePayload);
@@ -898,9 +896,9 @@ HWTEST_F(AuthModuleTest, HostTokenAuthSuccessE2E_001, TestSize.Level0)
     // 1. Setup companion device
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-token-auth-001", 12345));
 
-    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequest
+    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequestSecMessage
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03, 0x04 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03, 0x04 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -908,8 +906,8 @@ HWTEST_F(AuthModuleTest, HostTokenAuthSuccessE2E_001, TestSize.Level0)
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _))
         .WillOnce([&TEMPLATE_ID](const HostEndTokenAuthInput &input, HostEndTokenAuthOutput &output) {
             EXPECT_EQ(input.templateId, TEMPLATE_ID);
-            EXPECT_FALSE(input.tokenAuthReply.empty());
-            output.fwkMsg = { 0xAA, 0xBB };
+            EXPECT_FALSE(input.secMessage.empty());
+            output.fwkResultMessage = { 0xAA, 0xBB };
             return ResultCode::SUCCESS;
         });
 
@@ -925,9 +923,9 @@ HWTEST_F(AuthModuleTest, HostTokenAuthSuccessE2E_001, TestSize.Level0)
 
     IAM_LOGI("[Phase] Run — Host TokenAuth success E2E flow");
     // 4. Call AuthenticateTokenAuth via ModuleTestGuard helper (mimics Executor.Authenticate())
-    std::vector<uint8_t> testFwkMsg = { 0xAB, 0xCD };
-    bool authRet =
-        guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMsg, HOST_USER_ID, TEMPLATE_ID, 0, std::move(fwkCallback));
+    std::vector<uint8_t> testFwkMessage = { 0xAB, 0xCD };
+    bool authRet = guard.AuthenticateTokenAuth(TEST_SCHEDULE_ID, testFwkMessage, HOST_USER_ID, TEMPLATE_ID, 0,
+        std::move(fwkCallback));
     ASSERT_TRUE(authRet) << "AuthenticateTokenAuth failed";
     DrainPendingTasks();
 
@@ -947,7 +945,7 @@ HWTEST_F(AuthModuleTest, HostTokenAuthSuccessE2E_001, TestSize.Level0)
     // 6. Build companion success reply
     TokenAuthReply reply;
     reply.result = ResultCode::SUCCESS;
-    reply.extraInfo = { 0xCC, 0xDD };
+    reply.secMessage = { 0xCC, 0xDD };
 
     Attributes replyPayload;
     EncodeTokenAuthReply(reply, replyPayload);
@@ -975,12 +973,12 @@ HWTEST_F(AuthModuleTest, HostTokenAuthNoTokenE2E_001, TestSize.Level0)
 
     // 2. Setup Mock: HostBeginTokenAuth succeeds
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02 };
+    beginOutput.secMessage = { 0x01, 0x02 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
-    // HostEndTokenAuth handles the error reply
-    EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    // CancelRequest removes the TA request context on the error path
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     // 3. Create callback
     bool callbackInvoked = false;
@@ -1010,7 +1008,7 @@ HWTEST_F(AuthModuleTest, HostTokenAuthNoTokenE2E_001, TestSize.Level0)
     // 6. Build companion failure reply (no token available)
     TokenAuthReply reply;
     reply.result = ResultCode::GENERAL_ERROR;
-    reply.extraInfo = {};
+    reply.secMessage = {};
 
     Attributes replyPayload;
     EncodeTokenAuthReply(reply, replyPayload);
@@ -1045,8 +1043,8 @@ HWTEST_F(AuthModuleTest, CompanionProcessTokenAuthSuccessE2E_001, TestSize.Level
         .WillOnce(
             [&expectedReply](const CompanionProcessTokenAuthInput &input, CompanionProcessTokenAuthOutput &output) {
                 EXPECT_GT(input.bindingId, 0);
-                EXPECT_FALSE(input.tokenAuthRequest.empty());
-                output.tokenAuthReply = expectedReply;
+                EXPECT_FALSE(input.secMessage.empty());
+                output.secMessage = expectedReply;
                 return ResultCode::SUCCESS;
             });
 
@@ -1054,7 +1052,7 @@ HWTEST_F(AuthModuleTest, CompanionProcessTokenAuthSuccessE2E_001, TestSize.Level
     TokenAuthRequest request;
     request.hostDeviceKey = MakeDeviceKey("host-token-auth-001", HOST_USER_ID);
     request.companionUserKey.userId = HOST_USER_ID;
-    request.extraInfo = { 0x01, 0x02, 0x03 };
+    request.secMessage = { 0x01, 0x02, 0x03 };
 
     Attributes requestPayload;
     EncodeTokenAuthRequest(request, requestPayload);
@@ -1080,7 +1078,7 @@ HWTEST_F(AuthModuleTest, CompanionProcessTokenAuthSuccessE2E_001, TestSize.Level
     auto replyOpt = DecodeTokenAuthReply(replyInfo->payload);
     ASSERT_TRUE(replyOpt.has_value());
     EXPECT_EQ(replyOpt->result, ResultCode::SUCCESS);
-    EXPECT_EQ(replyOpt->extraInfo, expectedReply) << "Reply should include MAC from CompanionProcessTokenAuth";
+    EXPECT_EQ(replyOpt->secMessage, expectedReply) << "Reply should include MAC from CompanionProcessTokenAuth";
 }
 
 // ============================================================================
@@ -1102,7 +1100,7 @@ HWTEST_F(AuthModuleTest, CompanionProcessTokenAuthNoTokenE2E_001, TestSize.Level
     // 3. Setup Mock: CompanionProcessTokenAuth fails (no token)
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessTokenAuth(_, _))
         .WillOnce([](const CompanionProcessTokenAuthInput &, CompanionProcessTokenAuthOutput &output) {
-            output.tokenAuthReply.clear();
+            output.secMessage.clear();
             return ResultCode::GENERAL_ERROR;
         });
 
@@ -1151,12 +1149,12 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthSuccessE2E_001, TestSize.Level0)
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-delegate-001", 54321));
 
     HostBeginDelegateAuthOutput beginOutput;
-    beginOutput.startDelegateAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginDelegateAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _))
         .WillOnce([](const HostEndDelegateAuthInput &, HostEndDelegateAuthOutput &output) {
-            output.fwkMsg = { 0xAA, 0xBB };
+            output.fwkResultMessage = { 0xAA, 0xBB };
             output.authType = AuthType::PIN;
             output.atl = 2;
             return ResultCode::SUCCESS;
@@ -1177,7 +1175,7 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthSuccessE2E_001, TestSize.Level0)
 
     SendDelegateAuthResultRequest resultRequest;
     resultRequest.result = ResultCode::SUCCESS;
-    resultRequest.extraInfo = { 0xCC, 0xDD };
+    resultRequest.secMessage = { 0xCC, 0xDD };
     Attributes resultPayload;
     EncodeSendDelegateAuthResultRequest(resultRequest, resultPayload);
     guard.GetChannel().ClearSentMessages();
@@ -1219,10 +1217,10 @@ HWTEST_F(AuthModuleTest, CompanionDelegateAuthFullE2E_001, TestSize.Level0)
     uint64_t expectedChallenge = 12345678;
     Atl expectedAtl = ATL3;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginDelegateAuth(_, _))
-        .WillOnce([&expectedChallenge, &expectedAtl](const CompanionDelegateAuthBeginInput &input,
-                      CompanionDelegateAuthBeginOutput &output) {
+        .WillOnce([&expectedChallenge, &expectedAtl](const CompanionBeginDelegateAuthInput &input,
+                      CompanionBeginDelegateAuthOutput &output) {
             EXPECT_GT(input.bindingId, 0);
-            EXPECT_FALSE(input.startDelegateAuthRequest.empty());
+            EXPECT_FALSE(input.secMessage.empty());
             output.challenge = expectedChallenge;
             output.atl = expectedAtl;
             return ResultCode::SUCCESS;
@@ -1232,7 +1230,7 @@ HWTEST_F(AuthModuleTest, CompanionDelegateAuthFullE2E_001, TestSize.Level0)
     StartDelegateAuthRequest request;
     request.hostDeviceKey = MakeDeviceKey("host-delegate-001", HOST_USER_ID);
     request.companionUserKey.userId = HOST_USER_ID;
-    request.extraInfo = { 0x01 };
+    request.secMessage = { 0x01 };
 
     Attributes requestPayload;
     EncodeStartDelegateAuthRequest(request, requestPayload);
@@ -1274,16 +1272,11 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthFailureE2E_001, TestSize.Level0)
 
     // 2. Setup Mock: HostBeginDelegateAuth succeeds
     HostBeginDelegateAuthOutput beginOutput;
-    beginOutput.startDelegateAuthRequest = { 0x01, 0x02 };
+    beginOutput.secMessage = { 0x01, 0x02 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginDelegateAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
-
-    // On the failure path, HandleSendDelegateAuthResult still calls HostEndDelegateAuth first
-    // (via SecurityAgentEndDelegateAuth) to finalize the session, then returns the peer's
-    // error code (resultMsg.result) when it is not SUCCESS. This test sets no explicit
-    // expectation on HostEndDelegateAuth; it relies on the default mock action and focuses on
-    // verifying that the error (GENERAL_ERROR) propagates to both the framework callback and
-    // the cross-device reply.
+    EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     // 3. Create callback
     bool callbackInvoked = false;
@@ -1308,7 +1301,7 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthFailureE2E_001, TestSize.Level0)
     // 5. Build SendDelegateAuthResult request with failure
     SendDelegateAuthResultRequest resultRequest;
     resultRequest.result = ResultCode::GENERAL_ERROR;
-    resultRequest.extraInfo = { 0xFF };
+    resultRequest.secMessage = { 0xFF };
 
     Attributes resultRequestPayload;
     EncodeSendDelegateAuthResultRequest(resultRequest, resultRequestPayload);
@@ -1419,7 +1412,7 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthPreemptedE2E_001, TestSize.Level0)
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-preempt-delegate-001", TEMPLATE_ID));
 
     HostBeginDelegateAuthOutput beginOutput;
-    beginOutput.startDelegateAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginDelegateAuth(_, _))
         .WillRepeatedly(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -1470,7 +1463,7 @@ HWTEST_F(AuthModuleTest, HostTokenAuthPreemptedE2E_001, TestSize.Level0)
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-preempt-token-001", TEMPLATE_ID));
 
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillRepeatedly(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -1495,7 +1488,7 @@ HWTEST_F(AuthModuleTest, HostTokenAuthPreemptedE2E_001, TestSize.Level0)
 
     TokenAuthReply reply;
     reply.result = ResultCode::SUCCESS;
-    reply.extraInfo = { 0xCC, 0xDD };
+    reply.secMessage = { 0xCC, 0xDD };
     Attributes replyPayload;
     EncodeTokenAuthReply(reply, replyPayload);
 
@@ -1534,7 +1527,7 @@ HWTEST_F(AuthModuleTest, CompanionDelegateAuthFullFlowE2E_001, TestSize.Level0)
     DrainPendingTasks();
 
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionBeginDelegateAuth(_, _))
-        .WillOnce([](const CompanionDelegateAuthBeginInput &, CompanionDelegateAuthBeginOutput &output) {
+        .WillOnce([](const CompanionBeginDelegateAuthInput &, CompanionBeginDelegateAuthOutput &output) {
             output.challenge = 12345;
             output.atl = ATL3;
             return ResultCode::SUCCESS;
@@ -1546,17 +1539,17 @@ HWTEST_F(AuthModuleTest, CompanionDelegateAuthFullFlowE2E_001, TestSize.Level0)
             return 1001;
         });
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _))
-        .WillOnce([](const CompanionDelegateAuthEndInput &, CompanionDelegateAuthEndOutput &out) {
-            out.delegateAuthResult = { 0xAA, 0xBB, 0xCC };
-            out.authType = static_cast<int32_t>(AuthType::PIN);
-            out.atl = 3;
+        .WillOnce([](const CompanionEndDelegateAuthInput &, CompanionEndDelegateAuthOutput &output) {
+            output.secMessage = { 0xAA, 0xBB, 0xCC };
+            output.authType = static_cast<int32_t>(AuthType::PIN);
+            output.atl = 3;
             return ResultCode::SUCCESS;
         });
 
     StartDelegateAuthRequest req;
     req.hostDeviceKey = MakeDeviceKey("host-delegate-full-002", HOST_USER_ID);
     req.companionUserKey.userId = HOST_USER_ID;
-    req.extraInfo = { 0x01, 0x02 };
+    req.secMessage = { 0x01, 0x02 };
     Attributes reqPayload;
     EncodeStartDelegateAuthRequest(req, reqPayload);
     auto r1 = guard.InjectRequestAndCaptureReply(connName,
@@ -1574,7 +1567,7 @@ HWTEST_F(AuthModuleTest, CompanionDelegateAuthFullFlowE2E_001, TestSize.Level0)
     auto resultOpt = DecodeSendDelegateAuthResultRequest(resultMsg->payload);
     ASSERT_TRUE(resultOpt.has_value());
     EXPECT_EQ(resultOpt->result, ResultCode::SUCCESS);
-    EXPECT_EQ(resultOpt->extraInfo, (std::vector<uint8_t> { 0xAA, 0xBB, 0xCC }));
+    EXPECT_EQ(resultOpt->secMessage, (std::vector<uint8_t> { 0xAA, 0xBB, 0xCC }));
 }
 
 // ============================================================================
@@ -1605,9 +1598,9 @@ HWTEST_F(AuthModuleTest, UserSwitchCancelsRequestE2E_001, TestSize.Level0)
     // 1. Setup companion device
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-user-switch-001", TEMPLATE_ID));
 
-    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequest
+    // 2. Setup Mock: HostBeginTokenAuth returns tokenAuthRequestSecMessage
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02 };
+    beginOutput.secMessage = { 0x01, 0x02 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
 
@@ -1666,12 +1659,12 @@ HWTEST_F(AuthModuleTest, HostTokenAuthCallbackExtraInfoVerifiedE2E_001, TestSize
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-token-extra-001", TEMPLATE_ID));
 
     HostBeginTokenAuthOutput beginOutput;
-    beginOutput.tokenAuthRequest = { 0x01, 0x02, 0x03, 0x04 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03, 0x04 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _))
         .WillOnce([](const HostEndTokenAuthInput &, HostEndTokenAuthOutput &output) {
-            output.fwkMsg = { 0xAA, 0xBB };
+            output.fwkResultMessage = { 0xAA, 0xBB };
             return ResultCode::SUCCESS;
         });
 
@@ -1684,7 +1677,7 @@ HWTEST_F(AuthModuleTest, HostTokenAuthCallbackExtraInfoVerifiedE2E_001, TestSize
 
     TokenAuthReply reply;
     reply.result = ResultCode::SUCCESS;
-    reply.extraInfo = { 0xCC, 0xDD };
+    reply.secMessage = { 0xCC, 0xDD };
     Attributes replyPayload;
     EncodeTokenAuthReply(reply, replyPayload);
     CaptureAndReply(guard.GetChannel(), connName, MessageType::TOKEN_AUTH, replyPayload);
@@ -1706,12 +1699,12 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthCallbackExtraInfoVerifiedE2E_001, TestS
     ASSERT_TRUE(guard.SetupCompanionDevice(HOST_USER_ID, "companion-delegate-extra-001", TEMPLATE_ID));
 
     HostBeginDelegateAuthOutput beginOutput;
-    beginOutput.startDelegateAuthRequest = { 0x01, 0x02, 0x03 };
+    beginOutput.secMessage = { 0x01, 0x02, 0x03 };
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginDelegateAuth(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginOutput), Return(ResultCode::SUCCESS)));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndDelegateAuth(_, _))
         .WillOnce([](const HostEndDelegateAuthInput &, HostEndDelegateAuthOutput &output) {
-            output.fwkMsg = { 0xCC, 0xDD };
+            output.fwkResultMessage = { 0xCC, 0xDD };
             output.authType = AuthType::PIN;
             output.atl = 2;
             return ResultCode::SUCCESS;
@@ -1732,7 +1725,7 @@ HWTEST_F(AuthModuleTest, HostDelegateAuthCallbackExtraInfoVerifiedE2E_001, TestS
 
     SendDelegateAuthResultRequest resultReq;
     resultReq.result = ResultCode::SUCCESS;
-    resultReq.extraInfo = { 0xEE, 0xFF };
+    resultReq.secMessage = { 0xEE, 0xFF };
     Attributes resultPayload;
     EncodeSendDelegateAuthResultRequest(resultReq, resultPayload);
     guard.GetChannel().ClearSentMessages();

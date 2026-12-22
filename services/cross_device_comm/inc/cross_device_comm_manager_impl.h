@@ -73,14 +73,14 @@ public:
 
     bool OpenConnection(const DeviceKey &deviceKey, ConnectionMode connectionMode,
         std::string &outConnectionName) override;
-    void CloseConnection(const std::string &connectionName, const std::string &reason) override;
+    void CloseConnection(const std::string &connectionName, const ConnReason &reason) override;
     bool IsConnectionOpen(const std::string &connectionName) override;
     ConnectionStatus GetConnectionStatus(const std::string &connectionName) override;
     std::optional<DeviceKey> GetLocalDeviceKeyByConnectionName(const std::string &connectionName) override;
     std::optional<DeviceKey> GetLocalDeviceKey(ChannelId channelId) override;
     std::unique_ptr<Subscription> SubscribeConnectionStatus(const std::string &connectionName,
         OnConnectionStatusChange &&onConnectionStatusChange) override;
-    std::unique_ptr<Subscription> SubscribeIncomingConnection(MessageType msgType, OnMessage &&onMessage) override;
+    std::unique_ptr<Subscription> SubscribeIncomingMessage(MessageType msgType, OnMessage &&onMessage) override;
 
     bool SendMessage(const std::string &connectionName, MessageType msgType, Attributes &request,
         OnMessageReply &&onMessageReply) override;

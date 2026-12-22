@@ -80,7 +80,7 @@ public:
     }
 
     // Test backdoor: make subsequent OpenConnection calls report DISCONNECTED with this reason
-    void TestSetRejectConnections(std::string reason)
+    void TestSetRejectConnections(ConnReason reason)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         rejectReason_ = std::move(reason);
@@ -100,12 +100,12 @@ public:
 
     bool OpenConnection(const std::string &connectionName, ConnectionMode, const PhysicalDeviceKey &) override
     {
-        std::string rejectReason;
+        ConnReason rejectReason;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             rejectReason = rejectReason_;
         }
-        if (!rejectReason.empty()) {
+        if (rejectReason.code != ConnReasonCode::NONE) {
             // Mirror a coordinator denial: the quick checks pass (return true), then the
             // connection reports DISCONNECTED with the configured reason, like the real
             // ReportConnectionClosed path for an arbitration rejection.
@@ -120,15 +120,15 @@ public:
             std::lock_guard<std::mutex> lock(mutex_);
             closedConnections_.erase(connectionName);
         }
-        PostConnectionStatusAsync(connectionName, ConnectionStatus::CONNECTED, "test_connected");
+        PostConnectionStatusAsync(connectionName, ConnectionStatus::CONNECTED,
+            ConnReason(ConnReasonCode::PEER_REPORTED, "test_connected"));
         return true;
     }
 
     // Defer callback to match real channel async behavior.
     // ConnectionManager adds connection to its map AFTER OpenConnection returns,
     // so synchronous callback would fire before the connection is tracked.
-    void PostConnectionStatusAsync(const std::string &connectionName, ConnectionStatus status,
-        const std::string &reason)
+    void PostConnectionStatusAsync(const std::string &connectionName, ConnectionStatus status, const ConnReason &reason)
     {
         if (!connectionStatusCb_) {
             return;
@@ -142,13 +142,13 @@ public:
     }
 
     // A closed connection refuses further sends, as the real channel does once its socket is gone.
-    void CloseConnection(const std::string &connectionName, const std::string &) override
+    void CloseConnection(const std::string &connectionName, const ConnReason &) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
         closedConnections_.insert(connectionName);
     }
 
-    void OnRemoteDisconnect(const std::string &connectionName, const std::string &reason) override
+    void OnRemoteDisconnect(const std::string &connectionName, const ConnReason &reason) override
     {
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -238,7 +238,7 @@ public:
         }
     }
 
-    void TestSimulateRemoteDisconnect(const std::string &connectionName, const std::string &reason)
+    void TestSimulateRemoteDisconnect(const std::string &connectionName, const ConnReason &reason)
     {
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -289,7 +289,7 @@ public:
 private:
     mutable std::mutex mutex_;
     bool isAuthMaintainActive_ = true; // Default to active for companion-side tests
-    std::string rejectReason_;
+    ConnReason rejectReason_;
     std::vector<PhysicalDeviceStatus> onlineDevices_;
     std::set<std::string> closedConnections_; // closed since the last open; sends are refused
     std::map<std::string, std::vector<std::vector<uint8_t>>> sentMessages_;

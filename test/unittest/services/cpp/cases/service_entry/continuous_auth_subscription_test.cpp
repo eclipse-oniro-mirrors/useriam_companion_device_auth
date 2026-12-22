@@ -120,7 +120,9 @@ HWTEST_F(ContinuousAuthSubscriptionTest, GetTemplateId_001, TestSize.Level0)
     EXPECT_EQ(subscription->GetTemplateId(), templateId);
 }
 
-HWTEST_F(ContinuousAuthSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
+// The production remote-died path is the manager-wired deathHandler_: firing it must route into
+// SubscriptionManager::RemoveContinuousAuthStatusCallback and drop the subscription from the map.
+HWTEST_F(ContinuousAuthSubscriptionTest, DeathHandler_001, TestSize.Level0)
 {
     MockGuard guard;
     UserId userId = 100;
@@ -130,8 +132,17 @@ HWTEST_F(ContinuousAuthSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
     auto subscription = ContinuousAuthSubscription::Create(userId, templateId, subscriptionManager);
     ASSERT_NE(subscription, nullptr);
 
-    auto weakPtr = subscription->GetWeakPtr();
-    EXPECT_FALSE(weakPtr.expired());
+    sptr<MockIIpcContinuousAuthStatusCallback> callback = sptr<MockIIpcContinuousAuthStatusCallback>::MakeSptr();
+    ASSERT_NE(callback, nullptr);
+
+    (void)subscriptionManager->AddContinuousAuthStatusCallback(userId, templateId, callback);
+    ASSERT_FALSE(subscriptionManager->continuousAuthSubscriptions_.empty());
+
+    auto stored = subscriptionManager->continuousAuthSubscriptions_.begin()->second;
+    ASSERT_NE(stored, nullptr);
+    stored->deathHandler_(callback);
+
+    EXPECT_TRUE(subscriptionManager->continuousAuthSubscriptions_.empty());
 }
 
 HWTEST_F(ContinuousAuthSubscriptionTest, OnCallbackAdded_001, TestSize.Level0)

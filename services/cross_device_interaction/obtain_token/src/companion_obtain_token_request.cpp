@@ -36,10 +36,10 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 CompanionObtainTokenRequest::CompanionObtainTokenRequest(const DeviceKey &hostDeviceKey,
-    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg)
+    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage)
     : OutboundRequest(RequestType::COMPANION_OBTAIN_TOKEN_REQUEST, ConnectionMode::BACKGROUND, 0,
           DEFAULT_REQUEST_TIMEOUT_MS),
-      fwkUnlockMsg_(fwkUnlockMsg)
+      fwkUnlockMessage_(fwkUnlockMessage)
 {
     SetPeerDeviceKey(hostDeviceKey);
     eventCollector_.SetHostDeviceKey(hostDeviceKey);
@@ -91,8 +91,7 @@ void CompanionObtainTokenRequest::OnConnected()
     companionDeviceKey_ = localDeviceKeyOpt.value();
     secureProtocolId_ = GetCrossDeviceCommManager().CompanionGetSecureProtocolId();
     ENSURE_OR_RETURN_DESC(GetDescription(), secureProtocolId_ != SecureProtocolId::INVALID);
-    eventCollector_.SetCompanionUserKey(
-        UserKey { companionDeviceKey_.deviceUserId, companionDeviceKey_.deviceSubProfileId });
+    eventCollector_.SetCompanionUserKey(companionDeviceKey_.AsUserKey());
 
     bool ret = SendPreObtainTokenRequest();
     if (!ret) {
@@ -107,17 +106,13 @@ bool CompanionObtainTokenRequest::SendPreObtainTokenRequest()
 {
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), false);
-    Attributes request = {};
     PreObtainTokenRequest preObtainTokenRequest = {
-        .hostUserKey = UserKey { peerDeviceKey.value().deviceUserId, peerDeviceKey.value().deviceSubProfileId },
+        .hostUserKey = peerDeviceKey.value().AsUserKey(),
         .companionDeviceKey = companionDeviceKey_,
-        .extraInfo = {},
+        .secMessage = {},
     };
-    EncodePreObtainTokenRequest(preObtainTokenRequest, request);
-    eventCollector_.EnterWait(CompanionObtainTokenStages::WAIT_PRE_OBTAIN_TOKEN_REPLY);
-
-    bool sendRet = SendMessage(MessageType::PRE_OBTAIN_TOKEN, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &reply) {
+    bool sendRet = SendRequest(MessageType::PRE_OBTAIN_TOKEN, CompanionObtainTokenStages::WAIT_PRE_OBTAIN_TOKEN_REPLY,
+        preObtainTokenRequest, &EncodePreObtainTokenRequest, [weakSelf = weak_from_this()](const Attributes &reply) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandlePreObtainTokenReply(reply);
@@ -144,14 +139,15 @@ void CompanionObtainTokenRequest::HandlePreObtainTokenReply(const Attributes &re
     ENSURE_OR_RETURN_DESC(GetDescription(), preObtainTokenReplyOpt.has_value());
     const auto &preObtainTokenReply = *preObtainTokenReplyOpt;
 
-    ResultCode result = static_cast<ResultCode>(preObtainTokenReply.result);
+    ResultCode result = preObtainTokenReply.result;
     if (result != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s get result=%{public}d", GetDescription(), preObtainTokenReply.result);
+        IAM_LOGE("%{public}s get result=%{public}d", GetDescription(),
+            static_cast<int32_t>(preObtainTokenReply.result));
         errorGuard.UpdateErrorCode(result);
         return;
     }
 
-    ResultCode ret = CompanionBeginObtainToken(preObtainTokenReply.extraInfo);
+    ResultCode ret = SendObtainToken(preObtainTokenReply.secMessage);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s CompanionBeginObtainToken failed", GetDescription());
         errorGuard.UpdateErrorCode(ret);
@@ -164,8 +160,8 @@ std::optional<BindingId> CompanionObtainTokenRequest::QueryBindingIdFromHostBind
 {
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), std::nullopt);
-    auto hostBindingStatus = GetHostBindingManager().GetHostBindingStatus(
-        UserKey { companionDeviceKey_.deviceUserId, companionDeviceKey_.deviceSubProfileId }, peerDeviceKey.value());
+    auto hostBindingStatus =
+        GetHostBindingManager().GetHostBindingStatus(companionDeviceKey_.AsUserKey(), peerDeviceKey.value());
     if (!hostBindingStatus.has_value()) {
         IAM_LOGE("%{public}s GetHostBindingStatus failed", GetDescription());
         return std::nullopt;
@@ -184,24 +180,24 @@ bool CompanionObtainTokenRequest::GetBindingIdFromHostBindingStatus()
 }
 
 CompanionBeginObtainTokenInput CompanionObtainTokenRequest::BuildCompanionBeginObtainTokenInput(
-    const std::vector<uint8_t> &extraInfo) const
+    const std::vector<uint8_t> &preObtainTokenReplySecMessage) const
 {
     CompanionBeginObtainTokenInput input = {};
     input.requestId = GetRequestId();
     input.bindingId = bindingId_;
-    input.fwkUnlockMsg = fwkUnlockMsg_;
+    input.fwkUnlockMessage = fwkUnlockMessage_;
     input.secureProtocolId = secureProtocolId_;
-    input.preObtainTokenReply = extraInfo;
+    input.secMessage = preObtainTokenReplySecMessage;
     return input;
 }
 
-ResultCode CompanionObtainTokenRequest::CompanionBeginObtainToken(const std::vector<uint8_t> &extraInfo)
+ResultCode CompanionObtainTokenRequest::SendObtainToken(const std::vector<uint8_t> &preObtainTokenReplySecMessage)
 {
     if (!GetBindingIdFromHostBindingStatus()) {
         return ResultCode::GENERAL_ERROR;
     }
 
-    auto input = BuildCompanionBeginObtainTokenInput(extraInfo);
+    auto input = BuildCompanionBeginObtainTokenInput(preObtainTokenReplySecMessage);
     CompanionBeginObtainTokenOutput output = {};
     ResultCode ret = GetSecurityAgent().CompanionBeginObtainToken(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -212,28 +208,25 @@ ResultCode CompanionObtainTokenRequest::CompanionBeginObtainToken(const std::vec
     eventCollector_.SetAtl(output.atl);
 
     needCancelObtainToken_ = true;
-    if (!SendObtainTokenRequest(output.obtainTokenRequest, output.atl)) {
+    if (!SendObtainTokenRequest(output.secMessage, output.atl)) {
         return ResultCode::COMMUNICATION_ERROR;
     }
     return ResultCode::SUCCESS;
 }
 
-bool CompanionObtainTokenRequest::SendObtainTokenRequest(const std::vector<uint8_t> &obtainTokenRequest, Atl atl)
+bool CompanionObtainTokenRequest::SendObtainTokenRequest(const std::vector<uint8_t> &obtainTokenRequestSecMessage,
+    Atl atl)
 {
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), false);
-    Attributes request = {};
     ObtainTokenRequest obtainRequest = {
-        .hostUserKey = UserKey { peerDeviceKey.value().deviceUserId, peerDeviceKey.value().deviceSubProfileId },
-        .extraInfo = obtainTokenRequest,
+        .hostUserKey = peerDeviceKey.value().AsUserKey(),
+        .secMessage = obtainTokenRequestSecMessage,
         .companionDeviceKey = companionDeviceKey_,
         .atl = atl,
     };
-    EncodeObtainTokenRequest(obtainRequest, request);
-    eventCollector_.EnterWait(CompanionObtainTokenStages::WAIT_OBTAIN_TOKEN_REPLY);
-
-    bool sendRet = SendMessage(MessageType::OBTAIN_TOKEN, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &reply) {
+    bool sendRet = SendRequest(MessageType::OBTAIN_TOKEN, CompanionObtainTokenStages::WAIT_OBTAIN_TOKEN_REPLY,
+        obtainRequest, &EncodeObtainTokenRequest, [weakSelf = weak_from_this()](const Attributes &reply) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandleObtainTokenReply(reply);
@@ -260,9 +253,9 @@ void CompanionObtainTokenRequest::HandleObtainTokenReply(const Attributes &reply
     ENSURE_OR_RETURN_DESC(GetDescription(), obtainTokenReplyOpt.has_value());
     const auto &obtainTokenReply = *obtainTokenReplyOpt;
 
-    ResultCode result = static_cast<ResultCode>(obtainTokenReply.result);
+    ResultCode result = obtainTokenReply.result;
     if (result != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s get result=%{public}d", GetDescription(), obtainTokenReply.result);
+        IAM_LOGE("%{public}s get result=%{public}d", GetDescription(), static_cast<int32_t>(obtainTokenReply.result));
         errorGuard.UpdateErrorCode(result);
         return;
     }
@@ -283,7 +276,7 @@ ResultCode CompanionObtainTokenRequest::CompanionEndObtainToken(const ObtainToke
     CompanionEndObtainTokenInput input = {};
     input.requestId = GetRequestId();
     input.secureProtocolId = secureProtocolId_;
-    input.obtainTokenReply = obtainTokenReply.extraInfo;
+    input.secMessage = obtainTokenReply.secMessage;
     ResultCode ret = GetSecurityAgent().CompanionEndObtainToken(input);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("%{public}s CompanionEndObtainToken failed ret=%{public}d", GetDescription(), ret);
@@ -305,15 +298,14 @@ void CompanionObtainTokenRequest::CompleteWithError(ResultCode result)
     IAM_LOGI("%{public}s: obtain token request failed, result=%{public}d", GetDescription(), result);
     localDeviceStatusSubscription_.reset();
     if (needCancelObtainToken_) {
-        CompanionCancelObtainTokenInput input = { GetRequestId() };
-        ResultCode cancelRet = GetSecurityAgent().CompanionCancelObtainToken(input);
+        CancelRequestInput input = { GetRequestId() };
+        ResultCode cancelRet = GetSecurityAgent().CancelRequest(input);
         if (cancelRet != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s CompanionCancelObtainToken failed ret=%{public}d", GetDescription(), cancelRet);
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), cancelRet);
         }
         needCancelObtainToken_ = false;
     }
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 void CompanionObtainTokenRequest::CompleteWithSuccess()
@@ -323,8 +315,7 @@ void CompanionObtainTokenRequest::CompleteWithSuccess()
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
     localDeviceStatusSubscription_.reset();
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t CompanionObtainTokenRequest::GetMaxConcurrency() const
@@ -332,12 +323,10 @@ uint32_t CompanionObtainTokenRequest::GetMaxConcurrency() const
     return 10; // Spec: max 10 concurrent CompanionObtainTokenRequest
 }
 
-bool CompanionObtainTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool CompanionObtainTokenRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new CompanionObtainTokenRequest to same device preempts existing one
-    if (newRequest.GetRequestType() == RequestType::COMPANION_OBTAIN_TOKEN_REQUEST &&
-        GetPeerDeviceKey() == newRequest.GetPeerDeviceKey()) {
+    if (newRequest.GetRequestType() == RequestType::COMPANION_OBTAIN_TOKEN_REQUEST && IsSamePeerDevice(newRequest)) {
         IAM_LOGI("%{public}s: preempted by new CompanionObtainToken to same device", GetDescription());
         return true;
     }

@@ -30,7 +30,7 @@ void EncodeTokenAuthRequest(const TokenAuthRequest &request, Attributes &attribu
 {
     EncodeHostDeviceKey(request.hostDeviceKey, attributes);
     EncodeCompanionUserKey(request.companionUserKey, attributes);
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
 }
 
 std::optional<TokenAuthRequest> DecodeTokenAuthRequest(const Attributes &attributes)
@@ -42,8 +42,8 @@ std::optional<TokenAuthRequest> DecodeTokenAuthRequest(const Attributes &attribu
     auto companionUserKeyOpt = DecodeCompanionUserKey(attributes);
     ENSURE_OR_RETURN_VAL(companionUserKeyOpt.has_value(), std::nullopt);
     request.companionUserKey = *companionUserKeyOpt;
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, request.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     if (HasBindingSignatureAttributes(attributes)) {
         auto bindingSignatureProofOpt = DecodeBindingSignatureAttributes(attributes);
         ENSURE_OR_RETURN_VAL(bindingSignatureProofOpt.has_value(), std::nullopt);
@@ -58,7 +58,7 @@ void EncodeTokenAuthReply(const TokenAuthReply &reply, Attributes &attributes)
     if (reply.result != ResultCode::SUCCESS) {
         return;
     }
-    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
 }
 
 std::optional<TokenAuthReply> DecodeTokenAuthReply(const Attributes &attributes)
@@ -71,8 +71,8 @@ std::optional<TokenAuthReply> DecodeTokenAuthReply(const Attributes &attributes)
     if (reply.result != ResultCode::SUCCESS) {
         return reply;
     }
-    bool getExtraInfoRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.extraInfo);
-    ENSURE_OR_RETURN_VAL(getExtraInfoRet, std::nullopt);
+    bool getSecMessageRet = attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, reply.secMessage);
+    ENSURE_OR_RETURN_VAL(getSecMessageRet, std::nullopt);
     return reply;
 }
 } // namespace CompanionDeviceAuth

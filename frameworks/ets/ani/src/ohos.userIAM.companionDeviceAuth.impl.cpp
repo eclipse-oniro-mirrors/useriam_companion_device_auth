@@ -13,16 +13,14 @@
  * limitations under the License.
  */
 
-#include "accesstoken_kit.h"
-#include "ipc_skeleton.h"
 #include "taihe/runtime.hpp"
-#include "tokenid_kit.h"
 
 #include "iam_check.h"
 #include "iam_logger.h"
 
 #include "ani_device_select_callback.h"
 #include "ani_passcode_prompt_callback.h"
+#include "binding_helper.h"
 #include "companion_device_auth_ani_helper.h"
 #include "ohos.userIAM.companionDeviceAuth.impl.hpp"
 #include "status_monitor.h"
@@ -35,26 +33,6 @@ namespace TaiheCompanionDeviceAuth = ::ohos::userIAM::companionDeviceAuth;
 namespace TaiheUserAuth = ::ohos::userIAM::userAuth::userAuth;
 
 namespace {
-int32_t CheckPermission(const std::string &permission)
-{
-    using namespace OHOS::Security::AccessToken;
-    uint64_t fullTokenId = OHOS::IPCSkeleton::GetCallingFullTokenID();
-    AccessTokenID tokenId = fullTokenId & CompanionDeviceAuth::TOKEN_ID_LOW_MASK;
-
-    if (AccessTokenKit::VerifyAccessToken(tokenId, permission) != RET_SUCCESS) {
-        IAM_LOGE("check permission %{public}s failed", permission.c_str());
-        return CompanionDeviceAuth::CHECK_PERMISSION_FAILED;
-    }
-
-    bool checkRet = TokenIdKit::IsSystemAppByFullTokenID(fullTokenId);
-    ATokenTypeEnum callingType = AccessTokenKit::GetTokenTypeFlag(tokenId);
-    if (!checkRet || callingType != OHOS::Security::AccessToken::TOKEN_HAP) {
-        IAM_LOGE("the caller is not system application");
-        return CompanionDeviceAuth::CHECK_SYSTEM_PERMISSION_FAILED;
-    }
-    return CompanionDeviceAuth::SUCCESS;
-}
-
 using TaiheTemplateStatusCallback = ::taihe::callback<void(
     ::taihe::array_view<::ohos::userIAM::companionDeviceAuth::TemplateStatus> templateStatusList)>;
 using TaiheAvailableDeviceStatusCallback =
@@ -79,7 +57,8 @@ public:
 
     int32_t getTemplateStatusInternal(std::vector<CompanionDeviceAuth::ClientTemplateStatus> &clientTemplateStatusList)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
         int32_t ret = statusMonitor_.GetTemplateStatus(clientTemplateStatusList);
         if (ret != CompanionDeviceAuth::SUCCESS) {
@@ -98,20 +77,13 @@ public:
             return {};
         }
 
-        std::vector<TaiheCompanionDeviceAuth::TemplateStatus> temp;
         ani_env *env = ::taihe::get_env();
         if (env == nullptr) {
             IAM_LOGE("(env != nullptr) check fail, return");
             return {};
         }
-        for (size_t i = 0; i < clientTemplateStatusList.size(); ++i) {
-            TaiheCompanionDeviceAuth::TemplateStatus templateStatus =
-                CompanionDeviceAuth::CompanionDeviceAuthAniHelper::ConvertTemplateStatus(clientTemplateStatusList[i],
-                    env);
-            temp.push_back(templateStatus);
-        }
         ::taihe::array<TaiheCompanionDeviceAuth::TemplateStatus> result =
-            ::taihe::array<TaiheCompanionDeviceAuth::TemplateStatus>(taihe::copy_data_t {}, temp.data(), temp.size());
+            CompanionDeviceAuth::CompanionDeviceAuthAniHelper::ConvertTemplateStatusList(clientTemplateStatusList, env);
         IAM_LOGI("success");
         return result;
     }
@@ -125,7 +97,8 @@ public:
         ::taihe::callback_view<void(::taihe::array_view<TaiheCompanionDeviceAuth::TemplateStatus> templateStatusList)>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
         auto aniCallback = std::make_shared<AniTemplateStatusCallback>(callback);
         ENSURE_OR_RETURN_VAL(aniCallback != nullptr, CompanionDeviceAuth::GENERAL_ERROR);
@@ -153,7 +126,8 @@ public:
         ::taihe::callback<void(::taihe::array_view<TaiheCompanionDeviceAuth::TemplateStatus> templateStatusList)>>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
         std::shared_ptr<AniTemplateStatusCallback> aniCallback = nullptr;
@@ -186,7 +160,8 @@ public:
         ::taihe::callback_view<void(::taihe::array_view<TaiheCompanionDeviceAuth::DeviceStatus> deviceStatusList)>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
         auto aniCallback = std::make_shared<AniAvailableDeviceStatusCallback>(callback);
         ENSURE_OR_RETURN_VAL(aniCallback != nullptr, CompanionDeviceAuth::GENERAL_ERROR);
@@ -214,7 +189,8 @@ public:
         ::taihe::callback<void(::taihe::array_view<TaiheCompanionDeviceAuth::DeviceStatus> deviceStatusList)>>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
         std::shared_ptr<AniAvailableDeviceStatusCallback> aniCallback = nullptr;
@@ -248,7 +224,8 @@ public:
             ::taihe::optional_view<TaiheUserAuth::AuthTrustLevel> authTrustLevel)>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
         std::optional<uint64_t> templateId = std::nullopt;
@@ -286,7 +263,8 @@ public:
             ::taihe::optional_view<TaiheUserAuth::AuthTrustLevel> authTrustLevel)>>
             callback)
     {
-        int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+        int32_t checkPermission =
+            CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
         ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
         std::shared_ptr<AniContinuousAuthStatusCallback> aniCallback = nullptr;
@@ -321,7 +299,7 @@ private:
 
 int32_t getStatusMonitorInternal(int32_t localUserId)
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     int32_t ret = AniStatusMonitor::CheckUserId(localUserId);
@@ -349,7 +327,7 @@ TaiheCompanionDeviceAuth::StatusMonitor getStatusMonitor(int32_t localUserId)
 int32_t updateEnabledBusinessIdsSyncInternal(::taihe::array_view<uint8_t> templateId,
     ::taihe::array_view<int32_t> enabledBusinessIds)
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     auto templateIdOpt = CompanionDeviceAuth::CompanionDeviceAuthAniHelper::ConvertAniTemplateId(templateId);
@@ -383,7 +361,7 @@ void updateEnabledBusinessIdsSync(::taihe::array_view<uint8_t> templateId,
 int32_t registerDeviceSelectCallbackInternal(
     ::taihe::callback_view<TaiheCompanionDeviceAuth::DeviceSelectResult(int32_t selectPurpose)> callback)
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     auto deviceSelectCallback = std::make_shared<CompanionDeviceAuth::AniDeviceSelectCallback>();
@@ -415,7 +393,7 @@ void registerDeviceSelectCallback(
 
 int32_t unregisterDeviceSelectCallbackInternal()
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     int32_t ret = CompanionDeviceAuth::CompanionDeviceAuthClient::GetInstance().UnregisterDeviceSelectCallback();
@@ -441,7 +419,8 @@ int32_t registerPasscodePromptCallbackInternal(
         const TaiheCompanionDeviceAuth::PasscodePromptOptions &)>
         callback)
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::ACCESS_USER_AUTH_INTERNAL_PERMISSION);
+    int32_t checkPermission =
+        CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::ACCESS_USER_AUTH_INTERNAL_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     auto passcodePromptCallback = std::make_shared<CompanionDeviceAuth::AniPasscodePromptCallback>();
@@ -475,7 +454,8 @@ void registerPasscodePromptCallback(
 
 int32_t unregisterPasscodePromptCallbackInternal()
 {
-    int32_t checkPermission = CheckPermission(CompanionDeviceAuth::ACCESS_USER_AUTH_INTERNAL_PERMISSION);
+    int32_t checkPermission =
+        CompanionDeviceAuth::CheckSelfPermission(CompanionDeviceAuth::ACCESS_USER_AUTH_INTERNAL_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == CompanionDeviceAuth::SUCCESS, checkPermission);
 
     int32_t ret = CompanionDeviceAuth::CompanionDeviceAuthClient::GetInstance().UnregisterPasscodePromptCallback();

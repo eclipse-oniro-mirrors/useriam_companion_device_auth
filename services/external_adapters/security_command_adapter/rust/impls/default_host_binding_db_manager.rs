@@ -21,7 +21,7 @@ use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::db_manager::{
     DeviceKey, HostBinding, HostBindingSk, HostBindingSignaturePubKey, HostBindingToken, UserInfo, UserKey,
 };
-use crate::traits::host_binding_db_manager::{HostBindingDbManager, HostDeviceFilter};
+use crate::traits::host_binding_db_manager::{HostBindingDbManager, HostBindingFilter};
 use crate::traits::log_trace::RustFileId;
 use crate::traits::storage_io::StorageIoRegistry;
 use crate::utils::parcel::Parcel;
@@ -33,14 +33,13 @@ use core::mem;
 use std::format;
 pub(crate) const FILE_ID: u16 = RustFileId::DefaultHostBindingDbManager as u16;
 pub const CURRENT_VERSION: i32 = 0;
-pub const MAX_TOKEN_LENGTH: i32 = 32;
 pub const HOST_BINDING_DB: &str = "host_binding_db";
 pub const HOST_BINDING_SK: &str = "host_binding_sk";
 pub const HOST_BINDING_TOKEN: &str = "host_binding_token";
-pub const HOST_BINDING_SIGNATURE_PUB_KEY: &str = "host_binding_sign_pub_key";
+pub const HOST_BINDING_SIGN_PUB_KEY: &str = "host_binding_sign_pub_key";
 
-pub const MAX_DEVICE_NUM: usize = 5;
-pub const MAX_DEVICE_NUM_PER_USER: usize = 1;
+pub const MAX_HOST_BINDING_NUM: usize = 5;
+pub const MAX_HOST_BINDING_NUM_PER_USER: usize = 1;
 
 pub struct DefaultHostBindingDbManager {
     pub host_bindings: Vec<HostBinding>,
@@ -48,7 +47,7 @@ pub struct DefaultHostBindingDbManager {
 
 impl DefaultHostBindingDbManager {
     pub fn new() -> Self {
-        DefaultHostBindingDbManager { host_bindings: Vec::with_capacity(MAX_DEVICE_NUM) }
+        DefaultHostBindingDbManager { host_bindings: Vec::with_capacity(MAX_HOST_BINDING_NUM) }
     }
 
     fn get_index_by_binding_id(&self, binding_id: BindingId) -> Option<usize> {
@@ -88,7 +87,7 @@ impl DefaultHostBindingDbManager {
         }
     }
 
-    fn serialize_device_db(&self, parcel: &mut Parcel) {
+    fn serialize_db(&self, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_u32(self.host_bindings.len() as u32);
 
@@ -101,14 +100,14 @@ impl DefaultHostBindingDbManager {
             parcel.write_i32(host_binding.user_info.user_key.user_id);
             parcel.write_i32(host_binding.user_info.user_type);
             parcel.write_i32(host_binding.user_info.user_key.sub_profile_id);
-            parcel.write_u64(host_binding.binding_time);
+            parcel.write_u64(host_binding.added_time);
             parcel.write_u64(host_binding.last_used_time);
             parcel.write_u16(host_binding.enrolled_protocol_id);
             parcel.write_u16(host_binding.secure_protocol_id);
         }
     }
 
-    fn deserialize_device_db(&mut self, parcel: &mut Parcel) -> Result<(), ErrorCode> {
+    fn deserialize_db(&mut self, parcel: &mut Parcel) -> Result<(), ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -117,7 +116,7 @@ impl DefaultHostBindingDbManager {
 
         self.host_bindings.clear();
         let count = parcel.read_u32().map_err(|e| p!(e))? as usize;
-        if count > MAX_DEVICE_NUM {
+        if count > MAX_HOST_BINDING_NUM {
             log_e!("count is error, count:{}", count);
             return Err(ErrorCode::GeneralError);
         }
@@ -131,7 +130,7 @@ impl DefaultHostBindingDbManager {
             let user_info_user_id = parcel.read_i32().map_err(|e| p!(e))?;
             let user_info_user_type = parcel.read_i32().map_err(|e| p!(e))?;
             let user_info_sub_profile_id = parcel.read_i32().map_err(|e| p!(e))?;
-            let binding_time = parcel.read_u64().map_err(|e| p!(e))?;
+            let added_time = parcel.read_u64().map_err(|e| p!(e))?;
             let last_used_time = parcel.read_u64().map_err(|e| p!(e))?;
             let enrolled_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
             let secure_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
@@ -146,7 +145,7 @@ impl DefaultHostBindingDbManager {
                     },
                     user_type: user_info_user_type,
                 },
-                binding_time,
+                added_time,
                 last_used_time,
                 enrolled_protocol_id,
                 secure_protocol_id,
@@ -157,13 +156,13 @@ impl DefaultHostBindingDbManager {
         Ok(())
     }
 
-    fn serialize_device_token(host_binding_token: &HostBindingToken, parcel: &mut Parcel) {
+    fn serialize_token(host_binding_token: &HostBindingToken, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_bytes(&host_binding_token.token);
         parcel.write_i32(host_binding_token.atl as i32);
     }
 
-    fn deserialize_device_token(parcel: &mut Parcel) -> Result<HostBindingToken, ErrorCode> {
+    fn deserialize_token(parcel: &mut Parcel) -> Result<HostBindingToken, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -176,7 +175,7 @@ impl DefaultHostBindingDbManager {
         Ok(HostBindingToken { token, atl })
     }
 
-    fn serialize_device_sk(sk_info: &HostBindingSk, parcel: &mut Parcel) {
+    fn serialize_sk(sk_info: &HostBindingSk, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_u16(sk_info.kdf_algorithm);
         parcel.write_u16(sk_info.aead_algorithm);
@@ -202,7 +201,7 @@ impl DefaultHostBindingDbManager {
         Ok(HostBindingSignaturePubKey { alg_id, pub_key })
     }
 
-    fn deserialize_device_sk(parcel: &mut Parcel) -> Result<HostBindingSk, ErrorCode> {
+    fn deserialize_sk(parcel: &mut Parcel) -> Result<HostBindingSk, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -216,36 +215,36 @@ impl DefaultHostBindingDbManager {
         Ok(HostBindingSk { kdf_algorithm, aead_algorithm, mac_algorithm, sk })
     }
 
-    fn write_device_db(&self) -> Result<(), ErrorCode> {
-        log_i!("write_device_db start");
+    fn write_db(&self) -> Result<(), ErrorCode> {
+        log_i!("write_db start");
         let mut parcel = Parcel::new();
-        self.serialize_device_db(&mut parcel);
+        self.serialize_db(&mut parcel);
         StorageIoRegistry::get().write(HOST_BINDING_DB, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn get_device_num_by_user_id(&self, user_id: i32) -> usize {
-        self.host_bindings.iter().filter(|device| device.user_info.user_key.user_id == user_id).count()
+    fn get_num_by_user_id(&self, user_id: i32) -> usize {
+        self.host_bindings.iter().filter(|host_binding| host_binding.user_info.user_key.user_id == user_id).count()
     }
 
-    fn remove_oldest_unused_device(&mut self, user_id: i32, sub_profile_id: i32) -> Result<Option<BindingId>, ErrorCode> {
-        let same_scope_devices: Vec<&HostBinding> = self
+    fn remove_oldest_unused_host_binding(&mut self, user_id: i32, sub_profile_id: i32) -> Result<Option<BindingId>, ErrorCode> {
+        let same_scope_host_bindings: Vec<&HostBinding> = self
             .host_bindings
             .iter()
             .filter(|info| info.user_info.user_key.user_id == user_id && info.user_info.user_key.sub_profile_id == sub_profile_id)
             .collect();
 
-        if !same_scope_devices.is_empty() {
-            if let Some(oldest_device) = same_scope_devices.iter().min_by_key(|info| info.last_used_time) {
-                let evicted_binding_id = oldest_device.binding_id;
+        if !same_scope_host_bindings.is_empty() {
+            if let Some(oldest_host_binding) = same_scope_host_bindings.iter().min_by_key(|info| info.last_used_time) {
+                let replaced_binding_id = oldest_host_binding.binding_id;
                 log_i!(
-                    "evict oldest unused device in same scope, binding_id:{}, user_id:{}, sub_profile_id:{}",
-                    evicted_binding_id,
+                    "replace oldest unused binding in same scope, binding_id:{}, user_id:{}, sub_profile_id:{}",
+                    replaced_binding_id,
                     user_id,
                     sub_profile_id
                 );
-                self.remove_device(evicted_binding_id)?;
-                return Ok(Some(evicted_binding_id));
+                self.remove(replaced_binding_id)?;
+                return Ok(Some(replaced_binding_id));
             }
         }
 
@@ -254,16 +253,16 @@ impl DefaultHostBindingDbManager {
             user_id,
             sub_profile_id
         );
-        let other_scope_devices: Vec<&HostBinding> = self
+        let other_scope_host_bindings: Vec<&HostBinding> = self
             .host_bindings
             .iter()
             .filter(|info| info.user_info.user_key.user_id == user_id && info.user_info.user_key.sub_profile_id != sub_profile_id)
             .collect();
 
-        if let Some(oldest_device) = other_scope_devices.iter().min_by_key(|info| info.last_used_time) {
-            let evicted_binding_id = oldest_device.binding_id;
-            self.remove_device(evicted_binding_id)?;
-            return Ok(Some(evicted_binding_id));
+        if let Some(oldest_host_binding) = other_scope_host_bindings.iter().min_by_key(|info| info.last_used_time) {
+            let replaced_binding_id = oldest_host_binding.binding_id;
+            self.remove(replaced_binding_id)?;
+            return Ok(Some(replaced_binding_id));
         }
 
         Ok(None)
@@ -271,60 +270,61 @@ impl DefaultHostBindingDbManager {
 }
 
 impl HostBindingDbManager for DefaultHostBindingDbManager {
-    fn add_device(
+    fn add(
         &mut self,
-        device_info: &HostBinding,
+        host_binding: &HostBinding,
         sk_info: &HostBindingSk,
     ) -> Result<Option<BindingId>, ErrorCode> {
-        log_i!("add_device start");
-        if device_info.device_key.device_id.is_empty() {
+        log_i!("add start");
+        if host_binding.device_key.device_id.is_empty() {
             log_e!("invalid device id");
             return Err(ErrorCode::BadParam);
         }
 
-        if self.get_index_by_device_key(device_info.user_info.user_key, &device_info.device_key).is_some() {
+        if self.get_index_by_device_key(host_binding.user_info.user_key, &host_binding.device_key).is_some() {
             log_e!("device key already exists");
             return Err(ErrorCode::BadParam);
         }
 
-        let mut evicted_binding_id = None;
-        let device_num = self.get_device_num_by_user_id(device_info.user_info.user_key.user_id);
-        if device_num >= MAX_DEVICE_NUM_PER_USER {
-            evicted_binding_id = self.remove_oldest_unused_device(
-                device_info.user_info.user_key.user_id,
-                device_info.user_info.user_key.sub_profile_id,
-            )?;
-        }
-
-        if self.get_index_by_binding_id(device_info.binding_id).is_some() {
+        if self.get_index_by_binding_id(host_binding.binding_id).is_some() {
             log_e!("binding id already exists");
             return Err(ErrorCode::BadParam);
         }
 
-        self.write_device_sk(device_info.binding_id, sk_info)?;
-        self.host_bindings.push(device_info.clone());
-        let result = self.write_device_db();
-        if result.is_ok() {
-            return Ok(evicted_binding_id);
+        let mut replaced_binding_id = None;
+        let host_binding_num = self.get_num_by_user_id(host_binding.user_info.user_key.user_id);
+        if host_binding_num >= MAX_HOST_BINDING_NUM_PER_USER {
+            // A replaced binding is not restored if the new binding fails below.
+            replaced_binding_id = self.remove_oldest_unused_host_binding(
+                host_binding.user_info.user_key.user_id,
+                host_binding.user_info.user_key.sub_profile_id,
+            )?;
         }
-        log_e!("write_device_db fail");
-        let _ = self.delete_device_sk(device_info.binding_id);
-        if let Some(index) = self.get_index_by_binding_id(device_info.binding_id) {
+
+        self.write_sk(host_binding.binding_id, sk_info)?;
+        self.host_bindings.push(host_binding.clone());
+        let result = self.write_db();
+        if result.is_ok() {
+            return Ok(replaced_binding_id);
+        }
+        log_e!("write_db fail");
+        let _ = self.delete_sk(host_binding.binding_id);
+        if let Some(index) = self.get_index_by_binding_id(host_binding.binding_id) {
             self.host_bindings.remove(index);
         }
-        result.map(|_| evicted_binding_id)
+        result.map(|_| replaced_binding_id)
     }
 
-    fn get_device_by_binding_id(&self, binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
-        log_i!("get_device_by_binding_id start");
+    fn get_by_binding_id(&self, binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
+        log_i!("get_by_binding_id start");
         self.get_index_by_binding_id(binding_id).map(|index| self.host_bindings[index].clone()).ok_or_else(|| {
             log_e!("No device matching filter found");
             ErrorCode::NotFound
         })
     }
 
-    fn get_device_by_device_key(&self, user_key: UserKey, device_key: &DeviceKey) -> Result<HostBinding, ErrorCode> {
-        log_i!("get_device_by_device_key start");
+    fn get_by_device_key(&self, user_key: UserKey, device_key: &DeviceKey) -> Result<HostBinding, ErrorCode> {
+        log_i!("get_by_device_key start");
         self.get_index_by_device_key(user_key, device_key).map(|index| self.host_bindings[index].clone()).ok_or_else(
             || {
                 log_e!("No device matching filter found");
@@ -333,37 +333,37 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
         )
     }
 
-    fn remove_device(&mut self, binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
-        log_i!("remove_device start");
+    fn remove(&mut self, binding_id: BindingId) -> Result<HostBinding, ErrorCode> {
+        log_i!("remove start");
         match self.get_index_by_binding_id(binding_id) {
             None => {
                 log_e!("No device matching filter found for remove");
                 Err(ErrorCode::NotFound)
             },
             Some(index) => {
-                let device = self.host_bindings.remove(index);
-                if let Err(err) = self.write_device_db() {
+                let host_binding = self.host_bindings.remove(index);
+                if let Err(err) = self.write_db() {
                     log_e!("Failed to write device db after remove: {:?}", err);
-                    self.host_bindings.push(device);
+                    self.host_bindings.push(host_binding);
                     return Err(err);
                 }
-                log_i!("Device removed successfully, binding_id: {}", device.binding_id);
-                let _ = self.delete_device_sk(device.binding_id);
-                let _ = self.delete_device_token(device.binding_id);
-                let _ = self.delete_binding_signature_key(device.binding_id);
-                Ok(device)
+                log_i!("Device removed successfully, binding_id: {}", host_binding.binding_id);
+                let _ = self.delete_sk(host_binding.binding_id);
+                let _ = self.delete_token(host_binding.binding_id);
+                let _ = self.delete_binding_signature_key(host_binding.binding_id);
+                Ok(host_binding)
             },
         }
     }
 
-    fn update_device(&mut self, device_info: &HostBinding) -> Result<(), ErrorCode> {
-        log_i!("update_device start");
-        let index1 = self.get_index_by_binding_id(device_info.binding_id).ok_or_else(|| {
+    fn update(&mut self, host_binding: &HostBinding) -> Result<(), ErrorCode> {
+        log_i!("update start");
+        let index1 = self.get_index_by_binding_id(host_binding.binding_id).ok_or_else(|| {
             log_e!("No binding id matching");
             ErrorCode::NotFound
         })?;
         let index2 =
-            self.get_index_by_device_key(device_info.user_info.user_key, &device_info.device_key).ok_or_else(|| {
+            self.get_index_by_device_key(host_binding.user_info.user_key, &host_binding.device_key).ok_or_else(|| {
                 log_e!("No device key matching");
                 ErrorCode::NotFound
             })?;
@@ -371,63 +371,63 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
             log_e!("Binding id and device key do not match the same device");
             return Err(ErrorCode::BadParam);
         }
-        let device_info_old = self.host_bindings[index1].clone();
-        self.host_bindings[index1] = device_info.clone();
-        let result = self.write_device_db();
+        let host_binding_old = self.host_bindings[index1].clone();
+        self.host_bindings[index1] = host_binding.clone();
+        let result = self.write_db();
         if result.is_err() {
-            log_e!("write_device_db fail");
-            self.host_bindings[index1] = device_info_old;
+            log_e!("write_db fail");
+            self.host_bindings[index1] = host_binding_old;
         }
         result
     }
 
     fn generate_unique_binding_id(&self) -> Result<BindingId, ErrorCode> {
         log_i!("generate_unique_binding_id start");
-        Ok(BindingId::from(self.generate_unique_id(move || self.host_bindings.as_slice(), |device| device.binding_id.0 as i32)?))
+        Ok(BindingId::from(self.generate_unique_id(move || self.host_bindings.as_slice(), |host_binding| host_binding.binding_id.0 as i32)?))
     }
 
-    fn read_device_db(&mut self) -> Result<(), ErrorCode> {
-        log_i!("read_device_db start");
-        let device_infos: Vec<u8> = StorageIoRegistry::get().read(HOST_BINDING_DB).map_err(|e| p!(e))?;
-        if device_infos.is_empty() {
+    fn read_db(&mut self) -> Result<(), ErrorCode> {
+        log_i!("read_db start");
+        let db_bytes: Vec<u8> = StorageIoRegistry::get().read(HOST_BINDING_DB).map_err(|e| p!(e))?;
+        if db_bytes.is_empty() {
             log_i!("db is empty");
             return Ok(());
         }
 
-        let mut parcel = Parcel::from(device_infos);
-        if let Err(err) = self.deserialize_device_db(&mut parcel) {
-            log_e!("deserialize_device_db fail:{:?}", err);
+        let mut parcel = Parcel::from(db_bytes);
+        if let Err(err) = self.deserialize_db(&mut parcel) {
+            log_e!("deserialize_db fail:{:?}", err);
             self.host_bindings.clear();
             return Err(err);
         }
 
-        let invalid_devices: Vec<BindingId> = self
+        let invalid_binding_ids: Vec<BindingId> = self
             .host_bindings
             .iter()
-            .filter_map(|device_info| {
-                if let Err(err) = self.read_device_sk(device_info.binding_id) {
+            .filter_map(|host_binding| {
+                if let Err(err) = self.read_sk(host_binding.binding_id) {
                     log_e!(
                         "Device sk validation failed for binding_id:{}, removing device, error:{:?}",
-                        device_info.binding_id,
+                        host_binding.binding_id,
                         err
                     );
-                    Some(device_info.binding_id)
+                    Some(host_binding.binding_id)
                 } else {
                     None
                 }
             })
             .collect();
 
-        for &binding_id in invalid_devices.iter().rev() {
-            if let Err(err) = self.remove_device(binding_id) {
+        for &binding_id in invalid_binding_ids.iter().rev() {
+            if let Err(err) = self.remove(binding_id) {
                 log_e!("Failed to remove device with binding_id:{}, error:{:?}", binding_id, err);
             }
         }
         Ok(())
     }
 
-    fn read_device_token(&self, binding_id: BindingId) -> Result<HostBindingToken, ErrorCode> {
-        log_i!("read_device_token start, binding_id:{}", binding_id);
+    fn read_token(&self, binding_id: BindingId) -> Result<HostBindingToken, ErrorCode> {
+        log_i!("read_token start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_TOKEN);
         let token_info: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if token_info.is_empty() {
@@ -435,32 +435,32 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
             return Err(ErrorCode::TokenNotFound);
         }
         let mut parcel = Parcel::from(token_info);
-        Self::deserialize_device_token(&mut parcel)
+        Self::deserialize_token(&mut parcel)
     }
 
-    fn write_device_token(&self, binding_id: BindingId, token: &HostBindingToken) -> Result<(), ErrorCode> {
-        log_i!("write_device_token start, binding_id:{}", binding_id);
+    fn write_token(&self, binding_id: BindingId, token: &HostBindingToken) -> Result<(), ErrorCode> {
+        log_i!("write_token start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_TOKEN);
         let mut parcel = Parcel::new();
-        Self::serialize_device_token(token, &mut parcel);
+        Self::serialize_token(token, &mut parcel);
 
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))
     }
 
-    fn delete_device_token(&self, binding_id: BindingId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_token start, binding_id:{}", binding_id);
+    fn delete_token(&self, binding_id: BindingId) -> Result<(), ErrorCode> {
+        log_i!("delete_token start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_TOKEN);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))
     }
 
-    fn is_device_token_valid(&self, binding_id: BindingId) -> Result<bool, ErrorCode> {
-        log_i!("is_device_token_valid start, binding_id:{}", binding_id);
+    fn is_token_valid(&self, binding_id: BindingId) -> Result<bool, ErrorCode> {
+        log_i!("is_token_valid start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_TOKEN);
         StorageIoRegistry::get().exists(&filename)
     }
 
-    fn read_device_sk(&self, binding_id: BindingId) -> Result<HostBindingSk, ErrorCode> {
-        log_i!("read_device_sk start, binding_id:{}", binding_id);
+    fn read_sk(&self, binding_id: BindingId) -> Result<HostBindingSk, ErrorCode> {
+        log_i!("read_sk start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SK);
         let sk_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if sk_info_data.is_empty() {
@@ -469,26 +469,26 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
         }
 
         let mut parcel = Parcel::from(sk_info_data);
-        Self::deserialize_device_sk(&mut parcel)
+        Self::deserialize_sk(&mut parcel)
     }
 
-    fn write_device_sk(&self, binding_id: BindingId, sk_info: &HostBindingSk) -> Result<(), ErrorCode> {
-        log_i!("write_device_sk start, binding_id:{}", binding_id);
+    fn write_sk(&self, binding_id: BindingId, sk_info: &HostBindingSk) -> Result<(), ErrorCode> {
+        log_i!("write_sk start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SK);
         let mut parcel = Parcel::new();
-        Self::serialize_device_sk(sk_info, &mut parcel);
+        Self::serialize_sk(sk_info, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))
     }
 
-    fn delete_device_sk(&self, binding_id: BindingId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_sk start, binding_id:{}", binding_id);
+    fn delete_sk(&self, binding_id: BindingId) -> Result<(), ErrorCode> {
+        log_i!("delete_sk start, binding_id:{}", binding_id);
         let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SK);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))
     }
 
     fn read_binding_signature_key(&self, binding_id: BindingId) -> Result<HostBindingSignaturePubKey, ErrorCode> {
         log_i!("read_binding_signature_key start, binding_id:{}", binding_id);
-        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGNATURE_PUB_KEY);
+        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGN_PUB_KEY);
         let binding_signature_key_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if binding_signature_key_data.is_empty() {
             log_i!("binding signature key is empty");
@@ -505,7 +505,7 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
         binding_signature_key: &HostBindingSignaturePubKey,
     ) -> Result<(), ErrorCode> {
         log_i!("write_binding_signature_key start, binding_id:{}", binding_id);
-        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGNATURE_PUB_KEY);
+        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGN_PUB_KEY);
         let mut parcel = Parcel::new();
         Self::serialize_binding_signature_key(binding_signature_key, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))
@@ -513,17 +513,17 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
 
     fn delete_binding_signature_key(&self, binding_id: BindingId) -> Result<(), ErrorCode> {
         log_i!("delete_binding_signature_key start, binding_id:{}", binding_id);
-        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGNATURE_PUB_KEY);
+        let filename = format!("{:x}_{}", binding_id.0, HOST_BINDING_SIGN_PUB_KEY);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))
     }
 
-    fn get_device_list(&self, filter: HostDeviceFilter) -> Vec<HostBinding> {
-        log_i!("get_device_list start");
-        self.host_bindings.iter().filter(|device_info| filter(device_info)).cloned().collect()
+    fn get_list(&self, filter: HostBindingFilter) -> Vec<HostBinding> {
+        log_i!("get_list start");
+        self.host_bindings.iter().filter(|host_binding| filter(host_binding)).cloned().collect()
     }
 
-    fn remove_devices_by_invalid_users(&mut self, valid_user_keys: &[UserKey]) -> Vec<BindingId> {
-        log_i!("remove_devices_by_invalid_users start, valid user count:{}", valid_user_keys.len());
+    fn remove_by_invalid_users(&mut self, valid_user_keys: &[UserKey]) -> Vec<BindingId> {
+        log_i!("remove_by_invalid_users start, valid user count:{}", valid_user_keys.len());
         if valid_user_keys.is_empty() {
             log_i!("valid user id list empty, skip cleanup to protect existing bindings");
             return Vec::new();
@@ -540,12 +540,12 @@ impl HostBindingDbManager for DefaultHostBindingDbManager {
             .map(|info| info.binding_id)
             .collect();
         for &binding_id in orphan_binding_ids.iter().rev() {
-            match self.remove_device(binding_id) {
-                Ok(device) => log_i!(
+            match self.remove(binding_id) {
+                Ok(host_binding) => log_i!(
                     "removed orphan host binding, binding_id:{}, user_id:{}, sub_profile_id:{}",
-                    device.binding_id,
-                    device.user_info.user_key.user_id,
-                    device.user_info.user_key.sub_profile_id
+                    host_binding.binding_id,
+                    host_binding.user_info.user_key.user_id,
+                    host_binding.user_info.user_key.sub_profile_id
                 ),
                 Err(err) => log_e!("failed to remove orphan binding:{}, error:{:?}", binding_id, err),
             }

@@ -44,14 +44,14 @@ public:
     BackoffRetryTimer(const Config &config, RetryCallback &&callback);
     ~BackoffRetryTimer() = default;
 
-    // Returns true if a retry was scheduled (timer still active);
-    // false if retry count is exhausted and the timer can be discarded.
+    // Returns true if a retry was scheduled (timer still active); false if the retry budget is
+    // exhausted — whether to drop the entry then is the holder's decision (this class only stops
+    // scheduling); Reset() restores the budget.
     bool OnFailure();
     // External trigger entry point: clear the backoff delay (so the next attempt starts from the
-    // base interval) and cancel any pending retry, while preserving the failure budget. The budget
-    // only bounds retries within one entry's lifetime; once exhausted the entry is dropped, so the
-    // next external trigger starts a fresh budget and total retries are unbounded under sustained
-    // triggers.
+    // base interval) and cancel any pending retry, while preserving the failure budget. Whether an
+    // exhausted budget means the entry is dropped is the holder's policy; Reset() starts a fresh
+    // budget.
     void ResetBackoff();
     void Reset();
 

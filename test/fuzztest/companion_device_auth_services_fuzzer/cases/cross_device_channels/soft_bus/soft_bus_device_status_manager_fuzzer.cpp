@@ -76,9 +76,9 @@ static void FuzzOp4(std::shared_ptr<SoftBusDeviceStatusManager> &manager, Fuzzed
 static void FuzzOp5(std::shared_ptr<SoftBusDeviceStatusManager> &manager, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    // Test RefreshDeviceStatus
+    // Test RefreshPhysicalDeviceStatus
     // This indirectly tests QueryTrustedDevices and ConvertToPhysicalDevices
-    manager->RefreshDeviceStatus();
+    manager->RefreshPhysicalDeviceStatus();
 }
 
 static void FuzzOp6(std::shared_ptr<SoftBusDeviceStatusManager> &manager, FuzzedDataProvider &fuzzData)

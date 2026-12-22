@@ -13,11 +13,9 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::DefaultMiscManagerTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::ErrorCode;
-use crate::common::types::Udid;
 use crate::impls::default_misc_manager::DefaultMiscManager;
 use crate::impls::openssl_crypto_engine::OpenSSLCryptoEngine;
 use crate::log_i;
@@ -25,67 +23,8 @@ use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngi
 use crate::traits::misc_manager::MiscManager;
 use crate::ut_registry_guard;
 
-fn create_test_udid(id: u8) -> Udid {
-    let mut bytes = [0u8; 64];
-    bytes[0] = id;
-    Udid(bytes)
-}
-
 fn create_test_key_pair() -> KeyPair {
     KeyPair { pub_key: vec![1u8, 2, 3, 4], pri_key: vec![5u8, 6, 7, 8].into() }
-}
-
-fn mock_set_crypto_engine_success() {
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_sha256().returning(|_| Ok(vec![0u8; 32]));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-}
-
-#[test]
-fn default_misc_manager_get_distribute_key_test_peer_greater() {
-    let _guard = ut_registry_guard!();
-    log_i!("default_misc_manager_get_distribute_key_test_peer_greater start");
-
-    mock_set_crypto_engine_success();
-
-    let manager = DefaultMiscManager::new();
-    let local_udid = create_test_udid(1);
-    let peer_udid = create_test_udid(2);
-
-    let result = manager.get_distribute_key(local_udid, peer_udid);
-    assert!(result.is_ok());
-}
-
-#[test]
-fn default_misc_manager_get_distribute_key_test_local_greater() {
-    let _guard = ut_registry_guard!();
-    log_i!("default_misc_manager_get_distribute_key_test_local_greater start");
-
-    mock_set_crypto_engine_success();
-
-    let manager = DefaultMiscManager::new();
-    let local_udid = create_test_udid(2);
-    let peer_udid = create_test_udid(1);
-
-    let result = manager.get_distribute_key(local_udid, peer_udid);
-    assert!(result.is_ok());
-}
-
-#[test]
-fn default_misc_manager_get_distribute_key_test_crypto_error() {
-    let _guard = ut_registry_guard!();
-    log_i!("default_misc_manager_get_distribute_key_test_crypto_error start");
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_sha256().returning(|_| Err(ErrorCode::GeneralError));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-
-    let manager = DefaultMiscManager::new();
-    let local_udid = create_test_udid(1);
-    let peer_udid = create_test_udid(2);
-
-    let result = manager.get_distribute_key(local_udid, peer_udid);
-    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]

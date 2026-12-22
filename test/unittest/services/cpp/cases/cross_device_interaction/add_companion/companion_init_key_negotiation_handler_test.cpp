@@ -53,7 +53,7 @@ HWTEST_F(CompanionInitKeyNegotiationHandlerTest, HandleRequest_001, TestSize.Lev
     request.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, hostDeviceKey.deviceUserId);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE, static_cast<int32_t>(hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, hostDeviceKey.deviceId);
-    // Set extraInfo for InitKeyNegotiationRequest
+    // Set secMessage for InitKeyNegotiationRequest
     request.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, { 1, 2, 3, 4 });
 
     // Set up mock for CreateCompanionAddCompanionRequest

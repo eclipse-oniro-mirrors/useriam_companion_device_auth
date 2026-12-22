@@ -69,7 +69,7 @@ protected:
         guard_.reset();
     }
 
-    void SetActiveUser(int32_t userId)
+    void SetActiveUserId(int32_t userId)
     {
         ON_CALL(guard_->GetUserKeyManager(), GetActiveUserId()).WillByDefault(Return(userId));
     }
@@ -90,7 +90,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, OnlyUserAuthReady_NoQuery, TestSize.Leve
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(_, _)).Times(0);
     sched->OnUserAuthServiceReady();
 }
@@ -101,7 +101,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, OnlyPinReady_NoQuery, TestSize.Level0)
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(_, _)).Times(0);
     sched->OnPinAuthServiceReady();
 }
@@ -123,7 +123,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, BothReady_NotBlocked_PropagatesFalse, Te
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_100, _))
         .WillOnce(Invoke([](int32_t, CheckBlockedCallback &&cb) { cb(false, false); }));
     EXPECT_CALL(guard_->GetMiscManager(), SetCompanionAuthBlocked(false)).Times(1);
@@ -139,7 +139,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, BlockedTrue_Retries, TestSize.Level0)
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     // Initial query + one scheduled retry after RETRY_DELAY_MS.
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_100, _))
         .Times(2)
@@ -157,7 +157,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, UserAuthUnavailable_DefersUntilBack, Tes
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_100, _))
         .Times(2)
         .WillRepeatedly(Invoke([](int32_t, CheckBlockedCallback &&cb) { cb(false, false); }));
@@ -175,7 +175,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, PinUnavailable_DefersUntilBack, TestSize
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_100, _))
         .Times(2)
         .WillRepeatedly(Invoke([](int32_t, CheckBlockedCallback &&cb) { cb(false, false); }));
@@ -203,7 +203,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, ActiveUserChange_TriggersQueryForNewUser
     sched->OnUserAuthServiceReady();
     sched->OnPinAuthServiceReady();
 
-    SetActiveUser(USER_200);
+    SetActiveUserId(USER_200);
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_200, _))
         .WillOnce(Invoke([](int32_t, CheckBlockedCallback &&cb) { cb(false, false); }));
     // Optimistic blocked=true on switch, then false once the query returns.
@@ -220,7 +220,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, BlockedWithoutRetry_StopsPolling, TestSi
     auto sched = BlockedStateSyncScheduler::Create();
     ASSERT_NE(sched, nullptr);
 
-    SetActiveUser(USER_100);
+    SetActiveUserId(USER_100);
     // needTry=false -> exactly one query, no scheduled retry.
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(USER_100, _))
         .WillOnce(Invoke([](int32_t, CheckBlockedCallback &&cb) { cb(true, false); }));
@@ -239,7 +239,7 @@ HWTEST_F(BlockedStateSyncSchedulerTest, BlockedWithoutRetry_StopsPolling, TestSi
 // path called out in review.
 HWTEST_F(BlockedStateSyncSchedulerTest, BootUser_NoSaReady_StaysFailClosed, TestSize.Level0)
 {
-    SetActiveUser(USER_100); // active user present *during* Create()
+    SetActiveUserId(USER_100); // active user present *during* Create()
     EXPECT_CALL(guard_->GetUserAuthAdapter(), CheckIsBlocked(_, _)).Times(0);
     EXPECT_CALL(guard_->GetMiscManager(), SetCompanionAuthBlocked(true)).Times(1);
     EXPECT_CALL(guard_->GetMiscManager(), SetCompanionAuthBlocked(false)).Times(0);

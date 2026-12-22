@@ -18,15 +18,15 @@
 
 #include "mock_device_manager_adapter.h"
 #include "mock_guard.h"
-#include "mock_soft_bus_adapter.h"
+#include "mock_soft_bus_socket_adapter.h"
 
 #include "relative_timer.h"
-#include "soft_bus_adapter.h"
 #include "soft_bus_adapter_manager.h"
 #include "soft_bus_channel_common.h"
 #include "soft_bus_connection.h"
 #include "soft_bus_connection_manager.h"
 #include "soft_bus_coordinator_adapter.h"
+#include "soft_bus_socket_adapter.h"
 #include "subscription.h"
 #include "task_runner_manager.h"
 
@@ -49,7 +49,7 @@ constexpr uint32_t INBOUND_NAMING_TIMEOUT_MS = 10000;
 constexpr uint32_t PENDING_OPEN_MONITOR_INTERVAL_MS = PENDING_ARBITRATION_TIMEOUT_MS / 2;
 
 // MockGuard resets and installs the device-manager and softbus adapter mocks but
-// no coordinator adapter, while the connection manager and SoftbusConnection
+// no coordinator adapter, while the connection manager and SoftBusConnection
 // consult GetSoftBusCoordinatorAdapter() on Start/OpenConnection/destroy. Each
 // test installs this local mock.
 class MockSoftBusCoordinatorAdapter : public ISoftBusCoordinatorAdapter {
@@ -168,7 +168,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SubscribeConnectionStatus_001, TestSize.L
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = manager->SubscribeConnectionStatus(
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
 
     EXPECT_NE(subscription, nullptr);
 }
@@ -237,7 +237,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_002, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -254,7 +254,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_003, TestSize.Level0)
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, SendBytes(_, _)).WillByDefault(Return(true));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -264,7 +264,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_003, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     connection->isConnected_ = true;
     manager->connections_.push_back(connection);
@@ -282,7 +282,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_004, TestSize.Level0)
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, SendBytes(_, _)).WillByDefault(Return(true));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -292,7 +292,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_004, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     connection->isConnected_ = true;
     manager->connections_.push_back(connection);
@@ -310,7 +310,7 @@ HWTEST_F(SoftBusConnectionManagerTest, CloseConnection_001, TestSize.Level0)
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
 
-    manager->CloseConnection("non-existent-connection", "test");
+    manager->CloseConnection("non-existent-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, CloseConnection_002, TestSize.Level0)
@@ -325,11 +325,11 @@ HWTEST_F(SoftBusConnectionManagerTest, CloseConnection_002, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
-    manager->CloseConnection("test-connection", "test");
+    manager->CloseConnection("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 
     EXPECT_TRUE(manager->connections_.empty());
 }
@@ -355,7 +355,7 @@ HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionEstablished_002, TestSize
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = manager->SubscribeConnectionStatus(
-        [callbackInvoked](const std::string &name, ConnectionStatus status, const std::string &) {
+        [callbackInvoked](const std::string &name, ConnectionStatus status, const ConnReason &) {
             if (name == "test-connection" && status == ConnectionStatus::CONNECTED) {
                 *callbackInvoked = true;
             }
@@ -367,6 +367,57 @@ HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionEstablished_002, TestSize
     EXPECT_TRUE(*callbackInvoked);
 }
 
+// The fanout snapshots the subscriber table when the event is raised: a subscriber that joins after the
+// snapshot (while the fanout is still queued) must not receive that round, only future ones.
+HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionEstablished_LateSubscriberNotInSnapshot, TestSize.Level0)
+{
+    MockGuard guard;
+    InstallCoordinatorMock();
+
+    auto manager = SoftBusConnectionManager::Create();
+    ASSERT_NE(manager, nullptr);
+
+    auto callbackInvoked = std::make_shared<bool>(false);
+    auto lateCallbackInvoked = std::make_shared<bool>(false);
+    auto subscription = manager->SubscribeConnectionStatus(
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
+
+    manager->ReportConnectionEstablished("test-connection");
+
+    // Join while the snapshot round is still queued: not part of it.
+    auto lateSubscription =
+        manager->SubscribeConnectionStatus([lateCallbackInvoked](const std::string &, ConnectionStatus,
+                                               const ConnReason &) { *lateCallbackInvoked = true; });
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_TRUE(*callbackInvoked);
+    EXPECT_FALSE(*lateCallbackInvoked);
+}
+
+// A subscription dropped before the fanout round is raised is absent from its snapshot: the callback is
+// not invoked for events raised after the unsubscribe.
+HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionEstablished_UnsubscribedBeforeRaiseNotCalled, TestSize.Level0)
+{
+    MockGuard guard;
+    InstallCoordinatorMock();
+
+    auto manager = SoftBusConnectionManager::Create();
+    ASSERT_NE(manager, nullptr);
+
+    auto callbackInvoked = std::make_shared<bool>(false);
+    {
+        auto subscription = manager->SubscribeConnectionStatus(
+            [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
+        // subscription is destroyed (unsubscribed) before the event is raised
+    }
+
+    manager->ReportConnectionEstablished("test-connection");
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_FALSE(*callbackInvoked);
+}
+
 HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionClosed_001, TestSize.Level0)
 {
     MockGuard guard;
@@ -375,7 +426,7 @@ HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionClosed_001, TestSize.Leve
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
 
-    manager->ReportConnectionClosed("test-connection", "test-reason");
+    manager->ReportConnectionClosed("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test-reason"));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionClosed_002, TestSize.Level0)
@@ -387,20 +438,20 @@ HWTEST_F(SoftBusConnectionManagerTest, ReportConnectionClosed_002, TestSize.Leve
     ASSERT_NE(manager, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
-    auto receivedReason = std::make_shared<std::string>();
+    auto receivedReason = std::make_shared<ConnReason>();
     auto subscription = manager->SubscribeConnectionStatus(
-        [callbackInvoked, receivedReason](const std::string &name, ConnectionStatus status, const std::string &reason) {
+        [callbackInvoked, receivedReason](const std::string &name, ConnectionStatus status, const ConnReason &reason) {
             if (name == "test-connection" && status == ConnectionStatus::DISCONNECTED) {
                 *callbackInvoked = true;
                 *receivedReason = reason;
             }
         });
 
-    manager->ReportConnectionClosed("test-connection", "test-reason");
+    manager->ReportConnectionClosed("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test-reason"));
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*callbackInvoked);
-    EXPECT_EQ(*receivedReason, "test-reason");
+    EXPECT_EQ(receivedReason->ToString(), "test-reason");
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBind_001, TestSize.Level0)
@@ -415,7 +466,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBind_001, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -445,7 +496,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleError_002, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -477,7 +528,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleShutdown_002, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -495,7 +546,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_001, TestSize.Level0)
     ASSERT_NE(manager, nullptr);
 
     std::vector<uint8_t> data = { 1, 2, 3, 4 };
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_002, TestSize.Level0)
@@ -510,12 +561,12 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_002, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
     std::vector<uint8_t> data = { 1, 2, 3, 4 };
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_003, TestSize.Level0)
@@ -530,7 +581,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_003, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -538,7 +589,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_003, TestSize.Level0)
     message.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, "test-connection");
 
     std::vector<uint8_t> data = message.Serialize();
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_004, TestSize.Level0)
@@ -553,12 +604,12 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_004, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
     std::vector<uint8_t> data = { 1, 2, 3, 4 };
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_005, TestSize.Level0)
@@ -577,7 +628,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_005, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -585,7 +636,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_005, TestSize.Level0)
     message.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, "test-connection");
 
     std::vector<uint8_t> data = message.Serialize();
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*callbackInvoked);
@@ -607,12 +658,12 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBytes_006, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
     std::vector<uint8_t> data = { 1, 2, 3, 4 };
-    manager->HandleBytes(100, data.data(), data.size());
+    manager->HandleBytes(100, std::move(data));
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*callbackInvoked);
@@ -646,7 +697,7 @@ HWTEST_F(SoftBusConnectionManagerTest, UnsubscribeConnectionStatus_001, TestSize
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = manager->SubscribeConnectionStatus(
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
     EXPECT_NE(subscription, nullptr);
 
     manager->UnsubscribeConnectionStatus(1);
@@ -690,7 +741,7 @@ HWTEST_F(SoftBusConnectionManagerTest, Destructor_002, TestSize.Level0)
 
     ON_CALL(mockSoftBusAdapter_, ShutdownSocket(_)).WillByDefault(Return());
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     {
@@ -701,7 +752,7 @@ HWTEST_F(SoftBusConnectionManagerTest, Destructor_002, TestSize.Level0)
         key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
         key.deviceId = "test-device";
 
-        auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+        auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
             TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
         manager->connections_.push_back(connection);
 
@@ -716,7 +767,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleSoftBusServiceReady_001, TestSize.L
 
     ON_CALL(mockSoftBusAdapter_, CreateServerSocket()).WillByDefault(Return(std::optional<int32_t>(1)));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -734,7 +785,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleSoftBusServiceReady_002, TestSize.L
 
     ON_CALL(mockSoftBusAdapter_, CreateServerSocket()).WillByDefault(Return(std::optional<int32_t>(1)));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -757,7 +808,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_001, TestSize.Level0)
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(connection);
 
@@ -774,7 +825,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_002, TestSize.Level0)
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -803,7 +854,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_RegistersOnOutboundConnect
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     std::vector<std::string> added;
@@ -844,7 +895,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReleasesGrant_WhenSocketCr
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::nullopt));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     std::vector<std::string> added;
@@ -906,7 +957,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleCanConnectResult_ReleasesGrant_When
 
     auto disconnectReported = std::make_shared<bool>(false);
     auto subscription = manager->SubscribeConnectionStatus(
-        [disconnectReported](const std::string &name, ConnectionStatus status, const std::string &) {
+        [disconnectReported](const std::string &name, ConnectionStatus status, const ConnReason &) {
             if (name == DEFAULT_TEST_CONNECTION_NAME && status == ConnectionStatus::DISCONNECTED) {
                 *disconnectReported = true;
             }
@@ -914,7 +965,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleCanConnectResult_ReleasesGrant_When
 
     EXPECT_TRUE(
         manager->OpenConnection(DEFAULT_TEST_CONNECTION_NAME, ConnectionMode::BACKGROUND, key, TEST_NETWORK_ID));
-    manager->CloseConnection(DEFAULT_TEST_CONNECTION_NAME, "cancelled");
+    manager->CloseConnection(DEFAULT_TEST_CONNECTION_NAME, ConnReason(ConnReasonCode::PEER_REPORTED, "cancelled"));
     ASSERT_NE(settle, nullptr);
     settle(true);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
@@ -944,7 +995,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_RejectsWhenMaxConnectionsR
     ON_CALL(guard.GetMiscManager(), GetNextGlobalId()).WillByDefault([this]() { return nextGlobalId_++; });
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
-    auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
+    auto softBusAdapter = std::shared_ptr<ISoftBusSocketAdapter>(&mockSoftBusAdapter_, [](ISoftBusSocketAdapter *) {});
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
@@ -957,7 +1008,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_RejectsWhenMaxConnectionsR
     // Fill connections_ up to the limit.
     for (size_t i = 0; i < MAX_SOFTBUS_CONNECTIONS; ++i) {
         int32_t socketId = static_cast<int32_t>(i + 100);
-        auto connection = std::make_shared<SoftbusConnection>(socketId, "conn_" + std::to_string(i), key,
+        auto connection = std::make_shared<SoftBusConnection>(socketId, "conn_" + std::to_string(i), key,
             TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
         manager->connections_.push_back(connection);
     }
@@ -986,10 +1037,10 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsCoordinatorRejected
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription =
         manager->SubscribeConnectionStatus([&reportedStatus, &reportedReason](const std::string &connectionName,
-                                               ConnectionStatus status, const std::string &reason) {
+                                               ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1001,7 +1052,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsCoordinatorRejected
 
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_REJECTED);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_REJECTED);
     EXPECT_TRUE(manager->connections_.empty());
 }
 
@@ -1028,10 +1079,10 @@ HWTEST_F(SoftBusConnectionManagerTest, DisconnectRequested_ClosesConnectionsOfMa
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto victim = std::make_shared<SoftbusConnection>(101, "victim-connection", key, "network-a",
+    auto victim = std::make_shared<SoftBusConnection>(101, "victim-connection", key, "network-a",
         ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(victim);
-    auto survivor = std::make_shared<SoftbusConnection>(102, "survivor-connection", key, "network-b",
+    auto survivor = std::make_shared<SoftBusConnection>(102, "survivor-connection", key, "network-b",
         ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(survivor);
 
@@ -1066,9 +1117,9 @@ HWTEST_F(SoftBusConnectionManagerTest, DisconnectRequested_ClosesUnnamedInboundO
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
 
-    auto bystander = std::make_shared<SoftbusConnection>(201, key, "network-b", manager);
+    auto bystander = std::make_shared<SoftBusConnection>(201, key, "network-b", manager);
     manager->connections_.push_back(bystander);
-    auto target = std::make_shared<SoftbusConnection>(202, key, "network-a", manager);
+    auto target = std::make_shared<SoftBusConnection>(202, key, "network-a", manager);
     manager->connections_.push_back(target);
 
     disconnectRequested("network-a");
@@ -1108,9 +1159,9 @@ HWTEST_F(SoftBusConnectionManagerTest, DisconnectRequested_RevokesPendingOpenOfM
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1125,7 +1176,7 @@ HWTEST_F(SoftBusConnectionManagerTest, DisconnectRequested_RevokesPendingOpenOfM
 
     EXPECT_TRUE(manager->pendingOpens_.empty());
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_DISCONNECT_REQUESTED);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::DISCONNECT_REQUESTED);
 
     // The allow arriving after the revocation must not create a socket.
     pendingAllow(true);
@@ -1206,9 +1257,9 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_ReportsClosed_OnArbitr
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1223,7 +1274,7 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_ReportsClosed_OnArbitr
     EXPECT_TRUE(manager->pendingOpens_.empty());
     EXPECT_EQ(manager->pendingOpenSubscription_, nullptr);
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
 
     // The allow arriving after the sweep must not create a socket.
     pendingAllow(true);
@@ -1256,9 +1307,9 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_LateDeny_AfterArbitrat
     key.deviceId = "test-device";
 
     int32_t disconnectCount = 0;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&disconnectCount, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&disconnectCount, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             if (status == ConnectionStatus::DISCONNECTED) {
                 ++disconnectCount;
                 reportedReason = reason;
@@ -1271,13 +1322,13 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_LateDeny_AfterArbitrat
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_EQ(disconnectCount, 1);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
 
     pendingAllow(false);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_EQ(disconnectCount, 1);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
     EXPECT_TRUE(manager->connections_.empty());
 }
 
@@ -1310,9 +1361,9 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_LateAllow_AfterArbitra
     key.deviceId = "test-device";
 
     int32_t disconnectCount = 0;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&disconnectCount, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&disconnectCount, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             if (status == ConnectionStatus::DISCONNECTED) {
                 ++disconnectCount;
                 reportedReason = reason;
@@ -1325,14 +1376,14 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_LateAllow_AfterArbitra
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_EQ(disconnectCount, 1);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
 
     pendingAllow(true);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     EXPECT_EQ(releaseCount, 1);
     EXPECT_EQ(disconnectCount, 1);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
     EXPECT_TRUE(manager->connections_.empty());
 }
 
@@ -1359,9 +1410,9 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_Drops_OnClockRollback,
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1379,7 +1430,7 @@ HWTEST_F(SoftBusConnectionManagerTest, PendingOpenMonitor_Drops_OnClockRollback,
     EXPECT_EQ(manager->pendingOpens_.size(), 0);
     EXPECT_EQ(manager->pendingOpenSubscription_, nullptr);
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_COORDINATOR_TIMEOUT);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::COORDINATOR_TIMEOUT);
 
     // The allow arriving after the sweep must not create a socket.
     pendingAllow(true);
@@ -1437,9 +1488,9 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsMaxConnectionsReach
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1451,7 +1502,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsMaxConnectionsReach
 
     for (size_t i = 0; i < MAX_SOFTBUS_CONNECTIONS; ++i) {
         int32_t socketId = static_cast<int32_t>(i + 300);
-        auto connection = std::make_shared<SoftbusConnection>(socketId, "conn_" + std::to_string(i), key,
+        auto connection = std::make_shared<SoftBusConnection>(socketId, "conn_" + std::to_string(i), key,
             TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
         manager->connections_.push_back(connection);
     }
@@ -1463,7 +1514,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsMaxConnectionsReach
     EXPECT_EQ(manager->connections_.size(), MAX_SOFTBUS_CONNECTIONS);
     EXPECT_TRUE(manager->pendingOpens_.empty());
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_MAX_CONNECTIONS_REACHED);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::MAX_CONNECTIONS_REACHED);
 }
 
 // A client-socket failure on the allowed open is settled as create_socket_failed.
@@ -1484,9 +1535,9 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsCreateSocketFailed_
     key.deviceId = "test-device";
 
     ConnectionStatus reportedStatus = ConnectionStatus::CONNECTED;
-    std::string reportedReason;
+    ConnReason reportedReason;
     auto subscription = manager->SubscribeConnectionStatus(
-        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const std::string &reason) {
+        [&reportedStatus, &reportedReason](const std::string &, ConnectionStatus status, const ConnReason &reason) {
             reportedStatus = status;
             reportedReason = reason;
         });
@@ -1500,7 +1551,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReportsCreateSocketFailed_
     EXPECT_TRUE(manager->connections_.empty());
     EXPECT_TRUE(manager->pendingOpens_.empty());
     EXPECT_EQ(reportedStatus, ConnectionStatus::DISCONNECTED);
-    EXPECT_EQ(reportedReason, REASON_CREATE_SOCKET_FAILED);
+    EXPECT_EQ(reportedReason.code, ConnReasonCode::CREATE_SOCKET_FAILED);
 }
 
 HWTEST_F(SoftBusConnectionManagerTest, HandleBind_RejectsWhenMaxConnectionsReached, TestSize.Level0)
@@ -1518,7 +1569,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleBind_RejectsWhenMaxConnectionsReach
     // Fill connections_ up to the limit.
     for (size_t i = 0; i < MAX_SOFTBUS_CONNECTIONS; ++i) {
         int32_t socketId = static_cast<int32_t>(i + 100);
-        auto connection = std::make_shared<SoftbusConnection>(socketId, "conn_" + std::to_string(i), key,
+        auto connection = std::make_shared<SoftBusConnection>(socketId, "conn_" + std::to_string(i), key,
             TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
         manager->connections_.push_back(connection);
     }
@@ -1545,7 +1596,7 @@ HWTEST_F(SoftBusConnectionManagerTest, CheckNamingMonitor_StartsTimer_WhenUnname
     PhysicalDeviceKey key;
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();
@@ -1572,14 +1623,14 @@ HWTEST_F(SoftBusConnectionManagerTest, CheckNamingMonitor_NoTimer_WhenNoUnnamedI
     EXPECT_EQ(manager->namingMonitorTimerSubscription_, nullptr);
 
     // Only a named outbound connection.
-    auto outbound = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
+    auto outbound = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, DEFAULT_TEST_CONNECTION_NAME, key,
         TEST_NETWORK_ID, ConnectionMode::BACKGROUND, manager);
     manager->connections_.push_back(outbound);
     manager->CheckNamingMonitor();
     EXPECT_EQ(manager->namingMonitorTimerSubscription_, nullptr);
 
     // Only an inbound connection that already received its name.
-    auto inbound = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID + 1, key, TEST_NETWORK_ID, manager);
+    auto inbound = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID + 1, key, TEST_NETWORK_ID, manager);
     inbound->SetConnectionName("named-inbound");
     manager->connections_.push_back(inbound);
     manager->CheckNamingMonitor();
@@ -1599,7 +1650,7 @@ HWTEST_F(SoftBusConnectionManagerTest, CheckNamingMonitor_StopsTimer_WhenUnnamed
     PhysicalDeviceKey key;
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();
@@ -1624,13 +1675,13 @@ HWTEST_F(SoftBusConnectionManagerTest, CheckNamingMonitor_StopsTimer_OnRemoveLas
     PhysicalDeviceKey key;
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();
     ASSERT_NE(manager->namingMonitorTimerSubscription_, nullptr);
 
-    manager->RemoveSocket(DEFAULT_TEST_SOCKET_ID, "test");
+    manager->RemoveSocket(DEFAULT_TEST_SOCKET_ID, ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 
     EXPECT_TRUE(manager->connections_.empty());
     EXPECT_EQ(manager->namingMonitorTimerSubscription_, nullptr);
@@ -1650,7 +1701,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleNamingMonitorTimer_ClosesExpired_Af
     PhysicalDeviceKey key;
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();
@@ -1679,7 +1730,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleNamingMonitorTimer_ClosesExpired_On
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
     guard.GetTimeKeeper().SetSteadyTime(5000);
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();
@@ -1707,7 +1758,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleNamingMonitorTimer_KeepsConnection_
     PhysicalDeviceKey key;
     key.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     key.deviceId = "test-device";
-    auto connection = std::make_shared<SoftbusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
+    auto connection = std::make_shared<SoftBusConnection>(DEFAULT_TEST_SOCKET_ID, key, TEST_NETWORK_ID, manager);
     manager->connections_.push_back(connection);
 
     manager->CheckNamingMonitor();

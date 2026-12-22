@@ -13,11 +13,9 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::MiscManagerTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
-use crate::common::types::Udid;
 use crate::log_i;
 use crate::traits::crypto_engine::KeyPair;
 use crate::traits::misc_manager::{DummyMiscManager, MiscManager};
@@ -29,7 +27,6 @@ fn dummy_misc_manager_test() {
     log_i!("dummy_misc_manager_test start");
 
     let mut dummy_misc_manager = DummyMiscManager;
-    assert!(dummy_misc_manager.get_distribute_key(Udid::default(), Udid::default()) == Err(ErrorCode::GeneralError));
     assert_eq!(
         dummy_misc_manager.set_local_key_pair(KeyPair::new(Vec::<u8>::new(), Vec::<u8>::new().into())),
         Err(ErrorCode::GeneralError)

@@ -74,7 +74,7 @@ public:
         return fuzzData_.ConsumeBool();
     }
 
-    void CloseConnection(const std::string &connectionName, const std::string &reason) override
+    void CloseConnection(const std::string &connectionName, const ConnReason &reason) override
     {
         (void)connectionName;
         (void)reason;
@@ -136,7 +136,7 @@ public:
         if (callback) {
             std::string connectionName = "fuzz_connection";
             ConnectionStatus status = ConnectionStatus::CONNECTED;
-            std::string reason = "fuzz_reason";
+            ConnReason reason(ConnReasonCode::PEER_REPORTED, "fuzz_reason");
             callback(connectionName, status, reason);
         }
         return std::make_unique<Subscription>([] {});
@@ -190,7 +190,7 @@ public:
         return fuzzData_.ConsumeBool();
     }
 
-    void OnRemoteDisconnect(const std::string &connectionName, const std::string &reason) override
+    void OnRemoteDisconnect(const std::string &connectionName, const ConnReason &reason) override
     {
         (void)connectionName;
         (void)reason;

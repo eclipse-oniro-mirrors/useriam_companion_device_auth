@@ -20,8 +20,8 @@
 
 #include "iam_check.h"
 #include "iam_logger.h"
-#include "iam_para2str.h"
 
+#include "binding_helper.h"
 #include "framework_defines.h"
 
 #include "taihe/runtime.hpp"
@@ -35,6 +35,7 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 namespace TaiheUserAuth = ::ohos::userIAM::userAuth::userAuth;
+
 constexpr int32_t INVALID_SUB_PROFILE_ID = -1;
 
 taihe::array<uint8_t> CompanionDeviceAuthAniHelper::ConvertTemplateId(uint64_t templateId)
@@ -69,15 +70,26 @@ companionDeviceAuth::DeviceStatus CompanionDeviceAuthAniHelper::ConvertDeviceSta
     if (!clientDeviceStatus.deviceSubProfileName.empty()) {
         deviceSubProfileName = taihe::optional<taihe::string>(std::in_place, clientDeviceStatus.deviceSubProfileName);
     }
-    taihe::optional<TaiheUserAuth::AuthTrustLevel> maxAuthTrustLevel = std::nullopt;
-    if (IsAuthTrustLevelValid(clientDeviceStatus.maxAuthTrustLevel)) {
-        maxAuthTrustLevel = taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place,
-            ConvertAuthTrustLevel(clientDeviceStatus.maxAuthTrustLevel));
+    std::optional<int32_t> maxAuthTrustLevel = ToOptionalAtl(clientDeviceStatus.maxAuthTrustLevel);
+    taihe::optional<TaiheUserAuth::AuthTrustLevel> maxAuthTrustLevelValue = std::nullopt;
+    if (maxAuthTrustLevel.has_value()) {
+        maxAuthTrustLevelValue = taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place,
+            ConvertAuthTrustLevel(maxAuthTrustLevel.value()));
     }
     companionDeviceAuth::DeviceStatus result { deviceKey, clientDeviceStatus.deviceUserName,
         clientDeviceStatus.deviceModelInfo, clientDeviceStatus.deviceName, clientDeviceStatus.isOnline,
-        supportedBusinessIds, deviceSubProfileName, maxAuthTrustLevel };
+        supportedBusinessIds, deviceSubProfileName, maxAuthTrustLevelValue };
     return result;
+}
+
+taihe::array<companionDeviceAuth::DeviceStatus> CompanionDeviceAuthAniHelper::ConvertDeviceStatusList(
+    const std::vector<ClientDeviceStatus> &deviceStatusList)
+{
+    std::vector<companionDeviceAuth::DeviceStatus> temp;
+    for (size_t i = 0; i < deviceStatusList.size(); ++i) {
+        temp.push_back(ConvertDeviceStatus(deviceStatusList[i]));
+    }
+    return taihe::array<companionDeviceAuth::DeviceStatus>(taihe::copy_data_t {}, temp.data(), temp.size());
 }
 
 companionDeviceAuth::TemplateStatus CompanionDeviceAuthAniHelper::ConvertTemplateStatus(
@@ -87,18 +99,26 @@ companionDeviceAuth::TemplateStatus CompanionDeviceAuthAniHelper::ConvertTemplat
     uintptr_t addedTime = ConvertAddedTime(clientTemplateStatus.addedTime, env);
     taihe::array<int32_t> enabledBusinessIds = ConvertInt32VectorToArray(clientTemplateStatus.enabledBusinessIds);
     companionDeviceAuth::DeviceStatus deviceStatus = ConvertDeviceStatus(clientTemplateStatus.deviceStatus);
-    ::taihe::optional<TaiheUserAuth::AuthTrustLevel> authTrustLevel = std::nullopt;
-    if (clientTemplateStatus.authTrustLevel.has_value()) {
-        int32_t atl = clientTemplateStatus.authTrustLevel.value();
-        if (IsAuthTrustLevelValid(atl)) {
-            authTrustLevel =
-                ::taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place, ConvertAuthTrustLevel(atl));
-        }
+    std::optional<int32_t> authTrustLevel = ToOptionalAtl(clientTemplateStatus.authTrustLevel);
+    ::taihe::optional<TaiheUserAuth::AuthTrustLevel> authTrustLevelValue = std::nullopt;
+    if (authTrustLevel.has_value()) {
+        authTrustLevelValue = ::taihe::optional<TaiheUserAuth::AuthTrustLevel>(std::in_place,
+            ConvertAuthTrustLevel(authTrustLevel.value()));
     }
     companionDeviceAuth::TemplateStatus result { templateId, clientTemplateStatus.isConfirmed,
         clientTemplateStatus.isValid, clientTemplateStatus.localUserId, addedTime, enabledBusinessIds, deviceStatus,
-        authTrustLevel };
+        authTrustLevelValue };
     return result;
+}
+
+taihe::array<companionDeviceAuth::TemplateStatus> CompanionDeviceAuthAniHelper::ConvertTemplateStatusList(
+    const std::vector<ClientTemplateStatus> &templateStatusList, ani_env *env)
+{
+    std::vector<companionDeviceAuth::TemplateStatus> temp;
+    for (size_t i = 0; i < templateStatusList.size(); ++i) {
+        temp.push_back(ConvertTemplateStatus(templateStatusList[i], env));
+    }
+    return taihe::array<companionDeviceAuth::TemplateStatus>(taihe::copy_data_t {}, temp.data(), temp.size());
 }
 
 taihe::array<int32_t> CompanionDeviceAuthAniHelper::ConvertInt32VectorToArray(const std::vector<int32_t> &input)
@@ -128,17 +148,24 @@ uintptr_t CompanionDeviceAuthAniHelper::ConvertAddedTime(int64_t addedTime, ani_
 
 companionDeviceAuth::DeviceKey CompanionDeviceAuthAniHelper::ConvertDeviceKey(ClientDeviceKey clientDeviceKey)
 {
-    taihe::optional<int32_t> deviceSubProfileId = std::nullopt;
-    if (clientDeviceKey.deviceSubProfileId != INVALID_SUB_PROFILE_ID) {
-        deviceSubProfileId = taihe::optional<int32_t>(std::in_place, clientDeviceKey.deviceSubProfileId);
+    std::optional<int32_t> deviceSubProfileId = ToOptionalSubProfileId(clientDeviceKey.deviceSubProfileId);
+    taihe::optional<int32_t> deviceSubProfileIdValue = std::nullopt;
+    if (deviceSubProfileId.has_value()) {
+        deviceSubProfileIdValue = taihe::optional<int32_t>(std::in_place, deviceSubProfileId.value());
     }
     companionDeviceAuth::DeviceKey result { clientDeviceKey.deviceIdType, clientDeviceKey.deviceId,
-        clientDeviceKey.deviceUserId, deviceSubProfileId };
+        clientDeviceKey.deviceUserId, deviceSubProfileIdValue };
     return result;
 }
 
-ClientDeviceKey CompanionDeviceAuthAniHelper::ConvertAniDeviceKey(companionDeviceAuth::DeviceKey deviceKey)
+std::optional<ClientDeviceKey> CompanionDeviceAuthAniHelper::ConvertAniDeviceKey(
+    companionDeviceAuth::DeviceKey deviceKey)
 {
+    if (deviceKey.deviceId.empty()) {
+        IAM_LOGE("get deviceId fail");
+        return std::nullopt;
+    }
+
     ClientDeviceKey result;
     result.deviceIdType = deviceKey.deviceIdType;
     result.deviceId = deviceKey.deviceId;
@@ -201,17 +228,7 @@ TaiheUserAuth::AuthTrustLevel CompanionDeviceAuthAniHelper::ConvertAuthTrustLeve
 void CompanionDeviceAuthAniHelper::ThrowBusinessError(int32_t error)
 {
     std::string msgStr = GetResultMsg(error);
-    if (error == INVALID_BUSINESS_ID) {
-        error = FRAMEWORKS_INVALID_PARAMS;
-    } else if ((error == USER_ID_NOT_FOUND) || (error == NOT_ENROLLED)) {
-        error = FRAMEWORKS_NOT_FOUND;
-    } else if (error == CHECK_PERMISSION_FAILED) {
-        error = FRAMEWORKS_CHECK_PERMISSION_FAILED;
-    } else if (error == CHECK_SYSTEM_PERMISSION_FAILED) {
-        error = FRAMEWORKS_CHECK_SYSTEM_PERMISSION_FAILED;
-    } else {
-        error = FRAMEWORKS_GENERAL_ERROR;
-    }
+    error = MapResultToApiError(error);
     IAM_LOGI("ThrowBusinessError, errorCode: %{public}d, errmsg: %{public}s", error, msgStr.c_str());
     taihe::set_business_error(error, msgStr);
 }

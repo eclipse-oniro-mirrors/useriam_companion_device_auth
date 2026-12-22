@@ -136,9 +136,9 @@ void InteractionEventCollector::SetContextId(uint64_t contextId)
     contextId_ = contextId;
 }
 
-void InteractionEventCollector::SetProtocolIdList(const std::vector<uint16_t> &protocolIdList)
+void InteractionEventCollector::SetHostProtocolIdList(const std::vector<uint16_t> &protocolIdList)
 {
-    protocolIdList_ = protocolIdList;
+    hostProtocolIdList_ = protocolIdList;
 }
 
 void InteractionEventCollector::SetPeerSupportedProtocolIdList(const std::vector<uint16_t> &peerSupportedProtocolIdList)
@@ -156,9 +156,9 @@ void InteractionEventCollector::SetSecureProtocolId(uint16_t secureProtocolId)
     secureProtocolId_ = secureProtocolId;
 }
 
-void InteractionEventCollector::SetCapabilityList(const std::vector<uint16_t> &capabilityList)
+void InteractionEventCollector::SetHostCapabilityList(const std::vector<uint16_t> &capabilityList)
 {
-    capabilityList_ = capabilityList;
+    hostCapabilityList_ = capabilityList;
 }
 
 void InteractionEventCollector::SetSelectedAlgorithms(const std::vector<SelectedAlgorithms> &selectedAlgorithmsList)
@@ -259,11 +259,11 @@ void InteractionEventCollector::BuildExtraInfoStep2(std::ostringstream &oss) con
     if (esl_.has_value()) {
         oss << ";" << KEY_ESL << ":" << *esl_;
     }
-    if (protocolIdList_.has_value()) {
-        oss << ";" << KEY_PROTOCOL_ID_LIST << ":" << GetVectorString<uint16_t>(*protocolIdList_);
+    if (hostProtocolIdList_.has_value()) {
+        oss << ";" << KEY_PROTOCOL_ID_LIST << ":" << GetVectorString<uint16_t>(*hostProtocolIdList_);
     }
-    if (capabilityList_.has_value()) {
-        oss << ";" << KEY_CAPABILITY_LIST << ":" << GetVectorString<uint16_t>(*capabilityList_);
+    if (hostCapabilityList_.has_value()) {
+        oss << ";" << KEY_CAPABILITY_LIST << ":" << GetVectorString<uint16_t>(*hostCapabilityList_);
     }
     if (peerSupportedProtocolIdList_.has_value()) {
         oss << ";" << KEY_PEER_PROTOCOL_ID_LIST << ":" << GetVectorString<uint16_t>(*peerSupportedProtocolIdList_);

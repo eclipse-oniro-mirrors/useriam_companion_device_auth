@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-use crate::common::constants::ErrorCode;
-use crate::common::secret::{zeroize_vec, SecretVec};
+use crate::common::constants::{ErrorCode, MAX_MSG_LEN};
+use crate::common::secret::{SecretBox, SecretVec};
 use crate::{log_e, log_i, p, Vec};
 extern crate alloc;
 use crate::traits::log_trace::RustFileId;
@@ -125,18 +125,10 @@ impl TryFrom<i32> for AttributeKey {
     }
 }
 
-pub const MAX_MSG_LEN: usize = 20000;
-
 #[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq, Eq))]
 pub struct Attribute {
-    map: BTreeMap<AttributeKey, Vec<u8>>,
-}
-
-impl Drop for Attribute {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
+    map: BTreeMap<AttributeKey, SecretVec>,
 }
 
 impl fmt::Debug for Attribute {
@@ -156,16 +148,8 @@ impl Attribute {
         Attribute { map: BTreeMap::new() }
     }
 
-    pub fn zeroize(&mut self) {
-        for value in self.map.values_mut() {
-            zeroize_vec(value);
-        }
-    }
-
-    fn put(&mut self, key: AttributeKey, value: Vec<u8>) {
-        if let Some(mut old) = self.map.insert(key, value) {
-            zeroize_vec(&mut old);
-        }
+    fn put(&mut self, key: AttributeKey, value: SecretVec) {
+        self.map.insert(key, value);
     }
 
     pub fn has(&self, key: AttributeKey) -> bool {
@@ -195,8 +179,8 @@ impl Attribute {
 
             match AttributeKey::try_from(attr_key) {
                 Ok(key) => {
-                    let mut data = vec![0u8; length];
-                    parcel.read_bytes(&mut data).map_err(|e| p!(e))?;
+                    let mut data = SecretVec::from(vec![0u8; length]);
+                    parcel.read_bytes(data.as_mut_slice()).map_err(|e| p!(e))?;
                     attribute.put(key, data);
                 },
                 Err(_) => {
@@ -209,16 +193,18 @@ impl Attribute {
         Ok(attribute)
     }
 
-    pub fn to_bytes(&self) -> Result<Vec<u8>, ErrorCode> {
-        let mut parcel = Parcel::new();
+    fn serialize_into(&self) -> Result<Parcel, ErrorCode> {
+        let mut parcel = Parcel::with_capacity(self.encoded_len()?);
         self.write_to(&mut parcel);
-        Ok(parcel.into_vec())
+        Ok(parcel)
+    }
+
+    pub fn to_bytes(&self) -> Result<Vec<u8>, ErrorCode> {
+        Ok(self.serialize_into()?.into_vec())
     }
 
     pub fn to_secret_bytes(&self) -> Result<SecretVec, ErrorCode> {
-        let mut parcel = Parcel::with_capacity(self.encoded_len()?);
-        self.write_to(&mut parcel);
-        Ok(parcel.into_secret_vec())
+        Ok(self.serialize_into()?.into_secret_vec())
     }
 
     pub(crate) fn encoded_len(&self) -> Result<usize, ErrorCode> {
@@ -238,83 +224,101 @@ impl Attribute {
         }
     }
 
-    pub fn get_u16(&self, key: AttributeKey) -> Result<u16, ErrorCode> {
+    fn read_fixed<const N: usize>(&self, key: AttributeKey) -> Result<[u8; N], ErrorCode> {
         let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        if data.len() != mem::size_of::<u16>() {
-            log_e!("Invalid data size");
+        if data.len() != N {
+            log_e!("Invalid data size for key {:?}, expected {} actual {}", key, N, data.len());
             return Err(ErrorCode::GeneralError);
         }
+        let mut array = [0u8; N];
+        array.copy_from_slice(data);
+        Ok(array)
+    }
 
-        let array: [u8; 2] = data.try_into().map_err(|_| {
-            log_e!("Failed to convert slice to [u8; 2] array");
-            ErrorCode::GeneralError
-        })?;
-        Ok(u16::from_le_bytes(array))
+    fn read_fixed_vec<const N: usize>(&self, key: AttributeKey) -> Result<Vec<[u8; N]>, ErrorCode> {
+        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
+        let chunks = data.chunks_exact(N);
+        if !chunks.remainder().is_empty() {
+            log_e!("u8 slice length {} is incorrect for key {:?}", data.len(), key);
+            return Err(ErrorCode::GeneralError);
+        }
+        let mut arrays = Vec::with_capacity(chunks.len());
+        for chunk in chunks {
+            let mut array = [0u8; N];
+            array.copy_from_slice(chunk);
+            arrays.push(array);
+        }
+        Ok(arrays)
+    }
+
+    pub fn get_u16(&self, key: AttributeKey) -> Result<u16, ErrorCode> {
+        Ok(u16::from_le_bytes(self.read_fixed(key)?))
     }
 
     pub fn set_u16(&mut self, key: AttributeKey, value: u16) {
-        self.put(key, value.to_le_bytes().to_vec());
+        self.put(key, SecretVec::from_slice(&value.to_le_bytes()));
     }
 
     pub fn get_u32(&self, key: AttributeKey) -> Result<u32, ErrorCode> {
-        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        if data.len() != mem::size_of::<u32>() {
-            log_e!("Invalid data size");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        let array: [u8; 4] = data.try_into().map_err(|_| {
-            log_e!("Failed to convert slice to [u8; 4] array");
-            ErrorCode::GeneralError
-        })?;
-        Ok(u32::from_le_bytes(array))
+        Ok(u32::from_le_bytes(self.read_fixed(key)?))
     }
 
     pub fn set_u32(&mut self, key: AttributeKey, value: u32) {
-        self.put(key, value.to_le_bytes().to_vec());
+        self.put(key, SecretVec::from_slice(&value.to_le_bytes()));
     }
 
     pub fn get_i32(&self, key: AttributeKey) -> Result<i32, ErrorCode> {
-        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        if data.len() != mem::size_of::<i32>() {
-            log_e!("Invalid data size");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        let array: [u8; 4] = data.try_into().map_err(|_| {
-            log_e!("Failed to convert slice to [u8; 4] array");
-            ErrorCode::GeneralError
-        })?;
-        Ok(i32::from_le_bytes(array))
+        Ok(i32::from_le_bytes(self.read_fixed(key)?))
     }
 
     pub fn get_i32_or_legacy(&self, key: AttributeKey, legacy_value: i32) -> Result<i32, ErrorCode> {
         if !self.has(key) {
+            log_i!("attribute {:?} absent, fallback to legacy value {}", key, legacy_value);
             return Ok(legacy_value);
         }
         self.get_i32(key)
     }
 
+    pub fn get_u16_or_legacy(&self, key: AttributeKey, legacy_value: u16) -> Result<u16, ErrorCode> {
+        if !self.has(key) {
+            log_i!("attribute {:?} absent, fallback to legacy value {}", key, legacy_value);
+            return Ok(legacy_value);
+        }
+        self.get_u16(key)
+    }
+
+    pub fn get_u16_vec_or_legacy(&self, key: AttributeKey, legacy_value: u16) -> Result<Vec<u16>, ErrorCode> {
+        if !self.has(key) {
+            log_i!("attribute {:?} absent, fallback to legacy value {}", key, legacy_value);
+            return Ok(vec![legacy_value]);
+        }
+        self.get_u16_vec(key)
+    }
+
+    pub fn get_opt_u16(&self, key: AttributeKey) -> Result<Option<u16>, ErrorCode> {
+        if !self.has(key) {
+            return Ok(None);
+        }
+        Ok(Some(self.get_u16(key)?))
+    }
+
+    pub fn get_opt_u16_vec(&self, key: AttributeKey) -> Result<Option<Vec<u16>>, ErrorCode> {
+        if !self.has(key) {
+            return Ok(None);
+        }
+        Ok(Some(self.get_u16_vec(key)?))
+    }
+
     pub fn set_i32(&mut self, key: AttributeKey, value: i32) {
-        self.put(key, value.to_le_bytes().to_vec());
+        self.put(key, SecretVec::from_slice(&value.to_le_bytes()));
     }
 
     pub fn get_u64(&self, key: AttributeKey) -> Result<u64, ErrorCode> {
-        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        if data.len() != mem::size_of::<u64>() {
-            log_e!("Invalid data size");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        let array: [u8; 8] = data.try_into().map_err(|_| {
-            log_e!("Failed to convert slice to [u8; 8] array");
-            ErrorCode::GeneralError
-        })?;
-        Ok(u64::from_le_bytes(array))
+        Ok(u64::from_le_bytes(self.read_fixed(key)?))
     }
 
     pub fn set_u64(&mut self, key: AttributeKey, value: u64) {
-        self.put(key, value.to_le_bytes().to_vec());
+        self.put(key, SecretVec::from_slice(&value.to_le_bytes()));
     }
 
     pub fn get_u8_slice(&self, key: AttributeKey) -> Result<&[u8], ErrorCode> {
@@ -339,76 +343,56 @@ impl Attribute {
         Ok(())
     }
 
-    pub fn get_u8_vec(&self, key: AttributeKey) -> Result<&Vec<u8>, ErrorCode> {
-        self.map.get(&key).ok_or_else(|| {
-            log_e!("Attribute is not set, key:{:?}", key);
-            ErrorCode::GeneralError
-        })
+    pub fn get_u8_vec(&self, key: AttributeKey) -> Result<Vec<u8>, ErrorCode> {
+        Ok(self.get_u8_slice(key)?.to_vec())
     }
 
     pub fn set_u8_slice(&mut self, key: AttributeKey, data: &[u8]) {
-        self.put(key, data.to_vec());
+        self.put(key, SecretVec::from_slice(data));
+    }
+
+    pub fn get_secret<const N: usize>(&self, key: AttributeKey) -> Result<SecretBox<N>, ErrorCode> {
+        SecretBox::<N>::from_slice(self.get_u8_slice(key)?)
+    }
+
+    pub fn get_secret_vec(&self, key: AttributeKey) -> Result<SecretVec, ErrorCode> {
+        Ok(SecretVec::from_slice(self.get_u8_slice(key)?))
     }
 
     pub fn get_u64_vec(&self, key: AttributeKey) -> Result<Vec<u64>, ErrorCode> {
-        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        let chunks = data.chunks_exact(mem::size_of::<u64>());
-        if !chunks.remainder().is_empty() {
-            log_e!("u8 slice length {} is incorrect", data.len());
-            return Err(ErrorCode::GeneralError);
-        }
-
-        let mut u64_vec = Vec::with_capacity(chunks.len());
-        for chunk in chunks {
-            let array: [u8; 8] = chunk.try_into().map_err(|_| {
-                log_e!("Failed to convert chunk to [u8; 8] array");
-                ErrorCode::GeneralError
-            })?;
-            u64_vec.push(u64::from_le_bytes(array));
-        }
-        Ok(u64_vec)
+        Ok(self
+            .read_fixed_vec::<{ mem::size_of::<u64>() }>(key)?
+            .into_iter()
+            .map(u64::from_le_bytes)
+            .collect())
     }
 
-    pub fn set_u64_slice(&mut self, key: AttributeKey, data: &[u64]) {
+    pub fn set_u64_vec(&mut self, key: AttributeKey, data: &[u64]) {
         let mut bytes = Vec::with_capacity(mem::size_of_val(data));
         for &value in data {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        self.put(key, bytes);
+        self.put(key, SecretVec::from(bytes));
     }
 
     pub fn get_u16_vec(&self, key: AttributeKey) -> Result<Vec<u16>, ErrorCode> {
-        let data = self.get_u8_slice(key).map_err(|e| p!(e))?;
-        let chunks = data.chunks_exact(mem::size_of::<u16>());
-        if !chunks.remainder().is_empty() {
-            log_e!("u8 slice length {} is incorrect", data.len());
-            return Err(ErrorCode::GeneralError);
-        }
-
-        let mut u16_vec = Vec::with_capacity(chunks.len());
-        for chunk in chunks {
-            let array: [u8; 2] = chunk.try_into().map_err(|_| {
-                log_e!("Failed to convert chunk to [u8; 2] array");
-                ErrorCode::GeneralError
-            })?;
-            u16_vec.push(u16::from_le_bytes(array));
-        }
-        Ok(u16_vec)
+        Ok(self
+            .read_fixed_vec::<{ mem::size_of::<u16>() }>(key)?
+            .into_iter()
+            .map(u16::from_le_bytes)
+            .collect())
     }
 
-    pub fn set_u16_slice(&mut self, key: AttributeKey, data: &[u16]) {
+    pub fn set_u16_vec(&mut self, key: AttributeKey, data: &[u16]) {
         let mut bytes = Vec::with_capacity(mem::size_of_val(data));
         for &value in data {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        self.put(key, bytes);
+        self.put(key, SecretVec::from(bytes));
     }
 
     pub fn get_u8_vecs(&self, key: AttributeKey) -> Result<Vec<Vec<u8>>, ErrorCode> {
-        let raw = self.map.get(&key).map(|val| val.as_slice()).ok_or_else(|| {
-            log_e!("Attribute is not set, key:{:?}", key);
-            ErrorCode::GeneralError
-        })?;
+        let raw = self.get_u8_slice(key)?;
         if raw.len() > MAX_MSG_LEN {
             log_e!("u8_vecs raw len {} exceeds limit {}", raw.len(), MAX_MSG_LEN);
             return Err(ErrorCode::GeneralError);
@@ -434,7 +418,7 @@ impl Attribute {
             parcel.write_u32_le(slice.len() as u32);
             parcel.write_bytes(slice);
         }
-        self.put(key, parcel.into_vec());
+        self.put(key, parcel.into_secret_vec());
     }
 
     pub fn get_string(&self, key: AttributeKey) -> Result<String, ErrorCode> {
@@ -446,6 +430,6 @@ impl Attribute {
     }
 
     pub fn set_string(&mut self, key: AttributeKey, value: String) {
-        self.put(key, value.into_bytes());
+        self.put(key, SecretVec::from(value.into_bytes()));
     }
 }

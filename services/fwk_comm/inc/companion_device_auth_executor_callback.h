@@ -34,7 +34,7 @@ class CompanionDeviceAuthExecutorCallback {
 public:
     CompanionDeviceAuthExecutorCallback(std::shared_ptr<FwkIExecuteCallback> frameworkCallback);
 
-    void operator()(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void operator()(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
 
 private:
     std::shared_ptr<FwkIExecuteCallback> frameworkCallback_;

@@ -28,7 +28,7 @@ use core::cmp::Ordering;
 use openssl::bn::{BigNumContext, BigNumRef};
 use openssl::derive::Deriver;
 use openssl::ec::{EcGroup, EcKey, EcPoint};
-use openssl::hash::{hash, MessageDigest};
+use openssl::hash::MessageDigest;
 use openssl::md::Md;
 use openssl::nid::Nid;
 use openssl::pkey::Id;
@@ -319,17 +319,8 @@ impl CryptoEngine for OpenSSLCryptoEngine {
         })
     }
 
-    fn sha256(&self, data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
-        let hasher = hash(MessageDigest::sha256(), data).map_err(|e| {
-            log_e!("Failed to hash data: {}", e);
-            ErrorCode::GeneralError
-        })?;
-
-        Ok(hasher.to_vec())
-    }
-
-    fn secure_random(&self, out_buffer: &mut [u8]) -> Result<(), ErrorCode> {
-        rand_bytes(out_buffer).map_err(|e| {
+    fn secure_random(&self, buffer: &mut [u8]) -> Result<(), ErrorCode> {
+        rand_bytes(buffer).map_err(|e| {
             log_e!("Failed to generate secure random bytes: {}", e);
             ErrorCode::GeneralError
         })
@@ -454,7 +445,7 @@ impl CryptoEngine for OpenSSLCryptoEngine {
         Ok(out)
     }
 
-    fn x25519_ecdh(&self, key_pair: &KeyPair, pub_key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
+    fn x25519_ecdh(&self, key_pair: &KeyPair, pub_key: &[u8]) -> Result<SecretVec, ErrorCode> {
         let private_pkey = PKey::private_key_from_raw_bytes(&key_pair.pri_key, Id::X25519).map_err(|e| {
             log_e!("Failed to create private PKey from raw bytes: {}", e);
             ErrorCode::GeneralError
@@ -479,7 +470,7 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             log_e!("Failed to derive shared secret via X25519 ECDH: {}", e);
             ErrorCode::GeneralError
         })?;
-        Ok(shared_secret)
+        Ok(SecretVec::from(shared_secret))
     }
 
     fn generate_x25519_key_pair(&self) -> Result<KeyPair, ErrorCode> {

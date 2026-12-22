@@ -33,7 +33,7 @@ public:
     ~HostRemoveHostBindingRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -45,6 +45,7 @@ protected:
 private:
     void SendRemoveHostBindingRequest();
     void HandleRemoveHostBindingReply(const Attributes &message);
+    void Complete(ResultCode result);
     void CompleteWithSuccess();
 
     UserKey hostUserKey_;

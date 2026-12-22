@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::OpensslCryptoEngineTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::impls::openssl_crypto_engine::{export_p256_pri_key, OpenSSLCryptoEngine};
@@ -128,18 +127,6 @@ fn openssl_crypto_engine_hmac_sha256_test_success() {
     let data = b"test data for hmac";
 
     let result = engine.hmac_sha256(key, data);
-    assert!(result.is_ok());
-}
-
-#[test]
-fn openssl_crypto_engine_sha256_test_success() {
-    let _guard = ut_registry_guard!();
-    log_i!("openssl_crypto_engine_sha256_test_success start");
-
-    let engine = OpenSSLCryptoEngine::new();
-    let data = b"test data for hashing";
-
-    let result = engine.sha256(data);
     assert!(result.is_ok());
 }
 
@@ -295,7 +282,7 @@ fn openssl_crypto_engine_x25519_ecdh_test_success() {
 
     assert!(shared_secret1.is_ok());
     assert!(shared_secret2.is_ok());
-    assert_eq!(shared_secret1.unwrap(), shared_secret2.unwrap());
+    assert_eq!(shared_secret1.unwrap().as_slice(), shared_secret2.unwrap().as_slice());
 }
 
 #[test]
@@ -308,7 +295,7 @@ fn openssl_crypto_engine_x25519_ecdh_test_wrong_key_length() {
     let wrong_pub_key = vec![0u8; 16];
 
     let result = engine.x25519_ecdh(&key_pair, &wrong_pub_key);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(result.err(), Some(ErrorCode::GeneralError));
 }
 
 #[test]

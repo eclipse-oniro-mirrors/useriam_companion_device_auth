@@ -57,11 +57,11 @@ public:
     void SetEsl(int32_t esl);
     void SetBindingId(BindingId bindingId);
     void SetContextId(uint64_t contextId);
-    void SetProtocolIdList(const std::vector<uint16_t> &protocolIdList);
+    void SetHostProtocolIdList(const std::vector<uint16_t> &protocolIdList);
     void SetPeerSupportedProtocolIdList(const std::vector<uint16_t> &peerSupportedProtocolIdList);
     void SetSelectedProtocolId(uint16_t selectedProtocolId);
     void SetSecureProtocolId(uint16_t secureProtocolId);
-    void SetCapabilityList(const std::vector<uint16_t> &capabilityList);
+    void SetHostCapabilityList(const std::vector<uint16_t> &capabilityList);
     void SetSelectedAlgorithms(const std::vector<SelectedAlgorithms> &selectedAlgorithmsList);
     void SetTemplateIdList(const std::vector<TemplateId> &templateIdList);
     void AddTemplateAuthResult(TemplateId templateId, ResultCode result);
@@ -147,11 +147,11 @@ private:
     std::optional<int32_t> esl_;
     std::optional<BindingId> bindingId_;
     std::optional<uint64_t> contextId_;
-    std::optional<std::vector<uint16_t>> protocolIdList_;
+    std::optional<std::vector<uint16_t>> hostProtocolIdList_;
     std::optional<std::vector<uint16_t>> peerSupportedProtocolIdList_;
     std::optional<uint16_t> selectedProtocolId_;
     std::optional<uint16_t> secureProtocolId_;
-    std::optional<std::vector<uint16_t>> capabilityList_;
+    std::optional<std::vector<uint16_t>> hostCapabilityList_;
     std::optional<std::vector<SelectedAlgorithms>> selectedAlgorithmsList_;
     std::optional<std::vector<TemplateId>> templateIdList_;
     std::string templateAuthResult_;

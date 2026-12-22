@@ -23,12 +23,14 @@
 #include "iam_para2str.h"
 
 #include "adapter_manager.h"
+#include "business_id_util.h"
 #include "companion_manager_impl.h"
 #include "cross_device_comm_manager_impl.h"
 #include "security_command_adapter_impl.h"
 #include "service_common.h"
 #include "singleton_manager.h"
 #include "subscription_manager.h"
+#include "subscription_util.h"
 #include "task_runner_manager.h"
 
 #define LOG_TAG "CDA_SA"
@@ -39,30 +41,24 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 std::shared_ptr<BaseServiceCore> BaseServiceCore::Create(
-    const std::shared_ptr<SubscriptionManager> &subscriptionManager, const std::vector<BusinessId> &hostBusinessId,
-    const std::vector<BusinessId> &companionBusinessId)
+    const std::shared_ptr<SubscriptionManager> &subscriptionManager,
+    const std::vector<BusinessId> &hostSupportedBusinessIds)
 {
     IAM_LOGI("Start");
     ENSURE_OR_RETURN_VAL(subscriptionManager != nullptr, nullptr);
 
     auto core = std::shared_ptr<BaseServiceCore>(
-        new (std::nothrow) BaseServiceCore(subscriptionManager, hostBusinessId, companionBusinessId));
+        new (std::nothrow) BaseServiceCore(subscriptionManager, hostSupportedBusinessIds));
     ENSURE_OR_RETURN_VAL(core != nullptr, nullptr);
     IAM_LOGI("End");
     return core;
 }
 
 BaseServiceCore::BaseServiceCore(std::shared_ptr<SubscriptionManager> subscriptionManager,
-    const std::vector<BusinessId> &hostBusinessId, const std::vector<BusinessId> &companionBusinessId)
+    const std::vector<BusinessId> &hostSupportedBusinessIds)
     : subscriptionManager_(std::move(subscriptionManager)),
-      hostBusinessIds_(hostBusinessId),
-      companionBusinessIds_(companionBusinessId)
+      hostSupportedBusinessIds_(hostSupportedBusinessIds)
 {
-}
-
-bool BaseServiceCore::IsValidBusinessId(BusinessId businessId) const
-{
-    return std::find(hostBusinessIds_.begin(), hostBusinessIds_.end(), businessId) != hostBusinessIds_.end();
 }
 
 ResultCode BaseServiceCore::SubscribeAvailableDeviceStatus(int32_t localUserId, CallerInfo callerInfo,
@@ -72,9 +68,9 @@ ResultCode BaseServiceCore::SubscribeAvailableDeviceStatus(int32_t localUserId, 
     ENSURE_OR_RETURN_VAL(deviceStatusCallback != nullptr, ResultCode::INVALID_PARAMETERS);
     ENSURE_OR_RETURN_VAL(subscriptionManager_ != nullptr, ResultCode::GENERAL_ERROR);
 
-    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserkey().userId) {
+    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserKey().userId) {
         IAM_LOGE("userId %{public}d is not the active user id %{public}d", localUserId,
-            GetUserKeyManager().GetUnlockedActiveUserkey().userId);
+            GetUserKeyManager().GetUnlockedActiveUserKey().userId);
         return ResultCode::GENERAL_ERROR;
     }
 
@@ -108,9 +104,9 @@ ResultCode BaseServiceCore::SubscribeTemplateStatusChange(int32_t localUserId, C
     ENSURE_OR_RETURN_VAL(templateStatusCallback != nullptr, ResultCode::INVALID_PARAMETERS);
     ENSURE_OR_RETURN_VAL(subscriptionManager_ != nullptr, ResultCode::GENERAL_ERROR);
 
-    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserkey().userId) {
+    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserKey().userId) {
         IAM_LOGE("userId %{public}d is not the active user id %{public}d", localUserId,
-            GetUserKeyManager().GetUnlockedActiveUserkey().userId);
+            GetUserKeyManager().GetUnlockedActiveUserKey().userId);
         return ResultCode::GENERAL_ERROR;
     }
 
@@ -143,9 +139,9 @@ ResultCode BaseServiceCore::SubscribeContinuousAuthStatusChange(
     ENSURE_OR_RETURN_VAL(continuousAuthStatusCallback != nullptr, ResultCode::INVALID_PARAMETERS);
     ENSURE_OR_RETURN_VAL(subscriptionManager_ != nullptr, ResultCode::GENERAL_ERROR);
 
-    if (subscribeContinuousAuthStatusParam.localUserId != GetUserKeyManager().GetUnlockedActiveUserkey().userId) {
+    if (subscribeContinuousAuthStatusParam.localUserId != GetUserKeyManager().GetUnlockedActiveUserKey().userId) {
         IAM_LOGE("userId %{public}d is not the active user id %{public}d",
-            subscribeContinuousAuthStatusParam.localUserId, GetUserKeyManager().GetUnlockedActiveUserkey().userId);
+            subscribeContinuousAuthStatusParam.localUserId, GetUserKeyManager().GetUnlockedActiveUserKey().userId);
         return ResultCode::GENERAL_ERROR;
     }
 
@@ -154,7 +150,10 @@ ResultCode BaseServiceCore::SubscribeContinuousAuthStatusChange(
         HostCheckTemplateEnrolledInput checkInput { .templateId = subscribeContinuousAuthStatusParam.templateId };
         HostCheckTemplateEnrolledOutput checkOutput {};
         ResultCode ret = GetSecurityAgent().HostCheckTemplateEnrolled(checkInput, checkOutput);
-        ENSURE_OR_RETURN_VAL(ret == ResultCode::SUCCESS, ResultCode::GENERAL_ERROR);
+        if (ret != ResultCode::SUCCESS) {
+            IAM_LOGE("HostCheckTemplateEnrolled failed ret=%{public}d", ret);
+            return ret;
+        }
         if (!checkOutput.enrolled) {
             IAM_LOGE("templateId %{public}s not enrolled",
                 GET_MASKED_NUM_CSTR(subscribeContinuousAuthStatusParam.templateId));
@@ -205,12 +204,15 @@ ResultCode BaseServiceCore::UpdateTemplateEnabledBusinessIds(uint64_t templateId
         businessIdEnums.push_back(static_cast<BusinessId>(id));
     }
 
-    // Validate business IDs against supported list
-    for (const auto &businessId : businessIdEnums) {
-        if (!IsValidBusinessId(businessId)) {
-            IAM_LOGE("Invalid businessId:%{public}d", businessId);
-            return ResultCode::INVALID_BUSINESS_ID;
-        }
+    // Same rule as enroll: a business id must be announced by both the local host profile and the
+    // peer companion, otherwise the update could enable a value enroll would have filtered.
+    auto companionStatus = GetCompanionManager().GetCompanionStatus(static_cast<TemplateId>(templateId));
+    ENSURE_OR_RETURN_VAL(companionStatus.has_value(), ResultCode::NOT_ENROLLED);
+    std::vector<BusinessId> validIds = FilterEnabledBusinessIds(businessIdEnums, hostSupportedBusinessIds_,
+        companionStatus->companionDeviceStatus.supportedBusinessIds);
+    if (validIds.size() != businessIdEnums.size()) {
+        IAM_LOGE("Invalid businessId, requested:%{public}s", GetVectorString(enabledBusinessIds).c_str());
+        return ResultCode::INVALID_BUSINESS_ID;
     }
 
     IAM_LOGI("enabledBusinessIds:%{public}s", GetVectorString(enabledBusinessIds).c_str());
@@ -230,9 +232,9 @@ ResultCode BaseServiceCore::GetTemplateStatus(int32_t localUserId, std::vector<I
 {
     IAM_LOGI("Start");
 
-    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserkey().userId) {
+    if (localUserId != GetUserKeyManager().GetUnlockedActiveUserKey().userId) {
         IAM_LOGE("userId %{public}d is not the active user id %{public}d", localUserId,
-            GetUserKeyManager().GetUnlockedActiveUserkey().userId);
+            GetUserKeyManager().GetUnlockedActiveUserKey().userId);
         return ResultCode::GENERAL_ERROR;
     }
 
@@ -245,38 +247,7 @@ ResultCode BaseServiceCore::GetTemplateStatus(int32_t localUserId, std::vector<I
             continue;
         }
 
-        IpcTemplateStatus ipcStatus {};
-        ipcStatus.templateId = status.templateId;
-        ipcStatus.isConfirmed =
-            subscribeTimeMs.has_value() && (status.companionDeviceStatus.lastSyncTimeMs >= subscribeTimeMs.value());
-        ipcStatus.isValid = status.isValid;
-        ipcStatus.localUserId = status.hostUserKey.userId;
-        ipcStatus.addedTime = status.addedTime;
-        ipcStatus.enabledBusinessIds.reserve(status.enabledBusinessIds.size());
-        for (const auto &id : status.enabledBusinessIds) {
-            ipcStatus.enabledBusinessIds.push_back(static_cast<int>(id));
-        }
-
-        IpcDeviceStatus ipcDeviceStatus {};
-        ipcDeviceStatus.deviceKey.deviceIdType = static_cast<int32_t>(status.companionDeviceStatus.deviceKey.idType);
-        ipcDeviceStatus.deviceKey.deviceId = status.companionDeviceStatus.deviceKey.deviceId;
-        ipcDeviceStatus.deviceKey.deviceUserId = status.companionDeviceStatus.deviceKey.deviceUserId;
-        ipcDeviceStatus.deviceKey.deviceSubProfileId = status.companionDeviceStatus.deviceKey.deviceSubProfileId;
-        ipcDeviceStatus.deviceUserName = status.companionDeviceStatus.deviceUserName;
-        ipcDeviceStatus.deviceModelInfo = status.companionDeviceStatus.deviceModelInfo;
-        ipcDeviceStatus.deviceName = status.companionDeviceStatus.deviceName;
-        ipcDeviceStatus.isOnline = status.companionDeviceStatus.isOnline;
-        ipcDeviceStatus.supportedBusinessIds.reserve(status.companionDeviceStatus.supportedBusinessIds.size());
-        for (const auto &id : status.companionDeviceStatus.supportedBusinessIds) {
-            ipcDeviceStatus.supportedBusinessIds.push_back(static_cast<int>(id));
-        }
-        ipcDeviceStatus.deviceSubProfileName = status.companionDeviceStatus.deviceSubProfileName;
-        ipcDeviceStatus.maxAuthTrustLevel = status.companionDeviceStatus.maxAuthTrustLevel;
-        ipcStatus.deviceStatus = ipcDeviceStatus;
-        ipcStatus.hasAuthTrustLevel = status.tokenAuthAtl.has_value();
-        ipcStatus.authTrustLevel = status.tokenAuthAtl.value_or(0);
-
-        templateStatusArray.push_back(ipcStatus);
+        templateStatusArray.push_back(ConvertToIpcTemplateStatus(status, subscribeTimeMs));
     }
 
     IAM_LOGI("End, get size:%{public}zu", templateStatusArray.size());

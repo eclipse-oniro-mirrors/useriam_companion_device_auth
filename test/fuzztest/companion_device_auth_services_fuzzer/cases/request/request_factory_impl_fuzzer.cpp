@@ -39,7 +39,7 @@ static void FuzzCreateHostAddCompanionRequest(std::shared_ptr<RequestFactoryImpl
     FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     uint32_t tokenId = fuzzData.ConsumeIntegral<uint32_t>();
     std::string additionalInfo = fuzzData.ConsumeRandomLengthString(FUZZ_MAX_MESSAGE_LENGTH);
@@ -48,7 +48,7 @@ static void FuzzCreateHostAddCompanionRequest(std::shared_ptr<RequestFactoryImpl
         (void)extraInfo;
     };
     auto request =
-        factory->CreateHostAddCompanionRequest(scheduleId, fwkMsg, tokenId, additionalInfo, std::move(callback));
+        factory->CreateHostAddCompanionRequest(scheduleId, fwkMessage, tokenId, additionalInfo, std::move(callback));
     (void)request;
 }
 
@@ -56,7 +56,7 @@ static void FuzzCreateHostTokenAuthRequest(std::shared_ptr<RequestFactoryImpl> &
 {
     (void)fuzzData;
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -66,7 +66,7 @@ static void FuzzCreateHostTokenAuthRequest(std::shared_ptr<RequestFactoryImpl> &
         (void)extraInfo;
     };
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };
@@ -117,7 +117,7 @@ static void FuzzCreateHostDelegateAuthRequest(std::shared_ptr<RequestFactoryImpl
     FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -127,7 +127,7 @@ static void FuzzCreateHostDelegateAuthRequest(std::shared_ptr<RequestFactoryImpl
         (void)extraInfo;
     };
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };
@@ -174,9 +174,9 @@ static void FuzzCreateCompanionObtainTokenRequest(std::shared_ptr<RequestFactory
 {
     DeviceKey hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     uint32_t lockStateAuthTypeValue = fuzzData.ConsumeIntegral<uint32_t>();
-    std::vector<uint8_t> fwkUnlockMsg =
+    std::vector<uint8_t> fwkUnlockMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    auto request = factory->CreateCompanionObtainTokenRequest(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+    auto request = factory->CreateCompanionObtainTokenRequest(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMessage);
     (void)request;
 }
 
@@ -187,7 +187,7 @@ static void FuzzCreateCompanionDelegateAuthRequest(std::shared_ptr<RequestFactor
     params.connectionName = GenerateFuzzString(fuzzData, SIZE_64);
     params.companionUserKey = UserKey { fuzzData.ConsumeIntegral<UserId>(), INVALID_SUB_PROFILE_ID };
     params.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    params.startDelegateAuthRequest =
+    params.startDelegateAuthRequestSecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     params.delegateAuthParam = { .remoteTokenId = fuzzData.ConsumeIntegral<uint32_t>() };
     auto request = factory->CreateCompanionDelegateAuthRequest(params);
@@ -222,7 +222,7 @@ static void FuzzCreateHostMixAuthRequest(std::shared_ptr<RequestFactoryImpl> &fa
 {
     (void)fuzzData;
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     std::vector<TemplateId> templateIdList;
@@ -239,7 +239,7 @@ static void FuzzCreateHostMixAuthRequest(std::shared_ptr<RequestFactoryImpl> &fa
     };
     int32_t authScene = fuzzData.ConsumeIntegral<int32_t>();
     std::string title = fuzzData.ConsumeRandomLengthString(FUZZ_MAX_MESSAGE_LENGTH);
-    HostMixAuthParams params = { scheduleId, fwkMsg, UserKey { hostUserId, INVALID_SUB_PROFILE_ID }, templateIdList,
+    HostMixAuthParams params = { scheduleId, fwkMessage, UserKey { hostUserId, INVALID_SUB_PROFILE_ID }, templateIdList,
         optionalTokenId, std::nullopt, authIntent, static_cast<UserAuth::AuthScene>(authScene), title };
     auto request = factory->CreateHostMixAuthRequest(params, std::move(callback));
     (void)request;
@@ -249,7 +249,7 @@ static void FuzzCreateHostSingleMixAuthRequest(std::shared_ptr<RequestFactoryImp
     FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     UserId hostUserId = fuzzData.ConsumeIntegral<UserId>();
     TemplateId templateId = fuzzData.ConsumeIntegral<TemplateId>();
@@ -259,7 +259,7 @@ static void FuzzCreateHostSingleMixAuthRequest(std::shared_ptr<RequestFactoryImp
         (void)extraInfo;
     };
     AuthRequestParams params = { .scheduleId = scheduleId,
-        .fwkMsg = fwkMsg,
+        .fwkMessage = fwkMessage,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
         .authIntent = authIntent };

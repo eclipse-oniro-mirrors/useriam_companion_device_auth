@@ -27,21 +27,21 @@
 #include "fuzz_constants.h"
 #include "fuzz_data_generator.h"
 #include "fuzz_soft_bus_coordinator_adapter.h"
-#include "soft_bus_adapter.h"
 #include "soft_bus_adapter_manager.h"
+#include "soft_bus_socket_adapter.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
 // Mock SoftBusAdapter for SoftBus channel
-class MockSoftBusAdapterForChannel : public ISoftBusAdapter {
+class MockSoftBusAdapterForChannel : public ISoftBusSocketAdapter {
 public:
     explicit MockSoftBusAdapterForChannel(FuzzedDataProvider &fuzzData) : fuzzData_(fuzzData)
     {
     }
 
-    void RegisterCallback(const std::shared_ptr<ISoftBusSocketCallback> &callback) override
+    void RegisterCallback(const std::weak_ptr<ISoftBusSocketCallback> &callback) override
     {
         (void)callback;
     }

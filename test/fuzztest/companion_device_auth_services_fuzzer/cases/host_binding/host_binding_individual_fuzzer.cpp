@@ -28,95 +28,95 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-using HostBindingFuzzFunction = void (*)(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData);
+using HostBindingFuzzFunction = void (*)(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData);
 
-static void FuzzGetBindingId(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzGetBindingId(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        auto bindingId = binding->GetBindingId();
+    if (hostBinding) {
+        auto bindingId = hostBinding->GetBindingId();
         (void)bindingId;
     }
 }
 
-static void FuzzGetCompanionUserKey(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzGetCompanionUserKey(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        auto &userKey = binding->GetCompanionUserKey();
+    if (hostBinding) {
+        auto &userKey = hostBinding->GetCompanionUserKey();
         (void)userKey;
     }
 }
 
-static void FuzzGetHostDeviceKey(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzGetHostDeviceKey(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        auto deviceKey = binding->GetHostDeviceKey();
+    if (hostBinding) {
+        auto deviceKey = hostBinding->GetHostDeviceKey();
         (void)deviceKey;
     }
 }
 
-static void FuzzGetStatus(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzGetStatus(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        auto status = binding->GetStatus();
+    if (hostBinding) {
+        auto status = hostBinding->GetStatus();
         (void)status;
     }
 }
 
-static void FuzzGetDescription(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzGetDescription(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        auto description = binding->GetDescription();
+    if (hostBinding) {
+        auto description = hostBinding->GetDescription();
         (void)description;
     }
 }
 
-static void FuzzSetTokenValid(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzSetTokenValid(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
-    if (binding) {
+    if (hostBinding) {
         bool isTokenValid = fuzzData.ConsumeBool();
         std::string triggerReason = GenerateFuzzString(fuzzData, 64);
-        binding->SetTokenValid(isTokenValid, triggerReason);
+        hostBinding->SetTokenValid(isTokenValid, triggerReason);
     }
 }
 
-static void FuzzHandleDeviceStatusChanged(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzHandleDeviceStatusChanged(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
-    if (binding) {
+    if (hostBinding) {
         uint8_t statusCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_DEVICE_STATUS_COUNT);
         std::vector<DeviceStatus> deviceStatusList;
         for (uint8_t i = 0; i < statusCount; ++i) {
             deviceStatusList.push_back(GenerateFuzzDeviceStatus(fuzzData));
         }
-        binding->HandleDeviceStatusChanged(deviceStatusList);
+        hostBinding->HandleDeviceStatusChanged(deviceStatusList);
     }
 }
 
-static void FuzzHandleHostDeviceStatusUpdate(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzHandleHostDeviceStatusUpdate(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
-    if (binding) {
+    if (hostBinding) {
         DeviceStatus deviceStatus = GenerateFuzzDeviceStatus(fuzzData);
-        binding->HandleHostDeviceStatusUpdate(deviceStatus);
+        hostBinding->HandleHostDeviceStatusUpdate(deviceStatus);
     }
 }
 
-static void FuzzHandleHostDeviceOffline(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzHandleHostDeviceOffline(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    if (binding) {
-        binding->HandleHostDeviceOffline();
+    if (hostBinding) {
+        hostBinding->HandleHostDeviceOffline();
     }
 }
 
-static void FuzzHandleAuthMaintainActiveChanged(std::shared_ptr<HostBinding> &binding, FuzzedDataProvider &fuzzData)
+static void FuzzHandleAuthMaintainActiveChanged(std::shared_ptr<HostBinding> &hostBinding, FuzzedDataProvider &fuzzData)
 {
-    if (binding) {
+    if (hostBinding) {
         bool isActive = fuzzData.ConsumeBool();
-        binding->HandleAuthMaintainActiveChanged(isActive);
+        hostBinding->HandleAuthMaintainActiveChanged(isActive);
     }
 }
 
@@ -138,8 +138,8 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostBinding
 void FuzzHostBindingIndividual(FuzzedDataProvider &fuzzData)
 {
     PersistedHostBindingStatus persistedStatus = GenerateFuzzPersistedHostBindingStatus(fuzzData);
-    auto binding = HostBinding::Create(persistedStatus);
-    if (!binding) {
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    if (!hostBinding) {
         return;
     }
 
@@ -147,7 +147,7 @@ void FuzzHostBindingIndividual(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](binding, fuzzData);
+        g_fuzzFuncs[i](hostBinding, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -157,7 +157,7 @@ void FuzzHostBindingIndividual(FuzzedDataProvider &fuzzData)
             break;
         }
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](binding, fuzzData);
+        g_fuzzFuncs[operation](hostBinding, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

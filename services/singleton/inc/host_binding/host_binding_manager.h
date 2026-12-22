@@ -23,6 +23,7 @@
 
 #include "nocopyable.h"
 
+#include "security_agent.h"
 #include "service_common.h"
 #include "user_key_manager.h"
 
@@ -33,11 +34,11 @@ struct BeginAddHostBindingInput {
     RequestId requestId = 0;
     UserKey companionUserKey;
     SecureProtocolId secureProtocolId = SecureProtocolId::INVALID;
-    std::vector<uint8_t> addHostBindingRequest;
+    std::vector<uint8_t> secMessage;
 };
 
 struct BeginAddHostBindingOutput {
-    std::vector<uint8_t> addHostBindingReply;
+    std::vector<uint8_t> secMessage;
     BindingId bindingId = 0;
 };
 
@@ -45,12 +46,7 @@ struct EndAddHostBindingInput {
     RequestId requestId = 0;
     ResultCode resultCode = ResultCode::GENERAL_ERROR;
     BindingId bindingId = 0;
-    std::vector<uint8_t> tokenData;
-};
-
-struct EndAddHostBindingOutput {
-    Atl atl = 0;
-    int32_t esl = 0;
+    std::vector<uint8_t> secMessage;
 };
 
 class IHostBindingManager : public NoCopyable {
@@ -63,12 +59,13 @@ public:
 
     virtual ResultCode BeginAddHostBinding(const BeginAddHostBindingInput &input,
         BeginAddHostBindingOutput &output) = 0;
-    virtual ResultCode EndAddHostBinding(const EndAddHostBindingInput &input, EndAddHostBindingOutput &output) = 0;
+    virtual ResultCode EndAddHostBinding(const EndAddHostBindingInput &input,
+        CompanionEndAddHostBindingOutput &output) = 0;
     virtual ResultCode RemoveHostBinding(const UserKey &companionUserKey, const DeviceKey &hostDeviceKey) = 0;
     virtual bool SetHostBindingTokenValid(BindingId bindingId, bool isTokenValid) = 0;
 
     virtual void StartObtainTokenRequests(const UserKey &activeUserKey, uint32_t lockStateAuthTypeValue,
-        const std::vector<uint8_t> &fwkUnlockMsg) = 0;
+        const std::vector<uint8_t> &fwkUnlockMessage) = 0;
     virtual void RevokeTokens(UserId userId, const std::string &reason = "") = 0;
 
     virtual std::vector<HostBindingStatus> GetAllHostBindingStatus() = 0;

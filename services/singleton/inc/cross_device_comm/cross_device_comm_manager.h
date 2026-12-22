@@ -62,14 +62,14 @@ public:
 
     virtual bool OpenConnection(const DeviceKey &deviceKey, ConnectionMode connectionMode,
         std::string &outConnectionName) = 0;
-    virtual void CloseConnection(const std::string &connectionName, const std::string &reason) = 0;
+    virtual void CloseConnection(const std::string &connectionName, const ConnReason &reason) = 0;
     virtual bool IsConnectionOpen(const std::string &connectionName) = 0;
     virtual ConnectionStatus GetConnectionStatus(const std::string &connectionName) = 0;
     virtual std::optional<DeviceKey> GetLocalDeviceKeyByConnectionName(const std::string &connectionName) = 0;
     virtual std::optional<DeviceKey> GetLocalDeviceKey(ChannelId channelId) = 0;
     virtual std::unique_ptr<Subscription> SubscribeConnectionStatus(const std::string &connectionName,
         OnConnectionStatusChange &&onConnectionStatusChange) = 0;
-    virtual std::unique_ptr<Subscription> SubscribeIncomingConnection(MessageType msgType, OnMessage &&onMessage) = 0;
+    virtual std::unique_ptr<Subscription> SubscribeIncomingMessage(MessageType msgType, OnMessage &&onMessage) = 0;
 
     virtual bool SendMessage(const std::string &connectionName, MessageType msgType, Attributes &request,
         OnMessageReply &&onMessageReply) = 0;

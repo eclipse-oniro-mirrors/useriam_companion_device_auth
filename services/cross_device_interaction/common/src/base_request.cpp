@@ -186,15 +186,67 @@ bool BaseRequest::IsFinished() const
     return cancelled_ || completed_;
 }
 
+bool BaseRequest::IsSamePeerDevice(const IRequest &newRequest) const
+{
+    auto currentPeerDevice = GetPeerDeviceKey();
+    auto newPeerDevice = newRequest.GetPeerDeviceKey();
+    return currentPeerDevice.has_value() && newPeerDevice.has_value() &&
+        currentPeerDevice.value() == newPeerDevice.value();
+}
+
+bool BaseRequest::CheckAndSubscribeAuthMaintainActive(const DeviceKey &deviceKey, SyncDemand demand,
+    OnDeviceStatusChange &&onDeviceStatusChanged)
+{
+    auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(deviceKey);
+    if (!deviceStatus.has_value()) {
+        IAM_LOGE("%{public}s failed to get device status", GetDescription());
+        return false;
+    }
+    if (!deviceStatus->isAuthMaintainActive.value_or(true)) {
+        IAM_LOGE("%{public}s device not in auth maintain active state", GetDescription());
+        return false;
+    }
+    deviceStatusSubscription_ =
+        GetCrossDeviceCommManager().SubscribeDeviceStatus(deviceKey, demand, std::move(onDeviceStatusChanged));
+    if (deviceStatusSubscription_ == nullptr) {
+        IAM_LOGE("%{public}s failed to subscribe device status", GetDescription());
+        return false;
+    }
+    return true;
+}
+
 void BaseRequest::Destroy()
 {
     IAM_LOGI("%{public}s destroy", GetDescription());
     StopTimeout();
+    deviceStatusSubscription_.reset();
 
     TaskRunnerManager::GetInstance().PostTaskOnResident([requestId = requestId_]() {
         GetRequestManager().Remove(requestId);
         IAM_LOGI("request 0x%{public}08X removed", requestId);
     });
+}
+
+void BaseRequest::ReportAndDestroy(ResultCode reportResult)
+{
+    eventCollector_.Report(reportResult);
+    Destroy();
+}
+
+void BaseRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage,
+    FwkResultCallback &requestCallback)
+{
+    if (requestCallback == nullptr) {
+        IAM_LOGI("%{public}s callback already sent", GetDescription());
+        return;
+    }
+    TaskRunnerManager::GetInstance().PostTaskOnResident(
+        [cb = std::move(requestCallback), result, fwkResultMessage]() mutable {
+            if (cb) {
+                cb(result, fwkResultMessage);
+            }
+        });
+    requestCallback = nullptr;
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

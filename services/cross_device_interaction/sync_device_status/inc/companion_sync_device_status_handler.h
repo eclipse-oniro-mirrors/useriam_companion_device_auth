@@ -40,10 +40,10 @@ protected:
 
 private:
     ResultCode NegotiateSyncParameters(const SyncDeviceStatusRequest &syncRequest,
-        const LocalDeviceProfile &localProfile, const std::optional<HostBindingStatus> &proofBindingStatus,
-        ErrorGuard &errorGuard);
+        const LocalDeviceProfile &localProfile, const std::optional<HostBindingStatus> &hostBindingStatus,
+        std::vector<ProtocolId> &companionProofProtocolIdList, ErrorGuard &errorGuard);
     ResultCode CompanionProcessCheck(const CompanionProcessCheckInput &input, const InteractionDesc &desc,
-        std::vector<uint8_t> &outCompanionCheckResponse);
+        std::vector<uint8_t> &syncDeviceStatusReplySecMessage);
     std::optional<SyncDeviceStatusReply> BuildSyncDeviceStatusReply(const UserKey &companionUserKey,
         const LocalDeviceProfile &localProfile, const InteractionDesc &desc);
     void SetCompanionDeviceKeyUserId(SyncDeviceStatusReply &syncReply, const UserKey &companionUserKey);
@@ -55,9 +55,10 @@ private:
         const DeviceKey &hostDeviceKey);
     void GateBindingProofAgainstEnrolledProtocol(const SyncDeviceStatusRequest &syncRequest, InteractionDesc &desc,
         InteractionEventCollector &eventCollector, std::optional<HostBindingStatus> &hostBindingStatus);
-    ResultCode ProcessBindingCheck(const SyncDeviceStatusRequest &syncRequest,
+    ResultCode ProcessCompanionCheck(const SyncDeviceStatusRequest &syncRequest,
         const std::optional<HostBindingStatus> &hostBindingStatus, const LocalDeviceProfile &localProfile,
-        const InteractionDesc &desc, SyncDeviceStatusReply &syncReply);
+        const std::vector<ProtocolId> &companionProofProtocolIdList, const InteractionDesc &desc,
+        SyncDeviceStatusReply &syncReply);
     void PublishPeerSyncedEvent(const DeviceKey &hostDeviceKey);
 };
 } // namespace CompanionDeviceAuth

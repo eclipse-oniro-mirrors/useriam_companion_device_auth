@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::DefaultEventManagerTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::MAX_EVENT_NUM;
 use crate::impls::default_event_manager::DefaultEventManager;
@@ -101,11 +100,11 @@ fn default_event_manager_record_event_test_max_events_remove_empty() {
     let mut manager = DefaultEventManager::new();
 
     for _i in 0..MAX_EVENT_NUM {
-        let event = create_test_event(EventType::Empty);
+        let event = create_test_event(EventType::Invalid);
         manager.record_event(&event);
     }
 
-    let new_event = create_test_event(EventType::Empty);
+    let new_event = create_test_event(EventType::Invalid);
     manager.record_event(&new_event);
 
     let events = manager.drain_all_events();

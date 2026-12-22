@@ -33,7 +33,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 void PendingObtainTokenManager::Defer(int32_t userId, uint32_t lockStateAuthTypeValue,
-    const std::vector<uint8_t> &fwkUnlockMsg)
+    const std::vector<uint8_t> &fwkUnlockMessage)
 {
     IAM_LOGI("deferring obtain token for userId=%{public}d, lockStateAuthTypeValue=%{public}u", userId,
         lockStateAuthTypeValue);
@@ -48,13 +48,13 @@ void PendingObtainTokenManager::Defer(int32_t userId, uint32_t lockStateAuthType
     if (it != pendingEntries_.end()) {
         IAM_LOGI("userId %{public}d already pending, updating", userId);
         it->second.lockStateAuthTypeValue = lockStateAuthTypeValue;
-        it->second.fwkUnlockMsg = fwkUnlockMsg;
+        it->second.fwkUnlockMessage = fwkUnlockMessage;
         return;
     }
 
     PendingObtainEntry entry;
     entry.lockStateAuthTypeValue = lockStateAuthTypeValue;
-    entry.fwkUnlockMsg = fwkUnlockMsg;
+    entry.fwkUnlockMessage = fwkUnlockMessage;
     pendingEntries_[userId] = std::move(entry);
 
     EnsureSubscription();
@@ -86,7 +86,7 @@ void PendingObtainTokenManager::OnAuthMaintainActiveChanged(bool isActive)
         const auto &entry = pair.second;
         int32_t subProfileId = GetUserKeyManager().GetForegroundSubProfileId(pair.first);
         GetHostBindingManager().StartObtainTokenRequests(UserKey { pair.first, subProfileId },
-            entry.lockStateAuthTypeValue, entry.fwkUnlockMsg);
+            entry.lockStateAuthTypeValue, entry.fwkUnlockMessage);
     }
 
     EnsureSubscription();

@@ -72,7 +72,7 @@ protected:
         obtainer_ = std::make_shared<HostBindingProofObtainer>();
     }
 
-    void MockMatchingBinding(MockGuard &guard)
+    void MockMatchingCompanion(MockGuard &guard)
     {
         CompanionStatus companionStatus = {};
         companionStatus.companionDeviceStatus.deviceKey = PEER_DEVICE_KEY;
@@ -82,8 +82,8 @@ protected:
 
     void MockSignSuccess(MockGuard &guard)
     {
-        ON_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _))
-            .WillByDefault(Invoke([](const HostBindingSignInput &, HostBindingSignOutput &output) {
+        ON_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _))
+            .WillByDefault(Invoke([](const HostGetBindingSignatureInput &, HostGetBindingSignatureOutput &output) {
                 output.signature = std::vector<uint8_t>(TEST_BINDING_SIGNATURE_LEN, 0xEE);
                 return ResultCode::SUCCESS;
             }));
@@ -112,7 +112,7 @@ protected:
 HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_Success_CachesAndAttaches, TestSize.Level0)
 {
     MockGuard guard;
-    MockMatchingBinding(guard);
+    MockMatchingCompanion(guard);
     MockSignSuccess(guard);
     MockInlineChallengeReply(guard, BuildChallengeReply(ResultCode::SUCCESS, COMPANION_USER_ID));
 
@@ -151,13 +151,13 @@ HWTEST_F(HostBindingProofObtainerTest, AttachProof_NoProof_ReturnsFalse, TestSiz
 }
 
 // The reply identity must match the binding resolved by templateId; a mismatch fails without
-// reaching HostBindingSign.
+// reaching HostGetBindingSignature.
 HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_ReplyIdentityMismatch_FailsWithoutSign, TestSize.Level0)
 {
     MockGuard guard;
-    MockMatchingBinding(guard);
+    MockMatchingCompanion(guard);
     MockInlineChallengeReply(guard, BuildChallengeReply(ResultCode::SUCCESS, OTHER_USER_ID));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).Times(0);
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -175,7 +175,7 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_NoLocalBinding_Fails, Tes
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(An<TemplateId>()))
         .WillByDefault(Return(std::optional<CompanionStatus>()));
     MockInlineChallengeReply(guard, BuildChallengeReply(ResultCode::SUCCESS, COMPANION_USER_ID));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).Times(0);
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -190,7 +190,7 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_PeerError_Fails, TestSize
 {
     MockGuard guard;
     MockInlineChallengeReply(guard, BuildChallengeReply(ResultCode::GENERAL_ERROR, COMPANION_USER_ID));
-    EXPECT_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).Times(0);
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -208,7 +208,7 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_TimeoutReply_PassesThroug
     Attributes timeoutReply = {};
     timeoutReply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, ResultCode::TIMEOUT);
     MockInlineChallengeReply(guard, timeoutReply);
-    EXPECT_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).Times(0);
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -227,7 +227,7 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_UnmarkedPeerError_PassesR
     Attributes unmarkedReply = {};
     unmarkedReply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, ResultCode::GENERAL_ERROR);
     MockInlineChallengeReply(guard, unmarkedReply);
-    EXPECT_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).Times(0);
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -238,13 +238,13 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_UnmarkedPeerError_PassesR
     EXPECT_FALSE(obtainer_->HasProof());
 }
 
-// A failing HostBindingSign fails acquisition.
+// A failing HostGetBindingSignature fails acquisition.
 HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_SignFailed_Fails, TestSize.Level0)
 {
     MockGuard guard;
-    MockMatchingBinding(guard);
+    MockMatchingCompanion(guard);
     MockInlineChallengeReply(guard, BuildChallengeReply(ResultCode::SUCCESS, COMPANION_USER_ID));
-    ON_CALL(guard.GetSecurityAgent(), HostBindingSign(_, _)).WillByDefault(Return(ResultCode::GENERAL_ERROR));
+    ON_CALL(guard.GetSecurityAgent(), HostGetBindingSignature(_, _)).WillByDefault(Return(ResultCode::GENERAL_ERROR));
 
     auto request = std::make_shared<Attributes>(BuildBusinessRequest());
     ResultCode received = ResultCode::SUCCESS;
@@ -284,9 +284,9 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_MissingHostIdentity_Fails
     EXPECT_EQ(received, ResultCode::INVALID_PARAMETERS);
 }
 
-// A claimed companion identity counts only when complete: a lone companion user id is not a
-// claim, so the challenge goes out untargeted instead of failing.
-HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_MissingCompanionSubProfile_SendsUntargeted, TestSize.Level0)
+// A lone companion user id is a valid identity claim: the sub profile id is optional on the
+// wire, so the challenge still goes out targeted (with the invalid-sentinel sub profile).
+HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_LoneCompanionUserId_StillTargeted, TestSize.Level0)
 {
     MockGuard guard;
     Attributes sent = {};
@@ -305,7 +305,7 @@ HWTEST_F(HostBindingProofObtainerTest, ObtainAndAttach_MissingCompanionSubProfil
     obtainer_->ObtainAndAttach("test-conn", TEMPLATE_ID, MessageType::PRE_ISSUE_TOKEN, request,
         [&received](ResultCode result) { received = result; });
 
-    EXPECT_FALSE(sent.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_USER_ID));
+    EXPECT_TRUE(sent.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_USER_ID));
     EXPECT_EQ(received, ResultCode::COMMUNICATION_ERROR);
 }
 

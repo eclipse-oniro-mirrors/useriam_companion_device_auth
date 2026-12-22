@@ -39,7 +39,7 @@ HostTokenAuthRequest::HostTokenAuthRequest(const AuthRequestParams &params, cons
     FwkResultCallback &&requestCallback)
     : OutboundRequest(RequestType::HOST_TOKEN_AUTH_REQUEST, ConnectionMode::FOREGROUND, params.scheduleId,
           DEFAULT_REQUEST_TIMEOUT_MS),
-      fwkMsg_(params.fwkMsg),
+      fwkMessage_(params.fwkMessage),
       hostUserKey_ { params.hostUserKey },
       requestCallback_(std::move(requestCallback))
 {
@@ -58,12 +58,6 @@ HostTokenAuthRequest::HostTokenAuthRequest(const AuthRequestParams &params, cons
 
 HostTokenAuthRequest::~HostTokenAuthRequest()
 {
-}
-
-void HostTokenAuthRequest::Destroy()
-{
-    deviceStatusSubscription_.reset();
-    OutboundRequest::Destroy();
 }
 
 bool HostTokenAuthRequest::OnStart(ErrorGuard &errorGuard)
@@ -92,9 +86,13 @@ bool HostTokenAuthRequest::OnStart(ErrorGuard &errorGuard)
     }
 
     const DeviceKey &companionDeviceKey = companionStatus->companionDeviceStatus.deviceKey;
-    if (!EnsureCompanionAuthMaintainActive(companionDeviceKey, errorGuard)) {
-        return false;
-    }
+    bool subscribeAuthMaintainRet = BaseRequest::CheckAndSubscribeAuthMaintainActive(companionDeviceKey,
+        SyncDemand::FOREGROUND, [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
+            auto self = weakSelf.lock();
+            ENSURE_OR_RETURN(self != nullptr);
+            self->HandlePeerDeviceStatusChanged(deviceStatusList);
+        });
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), subscribeAuthMaintainRet, false);
 
     auto secureProtocolOpt = GetCrossDeviceCommManager().HostGetSecureProtocolId(companionDeviceKey);
     if (!secureProtocolOpt.has_value()) {
@@ -113,7 +111,7 @@ void HostTokenAuthRequest::OnConnected()
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s start", GetDescription());
-    HostBeginTokenAuth();
+    SendTokenAuth();
 }
 
 std::weak_ptr<OutboundRequest> HostTokenAuthRequest::GetWeakPtr()
@@ -121,7 +119,7 @@ std::weak_ptr<OutboundRequest> HostTokenAuthRequest::GetWeakPtr()
     return weak_from_this();
 }
 
-void HostTokenAuthRequest::HostBeginTokenAuth()
+void HostTokenAuthRequest::SendTokenAuth()
 {
     ErrorGuard errorGuard([this](ResultCode resultCode) { CompleteWithError(resultCode); });
 
@@ -131,7 +129,7 @@ void HostTokenAuthRequest::HostBeginTokenAuth()
     input.scheduleId = GetScheduleId();
     input.templateId = *templateId_;
     input.secureProtocolId = secureProtocolId_;
-    input.fwkMsg = fwkMsg_;
+    input.fwkMessage = fwkMessage_;
     input.isDeviceSelected = isDeviceSelected_;
     HostBeginTokenAuthOutput output = {};
     ResultCode ret = GetSecurityAgent().HostBeginTokenAuth(input, output);
@@ -142,7 +140,7 @@ void HostTokenAuthRequest::HostBeginTokenAuth()
     }
     needEndTokenAuth_ = true;
 
-    bool sendRet = SendTokenAuthRequest(output.tokenAuthRequest);
+    bool sendRet = SendTokenAuthRequest(output.secMessage);
     if (!sendRet) {
         IAM_LOGE("%{public}s SendTokenAuthRequest failed", GetDescription());
         errorGuard.UpdateErrorCode(ResultCode::COMMUNICATION_ERROR);
@@ -151,25 +149,17 @@ void HostTokenAuthRequest::HostBeginTokenAuth()
     errorGuard.Cancel();
 }
 
-bool HostTokenAuthRequest::SendTokenAuthRequest(const std::vector<uint8_t> &tokenAuthRequest)
+bool HostTokenAuthRequest::SendTokenAuthRequest(const std::vector<uint8_t> &tokenAuthRequestSecMessage)
 {
-    DeviceKey hostDeviceKey = {};
-    auto localDeviceKey = GetCrossDeviceCommManager().GetLocalDeviceKeyByConnectionName(GetConnectionName());
-    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), localDeviceKey.has_value(), false);
-    hostDeviceKey = localDeviceKey.value();
-    hostDeviceKey.deviceUserId = hostUserKey_.userId;
-    hostDeviceKey.deviceSubProfileId = hostUserKey_.subProfileId;
+    auto hostDeviceKey = BuildHostDeviceKey(hostUserKey_);
+    ENSURE_OR_RETURN_DESC_VAL(GetDescription(), hostDeviceKey.has_value(), false);
     auto peerDeviceKey = GetPeerDeviceKey();
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), peerDeviceKey.has_value(), false);
-    TokenAuthRequest requestMsg = { .hostDeviceKey = hostDeviceKey,
-        .companionUserKey = UserKey { peerDeviceKey->deviceUserId, peerDeviceKey->deviceSubProfileId },
-        .extraInfo = tokenAuthRequest };
-    Attributes request = {};
-    EncodeTokenAuthRequest(requestMsg, request);
-    eventCollector_.EnterWait(HostTokenAuthStages::WAIT_TOKEN_AUTH_REPLY);
-
-    bool sendRet = SendMessage(MessageType::TOKEN_AUTH, std::move(request),
-        [weakSelf = weak_from_this()](const Attributes &reply) {
+    TokenAuthRequest requestMsg = { .hostDeviceKey = *hostDeviceKey,
+        .companionUserKey = peerDeviceKey->AsUserKey(),
+        .secMessage = tokenAuthRequestSecMessage };
+    bool sendRet = SendRequest(MessageType::TOKEN_AUTH, HostTokenAuthStages::WAIT_TOKEN_AUTH_REPLY, requestMsg,
+        &EncodeTokenAuthRequest, [weakSelf = weak_from_this()](const Attributes &reply) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             self->HandleTokenAuthReply(reply);
@@ -213,11 +203,11 @@ void HostTokenAuthRequest::HandleTokenAuthReply(const Attributes &reply)
         return;
     }
 
-    std::vector<uint8_t> tokenAuthReply = replyMsg.extraInfo;
-    std::vector<uint8_t> fwkMsg = {};
-    ResultCode endTokenAuthRet = SecurityAgentEndTokenAuth(tokenAuthReply, fwkMsg);
+    std::vector<uint8_t> tokenAuthReplySecMessage = replyMsg.secMessage;
+    std::vector<uint8_t> fwkResultMessage = {};
+    ResultCode endTokenAuthRet = CallHostEndTokenAuth(tokenAuthReplySecMessage, fwkResultMessage);
     if (endTokenAuthRet != ResultCode::SUCCESS) {
-        IAM_LOGE("%{public}s SecurityAgentEndTokenAuth failed ret=%{public}d", GetDescription(), endTokenAuthRet);
+        IAM_LOGE("%{public}s CallHostEndTokenAuth failed ret=%{public}d", GetDescription(), endTokenAuthRet);
         if (endTokenAuthRet == ResultCode::TOKEN_VERIFY_FAILED) {
             IAM_LOGI("%{public}s token verify failed, set companion atl null", GetDescription());
             bool ok = GetCompanionManager().SetCompanionTokenAuthAtl(*templateId_, std::nullopt);
@@ -230,18 +220,18 @@ void HostTokenAuthRequest::HandleTokenAuthReply(const Attributes &reply)
     }
     needEndTokenAuth_ = false;
     errorGuard.Cancel();
-    CompleteWithSuccess(fwkMsg);
+    CompleteWithSuccess(fwkResultMessage);
 }
 
-ResultCode HostTokenAuthRequest::SecurityAgentEndTokenAuth(const std::vector<uint8_t> &tokenAuthReply,
-    std::vector<uint8_t> &outFwkMsg)
+ResultCode HostTokenAuthRequest::CallHostEndTokenAuth(const std::vector<uint8_t> &tokenAuthReplySecMessage,
+    std::vector<uint8_t> &outFwkResultMessage)
 {
     ENSURE_OR_RETURN_DESC_VAL(GetDescription(), templateId_.has_value(), ResultCode::GENERAL_ERROR);
     HostEndTokenAuthInput input = {};
     input.requestId = GetRequestId();
     input.templateId = *templateId_;
     input.secureProtocolId = secureProtocolId_;
-    input.tokenAuthReply = tokenAuthReply;
+    input.secMessage = tokenAuthReplySecMessage;
 
     HostEndTokenAuthOutput output = {};
     ResultCode ret = GetSecurityAgent().HostEndTokenAuth(input, output);
@@ -249,23 +239,13 @@ ResultCode HostTokenAuthRequest::SecurityAgentEndTokenAuth(const std::vector<uin
         IAM_LOGE("%{public}s HostEndTokenAuth failed ret=%{public}d", GetDescription(), ret);
         return ret;
     }
-    outFwkMsg.swap(output.fwkMsg);
+    outFwkResultMessage.swap(output.fwkResultMessage);
     return ResultCode::SUCCESS;
 }
 
-void HostTokenAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo)
+void HostTokenAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)
 {
-    if (requestCallback_ == nullptr) {
-        IAM_LOGI("%{public}s callback already sent", GetDescription());
-        return;
-    }
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
-        [cb = std::move(requestCallback_), result, extra = extraInfo]() mutable {
-            if (cb) {
-                cb(result, extra);
-            }
-        });
-    requestCallback_ = nullptr;
+    BaseRequest::InvokeCallback(result, fwkResultMessage, requestCallback_);
 }
 
 void HostTokenAuthRequest::CompleteWithError(ResultCode result)
@@ -275,27 +255,24 @@ void HostTokenAuthRequest::CompleteWithError(ResultCode result)
     }
     IAM_LOGI("%{public}s: token auth request failed, result=%{public}d", GetDescription(), result);
     if (needEndTokenAuth_) {
-        std::vector<uint8_t> fwkMsg = {};
-        ResultCode endTokenAuthRet = SecurityAgentEndTokenAuth({}, fwkMsg);
-        if (endTokenAuthRet != ResultCode::SUCCESS) {
-            IAM_LOGE("%{public}s SecurityAgentEndTokenAuth failed ret=%{public}d", GetDescription(), endTokenAuthRet);
+        ResultCode cancelRet = GetSecurityAgent().CancelRequest({ GetRequestId() });
+        if (cancelRet != ResultCode::SUCCESS) {
+            IAM_LOGE("%{public}s CancelRequest failed ret=%{public}d", GetDescription(), cancelRet);
         }
         needEndTokenAuth_ = false;
     }
     InvokeCallback(result, {});
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
-void HostTokenAuthRequest::CompleteWithSuccess(const std::vector<uint8_t> &extraInfo)
+void HostTokenAuthRequest::CompleteWithSuccess(const std::vector<uint8_t> &fwkResultMessage)
 {
     if (!AcquireCompletion()) {
         return;
     }
     IAM_LOGI("%{public}s complete with success", GetDescription());
-    InvokeCallback(ResultCode::SUCCESS, extraInfo);
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    InvokeCallback(ResultCode::SUCCESS, fwkResultMessage);
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 uint32_t HostTokenAuthRequest::GetMaxConcurrency() const
@@ -309,12 +286,9 @@ bool HostTokenAuthRequest::CanStart(const std::vector<std::shared_ptr<IRequest>>
         return false;
     }
     // Spec: HostTokenAuthRequest cannot run while HostIssueTokenRequest is active on the same device
-    auto currentPeerDevice = GetPeerDeviceKey();
     for (const auto &req : prevRequests) {
         if (req != nullptr && req->GetRequestType() == RequestType::HOST_ISSUE_TOKEN_REQUEST) {
-            auto reqPeerDevice = req->GetPeerDeviceKey();
-            if (currentPeerDevice.has_value() && reqPeerDevice.has_value() &&
-                currentPeerDevice.value() == reqPeerDevice.value()) {
+            if (IsSamePeerDevice(*req)) {
                 IAM_LOGI("%{public}s: blocked by HostIssueToken on same device", GetDescription());
                 return false;
             }
@@ -323,46 +297,16 @@ bool HostTokenAuthRequest::CanStart(const std::vector<std::shared_ptr<IRequest>>
     return true;
 }
 
-bool HostTokenAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostTokenAuthRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
     // Spec: new HostTokenAuthRequest to same peer device preempts existing one
     // Only preempt when both peerDeviceKeys are valid and equal
-    if (newRequest.GetRequestType() == RequestType::HOST_TOKEN_AUTH_REQUEST) {
-        auto currentPeerDevice = GetPeerDeviceKey();
-        auto newPeerDevice = newRequest.GetPeerDeviceKey();
-        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
-            currentPeerDevice.value() == newPeerDevice.value()) {
-            IAM_LOGI("%{public}s: preempted by new HostTokenAuth to same device", GetDescription());
-            return true;
-        }
+    if (newRequest.GetRequestType() == RequestType::HOST_TOKEN_AUTH_REQUEST && IsSamePeerDevice(newRequest)) {
+        IAM_LOGI("%{public}s: preempted by new HostTokenAuth to same device", GetDescription());
+        return true;
     }
 
     return false;
-}
-
-bool HostTokenAuthRequest::EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard)
-{
-    auto deviceStatus = GetCrossDeviceCommManager().GetDeviceStatus(deviceKey);
-    if (!deviceStatus.has_value()) {
-        IAM_LOGE("%{public}s failed to get device status", GetDescription());
-        return false;
-    }
-    if (!deviceStatus->isAuthMaintainActive.value_or(true) && deviceStatus->deviceType != DeviceType::CAR) {
-        IAM_LOGE("%{public}s device not in auth maintain active state", GetDescription());
-        return false;
-    }
-    deviceStatusSubscription_ = GetCrossDeviceCommManager().SubscribeDeviceStatus(deviceKey, SyncDemand::FOREGROUND,
-        [weakSelf = weak_from_this()](const std::vector<DeviceStatus> &deviceStatusList) {
-            auto self = weakSelf.lock();
-            ENSURE_OR_RETURN(self != nullptr);
-            self->HandlePeerDeviceStatusChanged(deviceStatusList);
-        });
-    if (deviceStatusSubscription_ == nullptr) {
-        IAM_LOGE("%{public}s failed to subscribe device status", GetDescription());
-        return false;
-    }
-    return true;
 }
 
 void HostTokenAuthRequest::HandlePeerDeviceStatusChanged(const std::vector<DeviceStatus> &deviceStatusList)

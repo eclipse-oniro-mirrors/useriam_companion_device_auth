@@ -32,7 +32,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 IpcContinuousAuthStatusCallbackService::IpcContinuousAuthStatusCallbackService(int32_t userId,
     std::optional<uint64_t> templateId, const std::shared_ptr<IContinuousAuthStatusCallback> &impl)
-    : userId_(userId),
+    : localUserId_(userId),
       templateId_(templateId),
       callback_(impl)
 {
@@ -42,7 +42,7 @@ int32_t IpcContinuousAuthStatusCallbackService::OnContinuousAuthStatusChange(con
 {
     IAM_LOGI("start, userId:%{public}d, templateId:%{public}s, isAuthPassed:%{public}d, "
              "hasAuthTrustLevel:%{public}d, authTrustLevel:%{public}d",
-        userId_, GET_OPTIONAL_TRUNCATED_CSTR(templateId_), status.isAuthPassed, status.hasAuthTrustLevel,
+        localUserId_, GET_OPTIONAL_TRUNCATED_CSTR(templateId_), status.isAuthPassed, status.hasAuthTrustLevel,
         status.authTrustLevel);
     ENSURE_OR_RETURN_VAL(callback_ != nullptr, GENERAL_ERROR);
     if (!status.hasAuthTrustLevel) {
@@ -54,9 +54,9 @@ int32_t IpcContinuousAuthStatusCallbackService::OnContinuousAuthStatusChange(con
     return SUCCESS;
 }
 
-int32_t IpcContinuousAuthStatusCallbackService::GetUserId()
+int32_t IpcContinuousAuthStatusCallbackService::GetLocalUserId()
 {
-    return userId_;
+    return localUserId_;
 }
 
 std::optional<uint64_t> IpcContinuousAuthStatusCallbackService::GetTemplateId()

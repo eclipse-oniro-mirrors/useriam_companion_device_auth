@@ -35,7 +35,7 @@
 #include "mock_request_manager.h"
 #include "mock_sa_manager_adapter.h"
 #include "mock_security_agent.h"
-#include "mock_soft_bus_adapter.h"
+#include "mock_soft_bus_socket_adapter.h"
 #include "mock_system_param_manager.h"
 #include "mock_system_settings_manager.h"
 #include "mock_time_keeper.h"

@@ -461,7 +461,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, HandleDeviceManagerServiceUnavailable_0
     manager->HandleDeviceManagerServiceUnavailable();
 }
 
-HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_001, TestSize.Level0)
+HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshPhysicalDeviceStatus_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -471,10 +471,10 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_001, TestSize.Level
     PhysicalDeviceStatus status;
     manager->physicalDeviceStatus_.push_back(status);
 
-    manager->RefreshDeviceStatus();
+    manager->RefreshPhysicalDeviceStatus();
 }
 
-HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_002, TestSize.Level0)
+HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshPhysicalDeviceStatus_002, TestSize.Level0)
 {
     MockGuard guard;
     ClearFakeNodeBasicInfos();
@@ -518,7 +518,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_002, TestSize.Level
     ON_CALL(dmAdapter, QueryTrustedDevices(_)).WillByDefault(DoAll(SetArgReferee<0>(trustedDevices), Return(true)));
     SetFakeNodeBasicInfos(nodes.data(), static_cast<int32_t>(nodes.size()));
 
-    manager->RefreshDeviceStatus();
+    manager->RefreshPhysicalDeviceStatus();
 
     auto devices = manager->GetAllPhysicalDevices();
     EXPECT_EQ(devices.size(), keptNum); // only peers reporting an OpenHarmony- os version prefix are kept
@@ -529,7 +529,7 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_002, TestSize.Level
     ClearFakeNodeBasicInfos();
 }
 
-HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_003, TestSize.Level0)
+HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshPhysicalDeviceStatus_003, TestSize.Level0)
 {
     MockGuard guard;
     ClearFakeNodeBasicInfos(); // bus center query fails: no node info, device is not reported
@@ -543,10 +543,84 @@ HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshDeviceStatus_003, TestSize.Level
     auto &dmAdapter = guard.GetSoftBusDeviceManagerAdapter();
     ON_CALL(dmAdapter, QueryTrustedDevices(_)).WillByDefault(DoAll(SetArgReferee<0>(trustedDevices), Return(true)));
 
-    manager->RefreshDeviceStatus();
+    manager->RefreshPhysicalDeviceStatus();
 
     auto devices = manager->GetAllPhysicalDevices();
     EXPECT_EQ(devices.size(), 0U); // no online softbus node: the device is not reported
+}
+
+HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshPhysicalDeviceStatus_004, TestSize.Level0)
+{
+    MockGuard guard;
+
+    // Provide one online node so QueryNodeOsInfo succeeds; the failure under test is QueryTrustedDevices.
+    NodeBasicInfo node = {};
+    strcpy_s(node.networkId, sizeof(node.networkId), "network-online");
+    strcpy_s(node.osVersion, sizeof(node.osVersion), "OpenHarmony-6.0.0.1");
+    SetFakeNodeBasicInfos(&node, 1);
+
+    auto manager = SoftBusDeviceStatusManager::Create();
+    ASSERT_NE(manager, nullptr);
+
+    PhysicalDeviceStatus status;
+    manager->physicalDeviceStatus_.push_back(status);
+
+    auto callbackInvoked = std::make_shared<bool>(false);
+    auto subscription = manager->SubscribePhysicalDeviceStatus(
+        [callbackInvoked](const std::vector<PhysicalDeviceStatus> &) { *callbackInvoked = true; });
+    EXPECT_NE(subscription, nullptr);
+
+    auto &dmAdapter = guard.GetSoftBusDeviceManagerAdapter();
+    ON_CALL(dmAdapter, QueryTrustedDevices(_)).WillByDefault(Return(false));
+
+    manager->RefreshPhysicalDeviceStatus();
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    auto devices = manager->GetAllPhysicalDevices();
+    EXPECT_EQ(devices.size(), 1U);  // query failure keeps the stale device table
+    EXPECT_FALSE(*callbackInvoked); // query failure does not broadcast
+
+    ClearFakeNodeBasicInfos();
+}
+
+HWTEST_F(SoftBusDeviceStatusManagerTest, RefreshPhysicalDeviceStatus_005, TestSize.Level0)
+{
+    MockGuard guard;
+
+    // Provide one online node so QueryNodeOsInfo succeeds; the empty list is returned by the query itself.
+    NodeBasicInfo node = {};
+    strcpy_s(node.networkId, sizeof(node.networkId), "network-online");
+    strcpy_s(node.osVersion, sizeof(node.osVersion), "OpenHarmony-6.0.0.1");
+    SetFakeNodeBasicInfos(&node, 1);
+
+    auto manager = SoftBusDeviceStatusManager::Create();
+    ASSERT_NE(manager, nullptr);
+
+    PhysicalDeviceStatus status;
+    manager->physicalDeviceStatus_.push_back(status);
+
+    auto callbackInvoked = std::make_shared<bool>(false);
+    auto receivedSize = std::make_shared<size_t>(static_cast<size_t>(-1));
+    auto subscription = manager->SubscribePhysicalDeviceStatus(
+        [callbackInvoked, receivedSize](const std::vector<PhysicalDeviceStatus> &statuses) {
+            *callbackInvoked = true;
+            *receivedSize = statuses.size();
+        });
+    EXPECT_NE(subscription, nullptr);
+
+    auto &dmAdapter = guard.GetSoftBusDeviceManagerAdapter();
+    std::vector<DistributedHardware::DmDeviceInfo> trustedDevices;
+    ON_CALL(dmAdapter, QueryTrustedDevices(_)).WillByDefault(DoAll(SetArgReferee<0>(trustedDevices), Return(true)));
+
+    manager->RefreshPhysicalDeviceStatus();
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    auto devices = manager->GetAllPhysicalDevices();
+    EXPECT_EQ(devices.size(), 0U); // a successful empty query legally clears the table
+    EXPECT_TRUE(*callbackInvoked); // and broadcasts the cleared list
+    EXPECT_EQ(*receivedSize, 0U);
+
+    ClearFakeNodeBasicInfos();
 }
 
 } // namespace

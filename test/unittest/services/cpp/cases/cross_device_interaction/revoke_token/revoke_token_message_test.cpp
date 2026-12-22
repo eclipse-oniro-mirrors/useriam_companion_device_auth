@@ -15,7 +15,7 @@
 
 #include <gtest/gtest.h>
 
-#include "attributes.h"
+#include "cda_attributes.h"
 #include "common_message.h"
 #include "revoke_token_message.h"
 #include "service_common.h"

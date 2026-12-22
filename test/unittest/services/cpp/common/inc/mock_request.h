@@ -103,10 +103,9 @@ public:
         return sameTypeCount < GetMaxConcurrency();
     }
 
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override
     {
         (void)newRequest;
-        (void)subsequentSameTypeCount;
         return shouldCancel_;
     }
 

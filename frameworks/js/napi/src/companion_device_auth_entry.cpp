@@ -16,20 +16,14 @@
 #include "napi/native_api.h"
 #include "napi/native_common.h"
 
-#include "accesstoken_kit.h"
-#include "ipc_skeleton.h"
-#include "securec.h"
-#include "tokenid_kit.h"
-
 #include "iam_check.h"
 #include "iam_logger.h"
-#include "iam_para2str.h"
 
+#include "binding_helper.h"
 #include "common_defines.h"
 #include "companion_device_auth_client.h"
 #include "companion_device_auth_common_defines.h"
 #include "companion_device_auth_napi_helper.h"
-#include "idevice_select_callback.h"
 #include "napi_device_select_callback.h"
 #include "napi_passcode_prompt_callback.h"
 #include "status_monitor.h"
@@ -46,26 +40,6 @@ using NapiAvailableDeviceStatusCallback = AvailableDeviceStatusCallbackWrapper<J
 using NapiContinuousAuthStatusCallback = ContinuousAuthStatusCallbackWrapper<JsRefHolder>;
 
 namespace {
-int32_t CheckPermission(const std::string &permission)
-{
-    using namespace Security::AccessToken;
-    uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
-    AccessTokenID tokenId = fullTokenId & TOKEN_ID_LOW_MASK;
-
-    if (AccessTokenKit::VerifyAccessToken(tokenId, permission) != RET_SUCCESS) {
-        IAM_LOGE("check permission %{public}s failed", permission.c_str());
-        return CHECK_PERMISSION_FAILED;
-    }
-
-    bool checkRet = TokenIdKit::IsSystemAppByFullTokenID(fullTokenId);
-    ATokenTypeEnum callingType = AccessTokenKit::GetTokenTypeFlag(tokenId);
-    if (!checkRet || callingType != Security::AccessToken::TOKEN_HAP) {
-        IAM_LOGE("the caller is not system application");
-        return CHECK_SYSTEM_PERMISSION_FAILED;
-    }
-    return SUCCESS;
-}
-
 std::optional<int32_t> GetUserId(napi_env env, napi_callback_info info)
 {
     napi_value argv[ARGS_ONE];
@@ -138,26 +112,24 @@ bool UnwrapStatusMonitor(napi_env env, napi_callback_info info, NapiStatusMonito
     return true;
 }
 
+// Callers reject on failure themselves; this helper only runs on success paths.
 void DoPromise(napi_env env, napi_deferred promise, napi_value promiseValue, int32_t result)
 {
     IAM_LOGI("start");
-    if (result == SUCCESS) {
-        napi_value finalValue = promiseValue;
-        if (promiseValue == nullptr) {
-            napi_get_undefined(env, &finalValue);
-        }
-        napi_status ret = napi_resolve_deferred(env, promise, finalValue);
-        if (ret != napi_ok) {
-            IAM_LOGE("napi_resolve_deferred failed %{public}d", ret);
-        }
-    } else {
-        napi_reject_deferred(env, promise, CompanionDeviceAuthNapiHelper::GenerateBusinessError(env, result));
+    ENSURE_OR_RETURN(result == SUCCESS);
+    napi_value finalValue = promiseValue;
+    if (promiseValue == nullptr) {
+        napi_get_undefined(env, &finalValue);
+    }
+    napi_status ret = napi_resolve_deferred(env, promise, finalValue);
+    if (ret != napi_ok) {
+        IAM_LOGE("napi_resolve_deferred failed %{public}d", ret);
     }
 }
 
 int32_t GetTemplateStatusInternal(napi_env env, napi_callback_info info, napi_value *outTemplateStatusList)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -203,7 +175,7 @@ napi_value GetTemplateStatus(napi_env env, napi_callback_info info)
 
 int32_t OnTemplateChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -235,7 +207,7 @@ napi_value OnTemplateChange(napi_env env, napi_callback_info info)
 
 int32_t OffTemplateChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -270,7 +242,7 @@ napi_value OffTemplateChange(napi_env env, napi_callback_info info)
 
 int32_t OnAvailableDeviceChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -302,7 +274,7 @@ napi_value OnAvailableDeviceChange(napi_env env, napi_callback_info info)
 
 int32_t OffAvailableDeviceChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -407,7 +379,7 @@ bool GetOnContinuousAuthChangeParam(napi_env env, napi_callback_info info, std::
 
 int32_t OnContinuousAuthChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -441,7 +413,7 @@ napi_value OnContinuousAuthChange(napi_env env, napi_callback_info info)
 
 int32_t OffContinuousAuthChangeInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     NapiStatusMonitor *statusMonitor = nullptr;
@@ -529,7 +501,7 @@ napi_value StatusMonitorClass(napi_env env)
 
 int32_t GetStatusMonitorInternal(napi_env env, napi_callback_info info, napi_value &result)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     auto userId = GetUserId(env, info);
@@ -566,7 +538,7 @@ napi_value GetStatusMonitor(napi_env env, napi_callback_info info)
 
 int32_t RegisterDeviceSelectCallbackInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     napi_value argv[ARGS_ONE];
@@ -598,7 +570,7 @@ int32_t RegisterDeviceSelectCallbackInternal(napi_env env, napi_callback_info in
 
 int32_t RegisterPasscodePromptCallbackInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     napi_value argv[ARGS_ONE];
@@ -642,7 +614,7 @@ napi_value RegisterPasscodePromptCallback(napi_env env, napi_callback_info info)
 
 int32_t UnregisterPasscodePromptCallbackInternal()
 {
-    int32_t checkPermission = CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     int32_t ret = CompanionDeviceAuthClient::GetInstance().UnregisterPasscodePromptCallback();
@@ -678,7 +650,7 @@ napi_value RegisterDeviceSelectCallback(napi_env env, napi_callback_info info)
 
 int32_t UnregisterDeviceSelectCallbackInternal()
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
     int32_t ret = CompanionDeviceAuthClient::GetInstance().UnregisterDeviceSelectCallback();
     if (ret != SUCCESS) {
@@ -701,7 +673,7 @@ napi_value UnregisterDeviceSelectCallback(napi_env env, napi_callback_info info)
 
 int32_t UpdateEnabledBusinessIdsInternal(napi_env env, napi_callback_info info)
 {
-    int32_t checkPermission = CheckPermission(USE_USER_IDM_PERMISSION);
+    int32_t checkPermission = CheckSelfPermission(USE_USER_IDM_PERMISSION);
     ENSURE_OR_RETURN_VAL(checkPermission == SUCCESS, checkPermission);
 
     napi_value argv[ARGS_TWO];
@@ -709,15 +681,9 @@ int32_t UpdateEnabledBusinessIdsInternal(napi_env env, napi_callback_info info)
     napi_status status = napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
     ENSURE_OR_RETURN_VAL(status == napi_ok && argc == ARGS_TWO, GENERAL_ERROR);
 
-    std::vector<uint8_t> templateIdArray = {};
-    status = CompanionDeviceAuthNapiHelper::GetUint8ArrayValue(env, argv[PARAM0], templateIdArray);
-    ENSURE_OR_RETURN_VAL(status == napi_ok, GENERAL_ERROR);
-    ENSURE_OR_RETURN_VAL(templateIdArray.size() >= sizeof(uint64_t), GENERAL_ERROR);
     uint64_t templateId {};
-    if (memcpy_s(&templateId, sizeof(templateId), templateIdArray.data(), sizeof(uint64_t)) != EOK) {
-        IAM_LOGE("memcpy_s failed for templateId");
-        return GENERAL_ERROR;
-    }
+    status = CompanionDeviceAuthNapiHelper::ConvertNapiUint8ArrayToUint64(env, argv[PARAM0], templateId);
+    ENSURE_OR_RETURN_VAL(status == napi_ok, INVALID_PARAMETERS);
 
     std::vector<int32_t> enabledBusinessIds = {};
     status = CompanionDeviceAuthNapiHelper::GetInt32Array(env, argv[PARAM1], enabledBusinessIds);

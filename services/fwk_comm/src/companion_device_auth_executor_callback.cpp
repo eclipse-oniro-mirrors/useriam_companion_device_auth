@@ -37,12 +37,12 @@ CompanionDeviceAuthExecutorCallback::CompanionDeviceAuthExecutorCallback(
 {
 }
 
-void CompanionDeviceAuthExecutorCallback::operator()(ResultCode result, const std::vector<uint8_t> &extraInfo)
+void CompanionDeviceAuthExecutorCallback::operator()(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)
 {
     IAM_LOGI("received result %{public}d", result);
     FwkResultCode retCode = ToUserAuthResultCode(result);
     ENSURE_OR_RETURN(frameworkCallback_ != nullptr);
-    frameworkCallback_->OnResult(retCode, extraInfo);
+    frameworkCallback_->OnResult(retCode, fwkResultMessage);
 }
 
 } // namespace CompanionDeviceAuth

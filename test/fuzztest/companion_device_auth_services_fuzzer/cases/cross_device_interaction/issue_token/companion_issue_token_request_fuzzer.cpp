@@ -48,9 +48,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<CompanionIssueTokenRequ
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<CompanionIssueTokenRequest> &request, FuzzedDataProvider &fuzzData)
@@ -123,9 +122,9 @@ void FuzzCompanionIssueTokenRequest(FuzzedDataProvider &fuzzData)
     OnMessageReply firstReply = [](const Attributes &reply) { (void)reply; };
     DeviceKey hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
 
-    auto issueTokenRequest =
+    auto issueTokenRequestSecMessage =
         std::make_shared<CompanionIssueTokenRequest>(connectionName, request, std::move(firstReply), hostDeviceKey);
-    if (!issueTokenRequest) {
+    if (!issueTokenRequestSecMessage) {
         return;
     }
 
@@ -133,7 +132,7 @@ void FuzzCompanionIssueTokenRequest(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](issueTokenRequest, fuzzData);
+        g_fuzzFuncs[i](issueTokenRequestSecMessage, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -143,7 +142,7 @@ void FuzzCompanionIssueTokenRequest(FuzzedDataProvider &fuzzData)
             break;
         }
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](issueTokenRequest, fuzzData);
+        g_fuzzFuncs[operation](issueTokenRequestSecMessage, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

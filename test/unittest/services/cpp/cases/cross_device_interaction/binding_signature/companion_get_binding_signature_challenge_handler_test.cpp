@@ -77,7 +77,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_001, Te
     ON_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
         .WillByDefault(Invoke(
             [](const std::string &, OnConnectionStatusChange &&) { return std::make_unique<Subscription>([]() {}); }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .WillOnce([](CompanionGenerateBindingSignatureChallengeOutput &output) {
             output.challenge = std::vector<uint8_t>(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
@@ -103,7 +103,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_002, Te
     ON_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
         .WillByDefault(Invoke(
             [](const std::string &, OnConnectionStatusChange &&) { return std::make_unique<Subscription>([]() {}); }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     ON_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillByDefault(Return(std::make_optional(HostBindingStatus {})));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
@@ -127,7 +127,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_002, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_003, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge).Times(0);
 
     Attributes request;
@@ -142,7 +142,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_003, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_004, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge).Times(0);
 
     Attributes request;
@@ -157,7 +157,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_004, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_005, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { .userId = INVALID_USER_ID, .subProfileId = INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge).Times(0);
 
@@ -173,7 +173,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_005, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_006, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { .userId = INVALID_USER_ID, .subProfileId = INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge).Times(0);
 
@@ -192,7 +192,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_006, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_007, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillRepeatedly(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillRepeatedly(Return(activeUserKey_));
     int32_t issueCount = 0;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .WillRepeatedly([&issueCount](CompanionGenerateBindingSignatureChallengeOutput &output) {
@@ -201,7 +201,9 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_007, Te
             return ResultCode::SUCCESS;
         });
     std::vector<uint8_t> firstChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xA1);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(firstChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(firstChallenge))))
         .Times(1)
         .WillOnce(Return(ResultCode::SUCCESS));
 
@@ -239,7 +241,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_007, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_009, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillRepeatedly(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillRepeatedly(Return(activeUserKey_));
     int32_t issueCount = 0;
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .WillRepeatedly([&issueCount](CompanionGenerateBindingSignatureChallengeOutput &output) {
@@ -248,11 +250,15 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_009, Te
             return ResultCode::SUCCESS;
         });
     std::vector<uint8_t> firstChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xA1);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(firstChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(firstChallenge))))
         .Times(1)
         .WillOnce(Return(ResultCode::SUCCESS));
     std::vector<uint8_t> latestChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xA2);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(latestChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(latestChallenge))))
         .Times(1)
         .WillOnce(Return(ResultCode::SUCCESS));
 
@@ -279,7 +285,8 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_009, Te
     EXPECT_EQ(secondReplyOpt->challenge, latestChallenge);
 
     ASSERT_TRUE(statusCb != nullptr);
-    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED, "shutdown");
+    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "shutdown"));
 }
 
 // Connection records are a recency-ordered vector capped at the capacity: admitting a new
@@ -289,7 +296,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_010, Te
 {
     MockGuard guard;
     constexpr size_t connectionCapacity = 100;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillRepeatedly(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillRepeatedly(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .Times(connectionCapacity + 2)
         .WillRepeatedly([](CompanionGenerateBindingSignatureChallengeOutput &output) {
@@ -297,7 +304,9 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_010, Te
             return ResultCode::SUCCESS;
         });
     std::vector<uint8_t> issuedChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(issuedChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(issuedChallenge))))
         .Times(2)
         .WillRepeatedly(Return(ResultCode::SUCCESS));
     ON_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
@@ -329,14 +338,16 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_010, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_008, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .WillOnce([](CompanionGenerateBindingSignatureChallengeOutput &output) {
             output.challenge = std::vector<uint8_t>(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
             return ResultCode::SUCCESS;
         });
     std::vector<uint8_t> issuedChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(issuedChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(issuedChallenge))))
         .Times(1)
         .WillOnce(Return(ResultCode::SUCCESS));
 
@@ -354,17 +365,20 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_008, Te
     ASSERT_EQ(ReadReplyResult(reply), ResultCode::SUCCESS);
     ASSERT_TRUE(statusCb != nullptr);
 
-    statusCb("challenge_connection", ConnectionStatus::CONNECTED, "connected");
-    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED, "shutdown");
+    statusCb("challenge_connection", ConnectionStatus::CONNECTED,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "connected"));
+    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "shutdown"));
     // a repeated disconnect notification for the already-purged connection is a no-op
-    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED, "shutdown");
+    statusCb("challenge_connection", ConnectionStatus::DISCONNECTED,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "shutdown"));
 }
 
 // An asserted identity must have a host binding: rejecting before the agent saves a pool challenge.
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_011, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     ON_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillByDefault(Return(std::optional<HostBindingStatus>()));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge).Times(0);
@@ -386,7 +400,7 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_012, Te
     ON_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
         .WillByDefault(Invoke(
             [](const std::string &, OnConnectionStatusChange &&) { return std::make_unique<Subscription>([]() {}); }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     ON_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
         .WillByDefault(Return(std::optional<HostBindingStatus>()));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).Times(0);
@@ -410,14 +424,16 @@ HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_012, Te
 HWTEST_F(CompanionGetBindingSignatureChallengeHandlerTest, HandleRequest_013, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey()).WillOnce(Return(activeUserKey_));
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey()).WillOnce(Return(activeUserKey_));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGenerateBindingSignatureChallenge)
         .WillOnce([](CompanionGenerateBindingSignatureChallengeOutput &output) {
             output.challenge = std::vector<uint8_t>(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
             return ResultCode::SUCCESS;
         });
     std::vector<uint8_t> issuedChallenge(BINDING_SIGNATURE_CHALLENGE_LEN, 0xAB);
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionPurgeBindingSignatureChallenge(ElementsAreArray(issuedChallenge)))
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionPurgeBindingSignatureChallenge(
+            Field(&CompanionPurgeBindingSignatureChallengeInput::challenge, ElementsAreArray(issuedChallenge))))
         .Times(1)
         .WillOnce(Return(ResultCode::SUCCESS));
     // override the MockGuard default subscription with a null one

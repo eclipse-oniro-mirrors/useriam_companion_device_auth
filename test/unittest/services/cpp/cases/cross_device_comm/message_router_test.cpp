@@ -68,7 +68,7 @@ public:
         return true;
     }
 
-    bool GetDeviceDeviceSelectResult(uint32_t, SelectPurpose, DeviceSelectResultHandler &&) override
+    bool GetDeviceSelectResult(uint32_t, SelectPurpose, DeviceSelectResultHandler &&) override
     {
         return true;
     }
@@ -162,7 +162,7 @@ public:
         return std::make_unique<Subscription>([]() {});
     }
 
-    UserKey GetUnlockedActiveUserkey() const override
+    UserKey GetUnlockedActiveUserKey() const override
     {
         return UserKey { GetActiveUserId(), INVALID_SUB_PROFILE_ID };
     }
@@ -231,7 +231,7 @@ public:
         return true;
     }
 
-    void CloseConnection(const std::string &connectionName, const std::string &reason) override
+    void CloseConnection(const std::string &connectionName, const ConnReason &reason) override
     {
         (void)reason;
         closedConnections_.push_back(connectionName);
@@ -302,7 +302,7 @@ public:
         return false;
     }
 
-    void OnRemoteDisconnect(const std::string &, const std::string &) override
+    void OnRemoteDisconnect(const std::string &, const ConnReason &) override
     {
     }
 
@@ -363,13 +363,7 @@ public:
         channel_ = std::make_shared<FakeCrossDeviceChannel>(ChannelId::SOFTBUS);
         channelManager_ =
             std::make_shared<ChannelManager>(std::vector<std::shared_ptr<ICrossDeviceChannel>> { channel_ });
-        DeviceCapabilityInfo deviceCapabilityInfo = { {},
-            { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-            { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-        localDeviceStatusManager_ = LocalDeviceStatusManager::Create(channelManager_, deviceCapabilityInfo, false);
-        ASSERT_NE(localDeviceStatusManager_, nullptr);
-
-        connectionManager_ = ConnectionManager::Create(channelManager_, localDeviceStatusManager_);
+        connectionManager_ = ConnectionManager::Create(channelManager_);
         ASSERT_NE(connectionManager_, nullptr);
 
         router_ = MessageRouter::Create(connectionManager_, channelManager_);
@@ -378,7 +372,8 @@ public:
         PhysicalDeviceKey physicalDeviceKey;
         physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
         physicalDeviceKey.deviceId = "remote-device";
-        ASSERT_TRUE(connectionManager_->HandleIncomingConnection(connectionName_, physicalDeviceKey));
+        connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, connectionName_, physicalDeviceKey);
+        ASSERT_NE(std::nullopt, connectionManager_->GetConnection(connectionName_));
     }
 
 protected:
@@ -387,7 +382,6 @@ protected:
     std::shared_ptr<MockTimeKeeper> timeKeeper_;
     std::shared_ptr<FakeCrossDeviceChannel> channel_;
     std::shared_ptr<ChannelManager> channelManager_;
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager_;
     std::shared_ptr<ConnectionManager> connectionManager_;
     std::shared_ptr<MessageRouter> router_;
 };
@@ -435,7 +429,8 @@ HWTEST_F(MessageRouterTest, SendMessage_002, TestSize.Level0)
 {
     Attributes request;
 
-    bool sendResult = router_->SendMessage("non-existent-connection", MessageType::KEEP_ALIVE, request, nullptr);
+    bool sendResult =
+        router_->SendMessage("non-existent-connection", MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
     EXPECT_FALSE(sendResult);
 }
 
@@ -443,7 +438,8 @@ HWTEST_F(MessageRouterTest, SendMessage_003, TestSize.Level0)
 {
     Attributes request;
 
-    bool sendResult = router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, nullptr);
+    bool sendResult =
+        router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
     EXPECT_TRUE(sendResult);
 }
 
@@ -470,6 +466,14 @@ HWTEST_F(MessageRouterTest, SendMessage_004, TestSize.Level0)
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_FALSE(*replyReceived);
+}
+
+HWTEST_F(MessageRouterTest, SendMessage_005, TestSize.Level0)
+{
+    Attributes request;
+
+    bool sendResult = router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, nullptr);
+    EXPECT_FALSE(sendResult);
 }
 
 HWTEST_F(MessageRouterTest, SubscribeMessage_001, TestSize.Level0)
@@ -519,9 +523,12 @@ HWTEST_F(MessageRouterTest, SubscribeMessage_003, TestSize.Level0)
 
     auto subscription1 = router_->SubscribeMessage(connectionName_, MessageType::TOKEN_AUTH,
         [firstCallbackInvoked](const Attributes &, OnMessageReply &) { *firstCallbackInvoked = true; });
+    ASSERT_NE(subscription1, nullptr);
 
+    // Duplicate registration on an existing key is rejected; the first subscription stays live.
     auto subscription2 = router_->SubscribeMessage(connectionName_, MessageType::TOKEN_AUTH,
         [secondCallbackInvoked](const Attributes &, OnMessageReply &) { *secondCallbackInvoked = true; });
+    EXPECT_EQ(subscription2, nullptr);
 
     Attributes msg;
     msg.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName_);
@@ -532,14 +539,20 @@ HWTEST_F(MessageRouterTest, SubscribeMessage_003, TestSize.Level0)
     channel_->TriggerRawMessage(connectionName_, msg.Serialize());
 
     TaskRunnerManager::GetInstance().ExecuteAll();
-    EXPECT_FALSE(*firstCallbackInvoked);
-    EXPECT_TRUE(*secondCallbackInvoked);
+    EXPECT_TRUE(*firstCallbackInvoked);
+    EXPECT_FALSE(*secondCallbackInvoked);
+
+    // After release the key is free again and re-registration succeeds.
+    subscription1.reset();
+    auto resubscription = router_->SubscribeMessage(connectionName_, MessageType::TOKEN_AUTH,
+        [secondCallbackInvoked](const Attributes &, OnMessageReply &) { *secondCallbackInvoked = true; });
+    EXPECT_NE(resubscription, nullptr);
 }
 
-HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_001, TestSize.Level0)
+HWTEST_F(MessageRouterTest, SubscribeIncomingMessage_001, TestSize.Level0)
 {
     auto messageReceived = std::make_shared<bool>(false);
-    auto subscription = router_->SubscribeIncomingConnection(MessageType::START_DELEGATE_AUTH,
+    auto subscription = router_->SubscribeIncomingMessage(MessageType::START_DELEGATE_AUTH,
         [messageReceived](const Attributes &, OnMessageReply &) { *messageReceived = true; });
     EXPECT_NE(subscription, nullptr);
 
@@ -547,7 +560,8 @@ HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_001, TestSize.Level0)
     PhysicalDeviceKey physicalDeviceKey;
     physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     physicalDeviceKey.deviceId = "new-remote-device";
-    ASSERT_TRUE(connectionManager_->HandleIncomingConnection(newConnectionName, physicalDeviceKey));
+    connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, newConnectionName, physicalDeviceKey);
+    ASSERT_NE(std::nullopt, connectionManager_->GetConnection(newConnectionName));
 
     Attributes msg;
     msg.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, newConnectionName);
@@ -561,11 +575,11 @@ HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_001, TestSize.Level0)
     EXPECT_TRUE(*messageReceived);
 }
 
-HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_002, TestSize.Level0)
+HWTEST_F(MessageRouterTest, SubscribeIncomingMessage_002, TestSize.Level0)
 {
     auto messageReceived = std::make_shared<bool>(false);
     {
-        auto subscription = router_->SubscribeIncomingConnection(MessageType::START_DELEGATE_AUTH,
+        auto subscription = router_->SubscribeIncomingMessage(MessageType::START_DELEGATE_AUTH,
             [messageReceived](const Attributes &, OnMessageReply &) { *messageReceived = true; });
         EXPECT_NE(subscription, nullptr);
     }
@@ -574,7 +588,8 @@ HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_002, TestSize.Level0)
     PhysicalDeviceKey physicalDeviceKey;
     physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     physicalDeviceKey.deviceId = "new-remote-device-2";
-    ASSERT_TRUE(connectionManager_->HandleIncomingConnection(newConnectionName, physicalDeviceKey));
+    connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, newConnectionName, physicalDeviceKey);
+    ASSERT_NE(std::nullopt, connectionManager_->GetConnection(newConnectionName));
 
     Attributes msg;
     msg.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, newConnectionName);
@@ -588,17 +603,18 @@ HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_002, TestSize.Level0)
     EXPECT_FALSE(*messageReceived);
 }
 
-HWTEST_F(MessageRouterTest, SubscribeIncomingConnection_003, TestSize.Level0)
+HWTEST_F(MessageRouterTest, SubscribeIncomingMessage_003, TestSize.Level0)
 {
     auto messageReceived = std::make_shared<bool>(false);
-    auto subscription = router_->SubscribeIncomingConnection(MessageType::TOKEN_AUTH,
+    auto subscription = router_->SubscribeIncomingMessage(MessageType::TOKEN_AUTH,
         [messageReceived](const Attributes &, OnMessageReply &) { *messageReceived = true; });
 
     std::string newConnectionName = "new-conn";
     PhysicalDeviceKey physicalDeviceKey;
     physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     physicalDeviceKey.deviceId = "new-device";
-    ASSERT_TRUE(connectionManager_->HandleIncomingConnection(newConnectionName, physicalDeviceKey));
+    connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, newConnectionName, physicalDeviceKey);
+    ASSERT_NE(std::nullopt, connectionManager_->GetConnection(newConnectionName));
 
     Attributes msg;
     msg.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, newConnectionName);
@@ -730,7 +746,7 @@ HWTEST_F(MessageRouterTest, FindMessageSubscriber_001, TestSize.Level0)
     auto connSpecificInvoked = std::make_shared<bool>(false);
     auto incomingInvoked = std::make_shared<bool>(false);
 
-    auto subscription1 = router_->SubscribeIncomingConnection(MessageType::TOKEN_AUTH,
+    auto subscription1 = router_->SubscribeIncomingMessage(MessageType::TOKEN_AUTH,
         [incomingInvoked](const Attributes &, OnMessageReply &) { *incomingInvoked = true; });
 
     auto subscription2 = router_->SubscribeMessage(connectionName_, MessageType::TOKEN_AUTH,
@@ -753,7 +769,8 @@ HWTEST_F(MessageRouterTest, HandleReply_001, TestSize.Level0)
 {
     Attributes request;
 
-    bool sendResult = router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, nullptr);
+    bool sendResult =
+        router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
     ASSERT_TRUE(sendResult);
 
     Attributes sentMessage(channel_->GetSentMessages().back());
@@ -803,7 +820,8 @@ HWTEST_F(MessageRouterTest, HandleConnectionDown_002, TestSize.Level0)
     PhysicalDeviceKey physicalDeviceKey;
     physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     physicalDeviceKey.deviceId = "other-remote-device";
-    ASSERT_TRUE(connectionManager_->HandleIncomingConnection(otherConnectionName, physicalDeviceKey));
+    connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, otherConnectionName, physicalDeviceKey);
+    ASSERT_NE(std::nullopt, connectionManager_->GetConnection(otherConnectionName));
 
     Attributes request;
     auto reply1Received = std::make_shared<bool>(false);
@@ -838,7 +856,7 @@ HWTEST_F(MessageRouterTest, HandleConnectionDown_004, TestSize.Level0)
         [messageReceived](const Attributes &, OnMessageReply &) { *messageReceived = true; });
 
     auto incomingReceived = std::make_shared<bool>(false);
-    auto incomingSubscription = router_->SubscribeIncomingConnection(MessageType::TOKEN_AUTH,
+    auto incomingSubscription = router_->SubscribeIncomingMessage(MessageType::TOKEN_AUTH,
         [incomingReceived](const Attributes &, OnMessageReply &) { *incomingReceived = true; });
 
     EXPECT_EQ(router_->subscriptions_.size(), 2);
@@ -888,7 +906,8 @@ HWTEST_F(MessageRouterTest, HandleMessageTimeout_003, TestSize.Level0)
 {
     Attributes request;
 
-    bool sendResult = router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, nullptr);
+    bool sendResult =
+        router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
     ASSERT_TRUE(sendResult);
 
     Attributes sentMessage(channel_->GetSentMessages().back());
@@ -906,7 +925,8 @@ HWTEST_F(MessageRouterTest, HandleTimeoutCheck_001, TestSize.Level0)
 {
     Attributes request;
 
-    bool sendResult = router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, nullptr);
+    bool sendResult =
+        router_->SendMessage(connectionName_, MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
     ASSERT_TRUE(sendResult);
 
     size_t initialSize = router_->pendingReplyMessages_.size();
@@ -959,7 +979,8 @@ HWTEST_F(MessageRouterTest, HandleTimeoutCheck_003, TestSize.Level0)
     PhysicalDeviceKey physicalDeviceKey;
     physicalDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     physicalDeviceKey.deviceId = "other-remote-device";
-    ASSERT_TRUE(connectionManager_->HandleIncomingConnection(otherConnectionName, physicalDeviceKey));
+    connectionManager_->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, otherConnectionName, physicalDeviceKey);
+    ASSERT_NE(std::nullopt, connectionManager_->GetConnection(otherConnectionName));
 
     Attributes request;
     auto reply1Received = std::make_shared<bool>(false);

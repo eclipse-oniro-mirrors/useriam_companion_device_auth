@@ -26,9 +26,9 @@
 #include "adapter_manager.h"
 #include "cda_scope_guard.h"
 #include "channel_manager.h"
+#include "companion_device_auth_ffi_util.h"
 #include "companion_manager.h"
 #include "connection_manager.h"
-#include "enum_converter.h"
 #include "error_guard.h"
 #include "host_sync_device_status_request.h"
 #include "service_common.h"
@@ -59,13 +59,13 @@ bool ShouldStopRetry(ResultCode resultCode)
 }
 } // namespace
 
-std::shared_ptr<DeviceStatusManager> DeviceStatusManager::Create(const std::vector<BusinessId> &hostSupportBusinessIds,
-    std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr,
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusMgr)
+std::shared_ptr<DeviceStatusManager> DeviceStatusManager::Create(
+    const std::vector<BusinessId> &hostSupportedBusinessIds, std::shared_ptr<ConnectionManager> connectionMgr,
+    std::shared_ptr<ChannelManager> channelMgr)
 {
     // clang-format off
     auto manager = std::shared_ptr<DeviceStatusManager>(new (std::nothrow)
-        DeviceStatusManager(hostSupportBusinessIds, connectionMgr, channelMgr, localDeviceStatusMgr));
+        DeviceStatusManager(hostSupportedBusinessIds, connectionMgr, channelMgr));
     // clang-format on
     ENSURE_OR_RETURN_VAL(manager != nullptr, nullptr);
 
@@ -77,13 +77,11 @@ std::shared_ptr<DeviceStatusManager> DeviceStatusManager::Create(const std::vect
     return manager;
 }
 
-DeviceStatusManager::DeviceStatusManager(const std::vector<BusinessId> &hostSupportBusinessIds,
-    std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr,
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusMgr)
-    : hostSupportBusinessIds_(hostSupportBusinessIds),
+DeviceStatusManager::DeviceStatusManager(const std::vector<BusinessId> &hostSupportedBusinessIds,
+    std::shared_ptr<ConnectionManager> connectionMgr, std::shared_ptr<ChannelManager> channelMgr)
+    : hostSupportedBusinessIds_(hostSupportedBusinessIds),
       connectionMgr_(connectionMgr),
-      channelMgr_(channelMgr),
-      localDeviceStatusMgr_(localDeviceStatusMgr)
+      channelMgr_(channelMgr)
 {
 }
 
@@ -95,7 +93,6 @@ bool DeviceStatusManager::Initialize()
 {
     ENSURE_OR_RETURN_VAL(connectionMgr_ != nullptr, false);
     ENSURE_OR_RETURN_VAL(channelMgr_ != nullptr, false);
-    ENSURE_OR_RETURN_VAL(localDeviceStatusMgr_ != nullptr, false);
 
     for (const auto &channel : channelMgr_->GetAllChannels()) {
         ENSURE_OR_CONTINUE(channel != nullptr);
@@ -214,7 +211,7 @@ void DeviceStatusManager::HandleSyncResult(const DeviceKey &deviceKey, uint64_t 
         return;
     }
 
-    if (!NegotiateSyncProtocol(deviceStatus, deviceKey, syncDeviceStatus, errorGuard)) {
+    if (!ResolveSyncProtocolViews(deviceStatus, deviceKey, syncDeviceStatus, errorGuard)) {
         return;
     }
 
@@ -244,14 +241,14 @@ void DeviceStatusManager::HandleSyncFailure(DeviceStatusEntry &deviceStatus, con
     }
 }
 
-bool DeviceStatusManager::NegotiateSyncProtocol(DeviceStatusEntry &deviceStatus, const DeviceKey &deviceKey,
+bool DeviceStatusManager::ResolveSyncProtocolViews(DeviceStatusEntry &deviceStatus, const DeviceKey &deviceKey,
     const SyncDeviceStatus &syncDeviceStatus, ErrorGuard &errorGuard)
 {
     if (!syncDeviceStatus.needSync) {
         return true;
     }
-    deviceStatus.selectedProtocolId = static_cast<ProtocolId>(syncDeviceStatus.selectedProtocolId);
-    deviceStatus.freshBindingProtocolId = static_cast<ProtocolId>(syncDeviceStatus.freshBindingProtocolId);
+    deviceStatus.selectedProtocolId = syncDeviceStatus.selectedProtocolId;
+    deviceStatus.freshBindingProtocolId = syncDeviceStatus.freshBindingProtocolId;
     if (deviceStatus.selectedProtocolId == ProtocolId::INVALID) {
         IAM_LOGE("protocol negotiation failed: %{public}s", deviceKey.GetDesc().c_str());
         errorGuard.UpdateErrorCode(ResultCode::PROTOCOL_NEGOTIATION_FAILED);
@@ -265,14 +262,14 @@ void DeviceStatusManager::ApplySyncResult(DeviceStatusEntry &deviceStatus, const
 {
     deviceStatus.deviceUserName = syncDeviceStatus.deviceUserName;
     deviceStatus.syncDeviceName = syncDeviceStatus.deviceName;
-    deviceStatus.deviceUserKey = syncDeviceStatus.deviceUserKey;
+    deviceStatus.companionUserKey = syncDeviceStatus.companionUserKey;
     deviceStatus.deviceSubProfileName = syncDeviceStatus.deviceSubProfileName;
     deviceStatus.secureProtocolId = syncDeviceStatus.secureProtocolId;
     // capabilities reflect the concluded view (enrolled set for a re-validated binding,
     // announcement otherwise).
-    deviceStatus.capabilities = syncDeviceStatus.companionCapabilityList;
+    deviceStatus.capabilities = syncDeviceStatus.selectedCompanionCapabilityList;
     deviceStatus.syncMaxAuthTrustLevel = syncDeviceStatus.maxAuthTrustLevel;
-    deviceStatus.SetSyncCompanionBusinessIds(syncDeviceStatus.businessIdList);
+    deviceStatus.SetSyncCompanionBusinessIds(syncDeviceStatus.companionSupportedBusinessIds);
 }
 
 void DeviceStatusManager::SetSubscribeMode(SubscribeMode mode)
@@ -519,7 +516,7 @@ void DeviceStatusManager::StartDeviceSync(DeviceStatusEntry &entry, ConnectionMo
         self->HandleSyncResult(companionDeviceKey, attemptId, result, syncDeviceStatus);
     };
 
-    auto activeUserKey = GetUserKeyManager().GetUnlockedActiveUserkey();
+    auto activeUserKey = GetUserKeyManager().GetUnlockedActiveUserKey();
     auto request = GetRequestFactory().CreateHostSyncDeviceStatusRequest(activeUserKey, companionDeviceKey, mode,
         reason, std::move(callback));
     ENSURE_OR_RETURN(request != nullptr);
@@ -709,16 +706,15 @@ bool DeviceStatusManager::AddOrUpdateDevices(
 
         auto it = deviceStatusMap_.find(key);
         if (it == deviceStatusMap_.end()) {
-            DeviceStatusEntry entry(
-                status,
+            deviceStatusMap_.try_emplace(
+                key, status,
                 [weakSelf = weak_from_this(), key]() {
                     auto self = weakSelf.lock();
                     ENSURE_OR_RETURN(self != nullptr);
                     // Retry-fire re-entry: launch only — do NOT reset backoff, or the delay never grows.
                     self->AttachOrStartDeviceSync(key, SyncTriggerReason::BACKOFF_RETRY);
                 },
-                hostSupportBusinessIds_);
-            deviceStatusMap_.emplace(key, std::move(entry));
+                hostSupportedBusinessIds_);
             deviceChanged = true;
             IAM_LOGI("device added: %{public}s, channel=%{public}d", GET_MASKED_STR_CSTR(key.deviceId),
                 status.channelId);
@@ -745,7 +741,9 @@ bool DeviceStatusManager::UpdateExistingDevice(DeviceStatusEntry &deviceStatus, 
     bool hasChange = deviceStatus.channelId != status.channelId ||
         deviceStatus.physicalDeviceName != status.deviceName ||
         deviceStatus.deviceModelInfo != status.deviceModelInfo || deviceStatus.deviceType != status.deviceType ||
-        deviceStatus.atlRevokeDelayMs != status.atlRevokeDelayMs || deviceStatus.refreshToken != status.refreshToken ||
+        deviceStatus.useSyncDeviceName != status.useSyncDeviceName ||
+        deviceStatus.atlRevokeDelayMs != status.atlRevokeDelayMs ||
+        deviceStatus.isTokenRefreshEnabled != status.isTokenRefreshEnabled ||
         deviceStatus.reportUnsynced != status.reportUnsynced || effectiveBusinessIdsChanged ||
         deviceStatus.isAuthMaintainActive != status.isAuthMaintainActive ||
         deviceStatus.physicalMaxAuthTrustLevel != status.maxAuthTrustLevel;
@@ -754,8 +752,9 @@ bool DeviceStatusManager::UpdateExistingDevice(DeviceStatusEntry &deviceStatus, 
         deviceStatus.physicalDeviceName = status.deviceName;
         deviceStatus.deviceModelInfo = status.deviceModelInfo;
         deviceStatus.deviceType = status.deviceType;
+        deviceStatus.useSyncDeviceName = status.useSyncDeviceName;
         deviceStatus.atlRevokeDelayMs = status.atlRevokeDelayMs;
-        deviceStatus.refreshToken = status.refreshToken;
+        deviceStatus.isTokenRefreshEnabled = status.isTokenRefreshEnabled;
         deviceStatus.reportUnsynced = status.reportUnsynced;
         deviceStatus.isAuthMaintainActive = status.isAuthMaintainActive;
         deviceStatus.physicalMaxAuthTrustLevel = status.maxAuthTrustLevel;

@@ -78,7 +78,7 @@ public:
 
     void SetEnabledBusinessIds(const std::vector<BusinessId> &enabledBusinessIds);
     void SetCompanionValid(bool isValid);
-    void SetCompanionTokenAuthAtl(std::optional<Atl> tokenAuthAtl, bool forEnrollment = false);
+    void SetCompanionTokenAuthAtl(std::optional<Atl> tokenAuthAtl, bool forAddCompanion = false);
     void NotifySubscribers();
     void SetAddedToIdm(bool addedToIdm);
 
@@ -93,6 +93,10 @@ private:
     void HandleCompanionStatusChange(const DeviceStatus &deviceStatus);
     void StartTemplateAddToIdmTimer();
     void HandleTemplateAddToIdmTimeout();
+    // Register a timer that revokes the token when it fires. If the registration fails, revoke
+    // immediately instead and return false — a failed registration never silently drops a revoke.
+    bool RegisterRevokeTimer(std::unique_ptr<Subscription> &slot, uint32_t delayMs, const char *failMsg,
+        const char *fireMsg);
     static std::string BuildDescription(const CompanionStatus &status);
 
     CompanionStatus status_;

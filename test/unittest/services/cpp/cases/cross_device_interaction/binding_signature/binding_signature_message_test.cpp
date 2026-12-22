@@ -18,7 +18,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include "attributes.h"
+#include "cda_attributes.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -111,12 +111,15 @@ HWTEST_F(BindingSignatureMessageTest,
         static_cast<int32_t>(request.hostDeviceKey.idType));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, request.hostDeviceKey.deviceId);
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, "test_connection");
-    // only the target user id is present, the sub profile id is missing
+    // only the target user id is present; the sub profile id is optional on the wire and
+    // decodes to the invalid sentinel instead of dropping the identity claim.
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, 200);
 
     auto decodeOpt = DecodeGetBindingSignatureChallengeRequest(attributes);
     EXPECT_TRUE(decodeOpt.has_value());
-    EXPECT_FALSE(decodeOpt->companionUserKey.has_value());
+    ASSERT_TRUE(decodeOpt->companionUserKey.has_value());
+    EXPECT_EQ(decodeOpt->companionUserKey->userId, 200);
+    EXPECT_EQ(decodeOpt->companionUserKey->subProfileId, INVALID_SUB_PROFILE_ID);
 }
 
 HWTEST_F(BindingSignatureMessageTest, BindingSignatureMessageTest_GetBindingSignatureChallengeReplyEncodeDecode,
@@ -146,14 +149,19 @@ HWTEST_F(BindingSignatureMessageTest, BindingSignatureMessageTest_GetBindingSign
     reply.companionUserKey = UserKey { 200, 2 };
     reply.challenge = challenge_;
 
-    // success reply missing the sub profile id is rejected
+    // success reply missing the sub profile id still decodes: the field is optional on the
+    // wire and absence falls back to the invalid sentinel (same rule as DecodeUserKey).
     Attributes attributes = {};
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(reply.result));
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, reply.companionUserKey.userId);
     attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_BINDING_SIGNATURE_CHALLENGE, reply.challenge);
 
     auto decodeOpt = DecodeGetBindingSignatureChallengeReply(attributes);
-    EXPECT_FALSE(decodeOpt.has_value());
+    ASSERT_TRUE(decodeOpt.has_value());
+    EXPECT_EQ(decodeOpt->result, ResultCode::SUCCESS);
+    EXPECT_EQ(decodeOpt->companionUserKey.userId, 200);
+    EXPECT_EQ(decodeOpt->companionUserKey.subProfileId, INVALID_SUB_PROFILE_ID);
+    EXPECT_EQ(decodeOpt->challenge, challenge_);
 }
 
 HWTEST_F(BindingSignatureMessageTest, BindingSignatureMessageTest_GetBindingSignatureChallengeReplyErrorHasNoChallenge,

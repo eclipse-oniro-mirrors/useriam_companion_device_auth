@@ -174,7 +174,7 @@ HWTEST_F(MiscManagerImplTest, SetDeviceSelectCallback_004, TestSize.Level0)
     EXPECT_TRUE(result2);
 }
 
-HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_001, TestSize.Level0)
+HWTEST_F(MiscManagerImplTest, GetDeviceSelectResult_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -190,12 +190,12 @@ HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_001, TestSize.Level0)
         *callbackCalled = true;
     };
 
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
     EXPECT_FALSE(result);
     EXPECT_FALSE(*callbackCalled);
 }
 
-HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_002, TestSize.Level0)
+HWTEST_F(MiscManagerImplTest, GetDeviceSelectResult_002, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -205,11 +205,11 @@ HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_002, TestSize.Level0)
     uint32_t tokenId = TOKEN_ID;
     SelectPurpose selectPurpose = SelectPurpose::SELECT_ADD_DEVICE;
 
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, nullptr);
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, nullptr);
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_003, TestSize.Level0)
+HWTEST_F(MiscManagerImplTest, GetDeviceSelectResult_003, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -237,11 +237,11 @@ HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_003, TestSize.Level0)
 
     EXPECT_CALL(*callback, OnDeviceSelect(_, _)).WillOnce(Return(ERR_OK));
 
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
     EXPECT_TRUE(result);
 }
 
-HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_004, TestSize.Level0)
+HWTEST_F(MiscManagerImplTest, GetDeviceSelectResult_004, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -266,13 +266,13 @@ HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_004, TestSize.Level0)
 
     EXPECT_CALL(*callback, OnDeviceSelect(_, _)).WillOnce(Return(ERR_INVALID_VALUE));
 
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
     EXPECT_FALSE(result);
 }
 
 // Repeated OnSetDeviceSelectResult callbacks are all delivered to the handler;
 // duplicate handling policy belongs to the request layer.
-HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_005, TestSize.Level0)
+HWTEST_F(MiscManagerImplTest, GetDeviceSelectResult_005, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -303,7 +303,7 @@ HWTEST_F(MiscManagerImplTest, GetDeviceDeviceSelectResult_005, TestSize.Level0)
                                                   const std::optional<std::vector<uint8_t>> &) { ++handlerCount; };
 
     SelectPurpose selectPurpose = SelectPurpose::SELECT_ADD_DEVICE;
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
     EXPECT_TRUE(result);
     ASSERT_NE(nullptr, captured);
 
@@ -340,7 +340,7 @@ HWTEST_F(MiscManagerImplTest, ClearDeviceSelectCallback_001, TestSize.Level0)
     DeviceSelectResultHandler resultHandler = [](const std::vector<DeviceKey> &,
                                                   const std::optional<std::vector<uint8_t>> &) {};
 
-    bool result = manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    bool result = manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
     EXPECT_FALSE(result);
 }
 

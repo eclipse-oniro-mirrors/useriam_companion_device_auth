@@ -315,8 +315,7 @@ HWTEST_F(DeviceStatusManagerTest, CollectFilteredDevices_NullChannel, TestSize.L
     auto channelMgrWithNull = std::make_shared<ChannelManager>(std::vector<std::shared_ptr<ICrossDeviceChannel>> {
         std::static_pointer_cast<ICrossDeviceChannel>(ctx.mockChannel), nullptr });
 
-    auto mgr = DeviceStatusManager::Create({ BusinessId::DEFAULT }, ctx.connectionMgr, channelMgrWithNull,
-        ctx.localStatusManager);
+    auto mgr = DeviceStatusManager::Create({ BusinessId::DEFAULT }, ctx.connectionMgr, channelMgrWithNull);
     ASSERT_NE(mgr, nullptr);
     mgr->SetSubscribeMode(SUBSCRIBE_MODE_ALL_DEVICES);
 
@@ -362,7 +361,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleChannelDeviceStatusChange, TestSize.Leve
         ctx.manager->HandleChannelDeviceStatusChange(ChannelId::SOFTBUS, std::vector<PhysicalDeviceStatus> {}));
 }
 
-HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_RoundPayloadSingleVersion, TestSize.Level0)
+HWTEST_F(DeviceStatusManagerTest, ResolveSyncProtocolViews_RoundPayloadSingleVersion, TestSize.Level0)
 {
     auto ctx = SetupTestContext();
 
@@ -373,16 +372,16 @@ HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_RoundPayloadSingleVersio
     // offer=[1] + reply=[1]: the round's first(offer ∩ reply) is V1.
     SyncDeviceStatus syncDeviceStatus {};
     syncDeviceStatus.needSync = true;
-    syncDeviceStatus.selectedProtocolId = static_cast<uint16_t>(ProtocolId::VERSION_1);
+    syncDeviceStatus.selectedProtocolId = ProtocolId::VERSION_1;
     syncDeviceStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 
     ErrorGuard errorGuard([](ResultCode) {});
-    auto result = ctx.manager->NegotiateSyncProtocol(entry, deviceKey, syncDeviceStatus, errorGuard);
+    auto result = ctx.manager->ResolveSyncProtocolViews(entry, deviceKey, syncDeviceStatus, errorGuard);
     EXPECT_TRUE(result);
     EXPECT_EQ(ProtocolId::VERSION_1, entry.selectedProtocolId);
 }
 
-HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_RoundPayloadDualVersion, TestSize.Level0)
+HWTEST_F(DeviceStatusManagerTest, ResolveSyncProtocolViews_RoundPayloadDualVersion, TestSize.Level0)
 {
     auto ctx = SetupTestContext();
 
@@ -393,16 +392,16 @@ HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_RoundPayloadDualVersion,
     // offer=[2,1] + reply=[2,1]: the round's first(offer ∩ reply) is V2, not the reply head.
     SyncDeviceStatus syncDeviceStatus {};
     syncDeviceStatus.needSync = true;
-    syncDeviceStatus.selectedProtocolId = static_cast<uint16_t>(ProtocolId::VERSION_2);
+    syncDeviceStatus.selectedProtocolId = ProtocolId::VERSION_2;
     syncDeviceStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 
     ErrorGuard errorGuard([](ResultCode) {});
-    auto result = ctx.manager->NegotiateSyncProtocol(entry, deviceKey, syncDeviceStatus, errorGuard);
+    auto result = ctx.manager->ResolveSyncProtocolViews(entry, deviceKey, syncDeviceStatus, errorGuard);
     EXPECT_TRUE(result);
     EXPECT_EQ(ProtocolId::VERSION_2, entry.selectedProtocolId);
 }
 
-HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_ProtocolNegotiationFailed, TestSize.Level0)
+HWTEST_F(DeviceStatusManagerTest, ResolveSyncProtocolViews_ProtocolNegotiationFailed, TestSize.Level0)
 {
     auto ctx = SetupTestContext();
 
@@ -421,7 +420,7 @@ HWTEST_F(DeviceStatusManagerTest, NegotiateSyncProtocol_ProtocolNegotiationFaile
         // ErrorGuard fires its handler at destruction: scope the guard so `settled` is
         // observable before the assertions below read it.
         ErrorGuard errorGuard([&settled](ResultCode result) { settled = result; });
-        auto result = ctx.manager->NegotiateSyncProtocol(entry, deviceKey, syncDeviceStatus, errorGuard);
+        auto result = ctx.manager->ResolveSyncProtocolViews(entry, deviceKey, syncDeviceStatus, errorGuard);
         EXPECT_FALSE(result);
     }
     EXPECT_EQ(ResultCode::PROTOCOL_NEGOTIATION_FAILED, settled);
@@ -523,26 +522,26 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_DetectsRefreshTokenChange, 
     ctx.manager->currentMode_ = SUBSCRIBE_MODE_ALL_DEVICES;
 
     auto physicalStatus = MakePhysicalStatus("device-refresh-token", ChannelId::SOFTBUS, "Device");
-    physicalStatus.refreshToken = false;
+    physicalStatus.isTokenRefreshEnabled = false;
 
-    // First add with refreshToken=false
+    // First add with isTokenRefreshEnabled=false
     EXPECT_CALL(*ctx.mockChannel, GetAllPhysicalDevices())
         .WillOnce(Return(std::vector<PhysicalDeviceStatus> { physicalStatus }));
 
     ctx.manager->ReconcileDevices(DeviceReconcilePolicy::CHANGED_ONLY);
     ASSERT_EQ(1u, ctx.manager->deviceStatusMap_.size());
-    EXPECT_FALSE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).refreshToken);
+    EXPECT_FALSE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isTokenRefreshEnabled);
 
-    // Now update with refreshToken=true
+    // Now update with isTokenRefreshEnabled=true
     auto updatedStatus = physicalStatus;
-    updatedStatus.refreshToken = true;
+    updatedStatus.isTokenRefreshEnabled = true;
 
     EXPECT_CALL(*ctx.mockChannel, GetAllPhysicalDevices())
         .WillOnce(Return(std::vector<PhysicalDeviceStatus> { updatedStatus }));
 
     ctx.manager->ReconcileDevices(DeviceReconcilePolicy::CHANGED_ONLY);
     ASSERT_EQ(1u, ctx.manager->deviceStatusMap_.size());
-    EXPECT_TRUE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).refreshToken);
+    EXPECT_TRUE(ctx.manager->deviceStatusMap_.at(physicalStatus.physicalDeviceKey).isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_DetectsReportUnsyncedChange, TestSize.Level0)
@@ -580,7 +579,7 @@ HWTEST_F(DeviceStatusManagerTest, GetDeviceStatus_IncludesRefreshToken, TestSize
     ctx.localStatusManager->profile_.hostCapabilities = { Capability::TOKEN_AUTH };
 
     auto physicalStatus = MakePhysicalStatus("device-get-refresh", ChannelId::SOFTBUS, "Device");
-    physicalStatus.refreshToken = true;
+    physicalStatus.isTokenRefreshEnabled = true;
     DeviceStatusEntry entry(physicalStatus, []() {});
     entry.isSynced = true;
     entry.selectedProtocolId = ProtocolId::VERSION_1;
@@ -591,7 +590,7 @@ HWTEST_F(DeviceStatusManagerTest, GetDeviceStatus_IncludesRefreshToken, TestSize
     auto result = ctx.manager->GetDeviceStatus(deviceKey);
 
     ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(result->refreshToken);
+    EXPECT_TRUE(result->isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusManagerTest, GetAllDeviceStatus_IncludesRefreshToken, TestSize.Level0)
@@ -601,7 +600,7 @@ HWTEST_F(DeviceStatusManagerTest, GetAllDeviceStatus_IncludesRefreshToken, TestS
     ctx.localStatusManager->profile_.hostCapabilities = { Capability::TOKEN_AUTH };
 
     auto physicalStatus = MakePhysicalStatus("device-all-refresh", ChannelId::SOFTBUS, "Device");
-    physicalStatus.refreshToken = true;
+    physicalStatus.isTokenRefreshEnabled = true;
     DeviceStatusEntry entry(physicalStatus, []() {});
     entry.isSynced = true;
     entry.selectedProtocolId = ProtocolId::VERSION_1;
@@ -610,7 +609,7 @@ HWTEST_F(DeviceStatusManagerTest, GetAllDeviceStatus_IncludesRefreshToken, TestS
 
     auto allDevices = ctx.manager->GetAllDeviceStatus();
     ASSERT_EQ(1u, allDevices.size());
-    EXPECT_TRUE(allDevices[0].refreshToken);
+    EXPECT_TRUE(allDevices[0].isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_NewDevice_ComputesEffectiveBusinessIds, TestSize.Level0)
@@ -636,8 +635,9 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_NewDevice_ComputesEffective
 
     auto it = ctx.manager->deviceStatusMap_.find(physicalStatus.physicalDeviceKey);
     ASSERT_NE(it, ctx.manager->deviceStatusMap_.end());
-    ASSERT_EQ(it->second.GetSupportedBusinessIds().size(), 1u);
-    EXPECT_EQ(it->second.GetSupportedBusinessIds()[0], static_cast<BusinessId>(10002));
+    const auto builtStatus = it->second.BuildDeviceStatus();
+    ASSERT_EQ(builtStatus.supportedBusinessIds.size(), 1u);
+    EXPECT_EQ(builtStatus.supportedBusinessIds[0], static_cast<BusinessId>(10002));
 }
 
 HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_NewDevice_EmptyDeviceIds, TestSize.Level0)
@@ -662,7 +662,7 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_NewDevice_EmptyDeviceIds, T
 
     auto it = ctx.manager->deviceStatusMap_.find(physicalStatus.physicalDeviceKey);
     ASSERT_NE(it, ctx.manager->deviceStatusMap_.end());
-    EXPECT_TRUE(it->second.GetSupportedBusinessIds().empty());
+    EXPECT_TRUE(it->second.BuildDeviceStatus().supportedBusinessIds.empty());
 }
 
 HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsChanged, TestSize.Level0)
@@ -676,7 +676,7 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsChanged
     physicalStatus.supportedBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002) };
 
     // Pre-existing entry, not yet synced (sync empty): effective is driven by the physical ids.
-    DeviceStatusEntry entry(physicalStatus, []() {}, ctx.manager->hostSupportBusinessIds_);
+    DeviceStatusEntry entry(physicalStatus, []() {}, ctx.manager->hostSupportedBusinessIds_);
     entry.isSynced = true;
     entry.selectedProtocolId = ProtocolId::VERSION_1;
     ctx.manager->deviceStatusMap_.emplace(physicalStatus.physicalDeviceKey, std::move(entry));
@@ -692,8 +692,9 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsChanged
     auto it = ctx.manager->deviceStatusMap_.find(physicalStatus.physicalDeviceKey);
     ASSERT_NE(it, ctx.manager->deviceStatusMap_.end());
     // physical ids changed -> effective = hostSupport ∩ {10003} = {10003}
-    ASSERT_EQ(it->second.GetSupportedBusinessIds().size(), 1u);
-    EXPECT_EQ(it->second.GetSupportedBusinessIds()[0], static_cast<BusinessId>(10003));
+    const auto builtStatus = it->second.BuildDeviceStatus();
+    ASSERT_EQ(builtStatus.supportedBusinessIds.size(), 1u);
+    EXPECT_EQ(builtStatus.supportedBusinessIds[0], static_cast<BusinessId>(10003));
 }
 
 HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsUnchanged, TestSize.Level0)
@@ -705,7 +706,7 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsUnchang
     auto physicalStatus = MakePhysicalStatus("device-biz-same", ChannelId::SOFTBUS, "Device");
     physicalStatus.supportedBusinessIds = { static_cast<BusinessId>(10001) };
 
-    DeviceStatusEntry entry(physicalStatus, []() {}, ctx.manager->hostSupportBusinessIds_);
+    DeviceStatusEntry entry(physicalStatus, []() {}, ctx.manager->hostSupportedBusinessIds_);
     entry.isSynced = true;
     entry.selectedProtocolId = ProtocolId::VERSION_1;
     ctx.manager->deviceStatusMap_.emplace(physicalStatus.physicalDeviceKey, std::move(entry));
@@ -717,8 +718,9 @@ HWTEST_F(DeviceStatusManagerTest, AddOrUpdateDevices_SupportedBusinessIdsUnchang
 
     auto it = ctx.manager->deviceStatusMap_.find(physicalStatus.physicalDeviceKey);
     ASSERT_NE(it, ctx.manager->deviceStatusMap_.end());
-    ASSERT_EQ(it->second.GetSupportedBusinessIds().size(), 1u);
-    EXPECT_EQ(it->second.GetSupportedBusinessIds()[0], static_cast<BusinessId>(10001));
+    const auto builtStatus = it->second.BuildDeviceStatus();
+    ASSERT_EQ(builtStatus.supportedBusinessIds.size(), 1u);
+    EXPECT_EQ(builtStatus.supportedBusinessIds[0], static_cast<BusinessId>(10001));
 }
 
 // A device that disappears from the channel list while a sync attempt is pending is removed by
@@ -782,7 +784,7 @@ HWTEST_F(DeviceStatusManagerTest, HandleSyncResult_RoundPayloadReachesWaiters, T
 
     SyncDeviceStatus syncDeviceStatus {};
     syncDeviceStatus.needSync = true;
-    syncDeviceStatus.selectedProtocolId = static_cast<uint16_t>(ProtocolId::VERSION_2);
+    syncDeviceStatus.selectedProtocolId = ProtocolId::VERSION_2;
     syncDeviceStatus.secureProtocolId = SecureProtocolId::DEFAULT;
 
     DeviceKey deviceKey;

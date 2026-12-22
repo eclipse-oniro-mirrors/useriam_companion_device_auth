@@ -16,8 +16,6 @@
 #ifndef IPC_CONTINUOUS_AUTH_STATUS_CALLBACK_SERVICE_H
 #define IPC_CONTINUOUS_AUTH_STATUS_CALLBACK_SERVICE_H
 
-#include <mutex>
-
 #include "companion_device_auth_types.h"
 #include "icontinuous_auth_status_callback.h"
 #include "ipc_continuous_auth_status_callback_stub.h"
@@ -36,12 +34,12 @@ public:
     int32_t CallbackEnter([[maybe_unused]] uint32_t code) override;
     int32_t CallbackExit([[maybe_unused]] uint32_t code, [[maybe_unused]] int32_t result) override;
 
-    int32_t GetUserId();
+    int32_t GetLocalUserId();
     std::optional<uint64_t> GetTemplateId();
     std::shared_ptr<IContinuousAuthStatusCallback> GetCallback();
 
 private:
-    int32_t userId_ { -1 };
+    int32_t localUserId_ { -1 };
     std::optional<uint64_t> templateId_ { std::nullopt };
     std::shared_ptr<IContinuousAuthStatusCallback> callback_ { nullptr };
 };

@@ -102,7 +102,7 @@ public:
     MOCK_METHOD(std::optional<TemplateId>, GetTemplateId, (), (const, override));
     MOCK_METHOD(std::vector<TemplateId>, GetTemplateIdList, (), (const, override));
     MOCK_METHOD(uint32_t, GetMaxConcurrency, (), (const, override));
-    MOCK_METHOD(bool, ShouldCancelOnNewRequest, (const IRequest &, uint32_t), (const, override));
+    MOCK_METHOD(bool, ShouldCancelOnNewRequest, (const IRequest &), (const, override));
 
     bool CanStart(const std::vector<std::shared_ptr<IRequest>> &prevRequests) const override
     {

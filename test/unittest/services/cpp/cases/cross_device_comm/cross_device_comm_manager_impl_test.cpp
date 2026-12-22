@@ -77,7 +77,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Create_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     EXPECT_NE(manager, nullptr);
 }
@@ -90,7 +90,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Create_002, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = {};
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     EXPECT_EQ(manager, nullptr);
 }
@@ -105,7 +105,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Create_003, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     EXPECT_EQ(manager, nullptr);
 }
@@ -120,7 +120,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Create_004, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     EXPECT_EQ(manager, nullptr);
 }
@@ -133,7 +133,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Start_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -151,7 +151,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Start_002, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -172,7 +172,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, Start_003, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -190,7 +190,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeIsAuthMaintainActive_001, Test
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -207,7 +207,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetDeviceStatus_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -236,7 +236,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, IsPhysicalOnline_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -268,7 +268,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetAllDeviceStatus_001, TestSize.Level0
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -284,7 +284,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeAllDeviceStatus_001, TestSize.
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -302,7 +302,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SetSubscribeMode_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -317,7 +317,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetCurrentConnectionMode_001, TestSize.
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -343,7 +343,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetTemplateStatusSubscribeTimeMs_001, T
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -359,7 +359,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeDeviceStatus_001, TestSize.Lev
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -384,7 +384,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, EnsureDeviceSynced_UnadoptedDeviceSettl
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -418,7 +418,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, OpenConnection_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -440,11 +440,11 @@ HWTEST_F(CrossDeviceCommManagerImplTest, CloseConnection_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
-    manager->CloseConnection("test-connection", "test");
+    manager->CloseConnection("test-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 }
 
 HWTEST_F(CrossDeviceCommManagerImplTest, IsConnectionOpen_001, TestSize.Level0)
@@ -455,7 +455,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, IsConnectionOpen_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -471,7 +471,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetConnectionStatus_001, TestSize.Level
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -487,7 +487,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetLocalDeviceKeyByConnectionName_001, 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -503,7 +503,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, GetLocalDeviceKeyByConnectionName_002, 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -519,17 +519,17 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeConnectionStatus_001, TestSize
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = manager->SubscribeConnectionStatus("test-connection",
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
     EXPECT_NE(subscription, nullptr);
 }
 
-HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeIncomingConnection_001, TestSize.Level0)
+HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeIncomingMessage_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -537,12 +537,12 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeIncomingConnection_001, TestSi
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
-    auto subscription = manager->SubscribeIncomingConnection(MessageType::TOKEN_AUTH,
+    auto subscription = manager->SubscribeIncomingMessage(MessageType::TOKEN_AUTH,
         [callbackInvoked](const Attributes &, OnMessageReply &) { *callbackInvoked = true; });
     EXPECT_NE(subscription, nullptr);
 }
@@ -555,7 +555,24 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SendMessage_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+        channels, false);
+    ASSERT_NE(manager, nullptr);
+
+    Attributes request;
+    bool result = manager->SendMessage("test-connection", MessageType::KEEP_ALIVE, request, [](const Attributes &) {});
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(CrossDeviceCommManagerImplTest, SendMessage_002, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto mockChannel = SetupMockChannel();
+    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
+    auto manager = CrossDeviceCommManagerImpl::Create(
+        { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -572,7 +589,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, SubscribeMessage_001, TestSize.Level0)
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -590,7 +607,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, CheckOperationIntent_001, TestSize.Leve
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -611,7 +628,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, CheckOperationIntent_002, TestSize.Leve
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -633,7 +650,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, HostGetSecureProtocolId_001, TestSize.L
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 
@@ -654,7 +671,7 @@ HWTEST_F(CrossDeviceCommManagerImplTest, CompanionGetSecureProtocolId_001, TestS
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     ASSERT_NE(manager, nullptr);
 

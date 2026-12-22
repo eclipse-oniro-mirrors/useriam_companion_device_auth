@@ -35,7 +35,7 @@ public:
     ~CompanionAddCompanionRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -46,29 +46,27 @@ protected:
 
 private:
     ResultCode CompanionInitKeyNegotiation(const LocalDeviceProfile &localProfile,
-        const InitKeyNegotiationRequest &request, std::vector<uint8_t> &initKeyNegotiationReply);
-    bool SendInitKeyNegotiationReply(ResultCode result, const std::vector<uint8_t> &initKeyNegotiationReply);
-    void SendErrorReply(ResultCode result);
-    ResultCode ValidateAndSelectProtocol(const LocalDeviceProfile &localProfile,
+        const InitKeyNegotiationRequest &request, std::vector<uint8_t> &initKeyNegotiationReplySecMessage);
+    bool SendInitKeyNegotiationReply(ResultCode result, const std::vector<uint8_t> &initKeyNegotiationReplySecMessage);
+    ResultCode ValidateHostSelectedProtocol(const LocalDeviceProfile &localProfile,
         const InitKeyNegotiationRequest &request);
 
     CompanionInitKeyNegotiationInput BuildCompanionInitKeyNegotiationInput(const LocalDeviceProfile &localProfile,
-        const std::vector<uint8_t> &initKeyNegotiationRequest);
+        const std::vector<uint8_t> &initKeyNegotiationRequestSecMessage);
     BeginAddHostBindingInput BuildBeginAddHostBindingInput(const UserKey &companionUserKey,
-        const std::vector<uint8_t> &addHostBindingRequest) const;
+        const std::vector<uint8_t> &beginAddHostBindingRequestSecMessage) const;
     void ProcessCompanionInitKeyNegotiationOutput(const CompanionInitKeyNegotiationOutput &output,
-        std::vector<uint8_t> &initKeyNegotiationReply);
+        std::vector<uint8_t> &initKeyNegotiationReplySecMessage);
 
-    ResultCode BeginAddHostBinding(const UserKey &companionUserKey, const std::vector<uint8_t> &extraInfo,
-        BeginAddHostBindingOutput &beginOutput);
+    ResultCode BeginAddHostBinding(const UserKey &companionUserKey,
+        const std::vector<uint8_t> &beginAddHostBindingRequestSecMessage, BeginAddHostBindingOutput &beginOutput);
 
-    bool SubscribeBindingMessageHandlers();
+    bool SubscribeAddHostBindingMessageHandlers();
     void HandleBeginAddHostBinding(const Attributes &attrInput, OnMessageReply &onMessageReply);
     void HandleEndAddHostBinding(const Attributes &attrInput, OnMessageReply &onMessageReply);
-    ResultCode EndAddHostBinding(ResultCode resultCode, std::vector<uint8_t> &&tokenData,
-        EndAddHostBindingOutput &output);
+    ResultCode EndAddHostBinding(const EndAddHostBindingRequest &request, CompanionEndAddHostBindingOutput &output);
 
-    Attributes initKeyNegoRequest_ {};
+    Attributes initKeyNegotiationRequestAttrs_ {};
     OnMessageReply currentReply_ {};
     SecureProtocolId secureProtocolId_ { SecureProtocolId::INVALID };
     bool needCancelAddCompanion_ = false;

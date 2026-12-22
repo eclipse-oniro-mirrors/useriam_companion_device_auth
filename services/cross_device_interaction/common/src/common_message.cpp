@@ -124,16 +124,9 @@ std::optional<DeviceKey> DecodeCompanionDeviceKey(const Attributes &attributes)
     return deviceKey;
 }
 
-bool HasHostUserKey(const Attributes &attributes)
-{
-    return attributes.HasAttribute(Attributes::ATTR_CDA_SA_HOST_USER_ID) &&
-        attributes.HasAttribute(Attributes::ATTR_CDA_SA_HOST_SUB_PROFILE_ID);
-}
-
 bool HasCompanionUserKey(const Attributes &attributes)
 {
-    return attributes.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_USER_ID) &&
-        attributes.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID);
+    return attributes.HasAttribute(Attributes::ATTR_CDA_SA_COMPANION_USER_ID);
 }
 
 void EncodeHostDeviceKey(const DeviceKey &deviceKey, Attributes &attributes)

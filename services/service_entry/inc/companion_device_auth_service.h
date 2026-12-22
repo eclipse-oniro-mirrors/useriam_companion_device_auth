@@ -46,8 +46,7 @@ using BaseServiceInitializerCreator =
     std::function<std::shared_ptr<BaseServiceInitializer>(const wptr<IRemoteObject> &cdaService)>;
 // clang-format off
 using BaseServiceCoreCreator = std::function<std::shared_ptr<BaseServiceCore>(
-    const std::shared_ptr<SubscriptionManager> &, const std::vector<BusinessId> &hostBusinessId,
-    const std::vector<BusinessId> &companionBusinessId)>;
+    const std::shared_ptr<SubscriptionManager> &, const std::vector<BusinessId> &hostSupportedBusinessIds)>;
 // clang-format on
 
 class CompanionDeviceAuthService : public SystemAbility, public CompanionDeviceAuthStub, public NoCopyable {
@@ -58,33 +57,29 @@ public:
     ~CompanionDeviceAuthService() override = default;
 
     ErrCode SubscribeAvailableDeviceStatus(int32_t localUserId,
-        const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback,
-        int32_t &companionDeviceAuthResult) override;
+        const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback, int32_t &resultCode) override;
     ErrCode UnsubscribeAvailableDeviceStatus(const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback,
-        int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
     ErrCode SubscribeTemplateStatusChange(int32_t localUserId,
-        const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &companionDeviceAuthResult) override;
+        const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &resultCode) override;
     ErrCode UnsubscribeTemplateStatusChange(const sptr<IIpcTemplateStatusCallback> &templateStatusCallback,
-        int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
     ErrCode SubscribeContinuousAuthStatusChange(
         const IpcSubscribeContinuousAuthStatusParam &subscribeContinuousAuthStatusParam,
-        const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback,
-        int32_t &companionDeviceAuthResult) override;
+        const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &resultCode) override;
     ErrCode UnsubscribeContinuousAuthStatusChange(
-        const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback,
-        int32_t &companionDeviceAuthResult) override;
+        const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &resultCode) override;
     ErrCode UpdateTemplateEnabledBusinessIds(uint64_t templateId, const std::vector<int32_t> &enabledBusinessIds,
-        int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
     ErrCode GetTemplateStatus(int32_t localUserId, std::vector<IpcTemplateStatus> &templateStatusArray,
-        int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
     ErrCode RegisterDeviceSelectCallback(const sptr<IIpcDeviceSelectCallback> &deviceSelectCallback,
-        int32_t &companionDeviceAuthResult) override;
-    ErrCode UnregisterDeviceSelectCallback(int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
+    ErrCode UnregisterDeviceSelectCallback(int32_t &resultCode) override;
     ErrCode RegisterPasscodePromptCallback(const sptr<IIpcPasscodePromptCallback> &passcodePromptCallback,
-        int32_t &companionDeviceAuthResult) override;
-    ErrCode UnregisterPasscodePromptCallback(int32_t &companionDeviceAuthResult) override;
-    ErrCode CheckLocalUserIdValid(int32_t localUserId, bool &isUserIdValid,
-        int32_t &companionDeviceAuthResult) override;
+        int32_t &resultCode) override;
+    ErrCode UnregisterPasscodePromptCallback(int32_t &resultCode) override;
+    ErrCode CheckLocalUserIdValid(int32_t localUserId, bool &isUserIdValid, int32_t &resultCode) override;
     int32_t CallbackEnter(uint32_t code) override;
     int32_t CallbackExit(uint32_t code, int32_t result) override;
     void SetWeakPtr(const wptr<IRemoteObject> &weakSelf);
@@ -94,10 +89,14 @@ protected:
     void OnStop() override;
 
 private:
-    bool CheckPermission(const std::string &permission, int32_t &companionDeviceAuthResult);
+    bool CheckPermission(const std::string &permission, int32_t &resultCode);
     bool TryMarkStarting();
     bool SaveAndPublishService(const std::shared_ptr<BaseServiceInitializer> &baseServiceInitializer,
         const std::shared_ptr<BaseServiceCore> &core);
+    std::shared_ptr<BaseServiceCore> GetCore();
+
+    template <typename Fn>
+    ErrCode DispatchToCore(int32_t &resultCode, const char *name, Fn &&fn);
 
     std::shared_ptr<BaseServiceCore> core_;
     std::shared_ptr<BaseServiceInitializer> baseServiceInitializer_;

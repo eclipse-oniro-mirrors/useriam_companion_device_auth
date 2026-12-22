@@ -35,7 +35,6 @@ public:
     ~RsaOaepEncryptor() override;
 
     std::optional<std::vector<uint8_t>> Encrypt(const std::vector<uint8_t> &plaintext) override;
-    bool HasPublicKey() const;
 
 private:
     struct EvpPkeyDeleter {

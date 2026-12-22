@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::CompanionDeviceAuthFfiTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::ErrorCode;
 use crate::entry::companion_device_auth_ffi::*;
@@ -73,20 +72,17 @@ fn command_id_test_try_from() {
 
     assert_eq!(CommandId::try_from(1).unwrap(), CommandId::Init);
     assert_eq!(CommandId::try_from(2).unwrap(), CommandId::GetExecutorInfo);
-    assert_eq!(CommandId::try_from(1001).unwrap(), CommandId::HostRegisterFinish);
+    assert_eq!(CommandId::try_from(1001).unwrap(), CommandId::OnRegisterFinish);
     assert_eq!(CommandId::try_from(1002).unwrap(), CommandId::HostGetPersistedStatus);
     assert_eq!(CommandId::try_from(1003).unwrap(), CommandId::HostBeginCompanionCheck);
     assert_eq!(CommandId::try_from(1004).unwrap(), CommandId::HostEndCompanionCheck);
-    assert_eq!(CommandId::try_from(1005).unwrap(), CommandId::HostCancelCompanionCheck);
     assert_eq!(CommandId::try_from(1006).unwrap(), CommandId::HostGetInitKeyNegotiation);
     assert_eq!(CommandId::try_from(1007).unwrap(), CommandId::HostBeginAddCompanion);
     assert_eq!(CommandId::try_from(1008).unwrap(), CommandId::HostEndAddCompanion);
-    assert_eq!(CommandId::try_from(1009).unwrap(), CommandId::HostCancelAddCompanion);
     assert_eq!(CommandId::try_from(1010).unwrap(), CommandId::HostRemoveCompanion);
     assert_eq!(CommandId::try_from(1011).unwrap(), CommandId::HostPreIssueToken);
     assert_eq!(CommandId::try_from(1012).unwrap(), CommandId::HostBeginIssueToken);
     assert_eq!(CommandId::try_from(1013).unwrap(), CommandId::HostEndIssueToken);
-    assert_eq!(CommandId::try_from(1014).unwrap(), CommandId::HostCancelIssueToken);
     assert_eq!(CommandId::try_from(1015).unwrap(), CommandId::HostBeginTokenAuth);
     assert_eq!(CommandId::try_from(1016).unwrap(), CommandId::HostEndTokenAuth);
     assert_eq!(CommandId::try_from(1017).unwrap(), CommandId::HostRevokeToken);
@@ -94,10 +90,8 @@ fn command_id_test_try_from() {
     assert_eq!(CommandId::try_from(1019).unwrap(), CommandId::HostUpdateCompanionEnabledBusinessIds);
     assert_eq!(CommandId::try_from(1020).unwrap(), CommandId::HostBeginDelegateAuth);
     assert_eq!(CommandId::try_from(1021).unwrap(), CommandId::HostEndDelegateAuth);
-    assert_eq!(CommandId::try_from(1022).unwrap(), CommandId::HostCancelDelegateAuth);
-    assert_eq!(CommandId::try_from(1023).unwrap(), CommandId::HostProcessPreObtainToken);
+    assert_eq!(CommandId::try_from(1023).unwrap(), CommandId::HostPreObtainToken);
     assert_eq!(CommandId::try_from(1024).unwrap(), CommandId::HostProcessObtainToken);
-    assert_eq!(CommandId::try_from(1025).unwrap(), CommandId::HostCancelObtainToken);
     assert_eq!(CommandId::try_from(1027).unwrap(), CommandId::HostCheckTemplateEnrolled);
     assert_eq!(CommandId::try_from(1028).unwrap(), CommandId::HostRefreshToken);
     assert_eq!(CommandId::try_from(1029).unwrap(), CommandId::HostSetCompanionInvalid);
@@ -109,16 +103,15 @@ fn command_id_test_try_from() {
     assert_eq!(CommandId::try_from(2005).unwrap(), CommandId::CompanionRemoveHostBinding);
     assert_eq!(CommandId::try_from(2006).unwrap(), CommandId::CompanionPreIssueToken);
     assert_eq!(CommandId::try_from(2007).unwrap(), CommandId::CompanionProcessIssueToken);
-    assert_eq!(CommandId::try_from(2008).unwrap(), CommandId::CompanionCancelIssueToken);
     assert_eq!(CommandId::try_from(2009).unwrap(), CommandId::CompanionProcessTokenAuth);
     assert_eq!(CommandId::try_from(2010).unwrap(), CommandId::CompanionRevokeToken);
     assert_eq!(CommandId::try_from(2011).unwrap(), CommandId::CompanionBeginDelegateAuth);
     assert_eq!(CommandId::try_from(2012).unwrap(), CommandId::CompanionEndDelegateAuth);
     assert_eq!(CommandId::try_from(2013).unwrap(), CommandId::CompanionBeginObtainToken);
     assert_eq!(CommandId::try_from(2014).unwrap(), CommandId::CompanionEndObtainToken);
-    assert_eq!(CommandId::try_from(2015).unwrap(), CommandId::CompanionCancelObtainToken);
     assert_eq!(CommandId::try_from(2016).unwrap(), CommandId::CompanionGenerateBindingSignatureChallenge);
     assert_eq!(CommandId::try_from(2017).unwrap(), CommandId::CompanionPurgeBindingSignatureChallenge);
+    assert_eq!(CommandId::try_from(3001).unwrap(), CommandId::CancelRequest);
     assert_eq!(CommandId::try_from(-1), Err(ErrorCode::BadParam));
 }
 

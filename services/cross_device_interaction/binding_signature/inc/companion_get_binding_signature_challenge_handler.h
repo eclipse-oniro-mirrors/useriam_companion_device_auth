@@ -44,7 +44,7 @@ private:
         CompanionGenerateBindingSignatureChallengeOutput &output);
     ResultCode ResolveChallengeIdentity(const GetBindingSignatureChallengeRequest &challengeRequest,
         UserKey &companionUserKey);
-    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const std::string &reason);
+    void HandleConnectionStatus(const std::string &connName, ConnectionStatus status, const ConnReason &reason);
     void PurgeChallenge(const std::vector<uint8_t> &challenge);
 
     std::vector<ConnectionEntry> connections_;

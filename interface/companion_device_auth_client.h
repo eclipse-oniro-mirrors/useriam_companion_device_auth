@@ -142,7 +142,7 @@ public:
     /**
      * @brief Cancel continuous authentication subscription;
      *
-     * @param callback Target callback to remove when provided.
+     * @param callback Target callback to remove.
      * @return Return UnsubscribeContinuousAuthStatusChange result(0:success; other:failed).
      */
     virtual int32_t UnsubscribeContinuousAuthStatusChange(

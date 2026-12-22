@@ -28,8 +28,8 @@
 #include "adapter_manager.h"
 #include "cda_scope_guard.h"
 #include "companion.h"
+#include "companion_device_auth_ffi_util.h"
 #include "companion_icon_store.h"
-#include "enum_converter.h"
 #include "event_manager_adapter.h"
 #include "host_remove_host_binding_request.h"
 #include "relative_timer.h"
@@ -92,7 +92,7 @@ void CompanionManagerImpl::Reload(const std::vector<PersistedCompanionStatus> &p
     for (const auto &persistedStatus : persistedCompanionList) {
         ReloadSingleCompanion(persistedStatus, activeUserTemplateIds, nowMs.value());
     }
-    IAM_LOGI("reloaded %{public}zu companions for user %{public}d", companions_.size(), hostUserKey_.userId);
+    IAM_LOGI("reloaded %{public}zu companions for user %{public}d", companions_.size(), activeUserKey_.userId);
 }
 
 void CompanionManagerImpl::ReloadSingleCompanion(const PersistedCompanionStatus &persistedStatus,
@@ -201,16 +201,20 @@ bool CompanionManagerImpl::IsBindingSignatureRequired(const UserKey &hostUserKey
 std::unique_ptr<Subscription> CompanionManagerImpl::SubscribeCompanionDeviceStatusChange(
     OnCompanionDeviceStatusChange &&callback)
 {
+    ENSURE_OR_RETURN_VAL(callback != nullptr, nullptr);
+
     SubscribeId subscriptionId = GetMiscManager().GetNextGlobalId();
     statusSubscribers_[subscriptionId] = std::move(callback);
 
     IAM_LOGD("Companion device status subscription added: 0x%{public}016" PRIX64 "", subscriptionId);
 
-    return std::make_unique<Subscription>([weakSelf = weak_from_this(), subscriptionId]() {
+    auto subscription = std::make_unique<Subscription>([weakSelf = weak_from_this(), subscriptionId]() {
         auto self = weakSelf.lock();
         ENSURE_OR_RETURN(self != nullptr);
         self->UnsubscribeCompanionDeviceStatusChange(subscriptionId);
     });
+    ENSURE_OR_RETURN_VAL(subscription != nullptr, nullptr);
+    return subscription;
 }
 
 void CompanionManagerImpl::UnsubscribeCompanionDeviceStatusChange(SubscribeId subscriptionId)
@@ -219,51 +223,33 @@ void CompanionManagerImpl::UnsubscribeCompanionDeviceStatusChange(SubscribeId su
     IAM_LOGD("Companion device status subscription removed: 0x%{public}016" PRIX64 "", subscriptionId);
 }
 
-HostBeginAddCompanionInput CompanionManagerImpl::BuildHostBeginAddCompanionInput(const BeginAddCompanionParams &params)
-{
-    HostBeginAddCompanionInput input {};
-    input.requestId = params.requestId;
-    input.scheduleId = params.scheduleId;
-    input.hostDeviceKey = params.hostDeviceKey;
-    input.companionDeviceKey = params.companionDeviceKey;
-    input.fwkMsg = params.fwkMsg;
-    input.secureProtocolId = params.secureProtocolId;
-    input.hostCapabilityList = CapabilityConverter::ToUnderlyingVec(params.hostCapabilityList);
-    input.hostProtocolIdList = ProtocolIdConverter::ToUnderlyingVec(params.hostProtocolIdList);
-    input.initKeyNegotiationReply = params.initKeyNegotiationReply;
-    return input;
-}
-
 bool CompanionManagerImpl::ValidateBeginAddCompanionOutput(const HostBeginAddCompanionOutput &output)
 {
-    return !output.addHostBindingRequest.empty() && !output.selectedAlgorithmsList.empty();
+    return !output.secMessage.empty() && !output.selectedAlgorithmsList.empty();
 }
 
-ResultCode CompanionManagerImpl::InvokeHostBeginAddCompanion(const HostBeginAddCompanionInput &input,
-    HostBeginAddCompanionOutput &output)
+ResultCode CompanionManagerImpl::BeginAddCompanion(const HostBeginAddCompanionInput &input,
+    std::vector<uint8_t> &beginAddHostBindingReplySecMessage, std::vector<SelectedAlgorithms> &selectedAlgorithmsList)
 {
-    return GetSecurityAgent().HostBeginAddCompanion(input, output);
-}
+    IAM_LOGI("begin add companion, request id 0x%{public}08X", input.requestId);
 
-ResultCode CompanionManagerImpl::BeginAddCompanion(const BeginAddCompanionParams &params,
-    std::vector<uint8_t> &outAddHostBindingRequest, std::vector<SelectedAlgorithms> &selectedAlgorithmsList)
-{
-    IAM_LOGI("begin add companion, request id 0x%{public}08X", params.requestId);
-
-    if (hostUserKey_.userId == INVALID_USER_ID) {
+    if (activeUserKey_.userId == INVALID_USER_ID) {
         IAM_LOGE("no active user");
         return ResultCode::GENERAL_ERROR;
     }
 
-    if (hostUserKey_.userId != params.hostDeviceKey.deviceUserId) {
-        IAM_LOGE("host user id mismatch, expected %{public}d, actual %{public}d", hostUserKey_.userId,
-            params.hostDeviceKey.deviceUserId);
+    // Same full-key comparison as EndAddCompanion: a UserKey built from the request's host device key
+    // (userId + subProfileId) must equal the active user key.
+    UserKey hostUserKey { input.hostDeviceKey.deviceUserId, input.hostDeviceKey.deviceSubProfileId };
+    if (activeUserKey_ != hostUserKey) {
+        IAM_LOGE("host user key mismatch, expected userId %{public}d subProfileId %{public}d, "
+                 "actual userId %{public}d subProfileId %{public}d",
+            activeUserKey_.userId, activeUserKey_.subProfileId, hostUserKey.userId, hostUserKey.subProfileId);
         return ResultCode::GENERAL_ERROR;
     }
 
-    HostBeginAddCompanionInput input = BuildHostBeginAddCompanionInput(params);
     HostBeginAddCompanionOutput output {};
-    ResultCode ret = InvokeHostBeginAddCompanion(input, output);
+    ResultCode ret = GetSecurityAgent().HostBeginAddCompanion(input, output);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("security agent failed to begin add companion, ret %{public}d", ret);
         return ret;
@@ -274,51 +260,22 @@ ResultCode CompanionManagerImpl::BeginAddCompanion(const BeginAddCompanionParams
         return ResultCode::GENERAL_ERROR;
     }
 
-    outAddHostBindingRequest.swap(output.addHostBindingRequest);
+    beginAddHostBindingReplySecMessage.swap(output.secMessage);
     selectedAlgorithmsList.swap(output.selectedAlgorithmsList);
 
-    IAM_LOGI("begin add companion success, request id 0x%{public}08X", params.requestId);
+    IAM_LOGI("begin add companion success, request id 0x%{public}08X", input.requestId);
     return ResultCode::SUCCESS;
-}
-
-HostEndAddCompanionInput CompanionManagerImpl::BuildHostEndAddCompanionInput(const EndAddCompanionInput &input)
-{
-    HostEndAddCompanionInput secInput {};
-    secInput.requestId = input.requestId;
-    secInput.companionStatus = input.companionStatus;
-    secInput.secureProtocolId = input.secureProtocolId;
-    secInput.supportedBusinessIds = input.supportedBusinessIds;
-    secInput.addHostBindingReply = input.addHostBindingReply;
-    return secInput;
-}
-
-void CompanionManagerImpl::ProcessEndAddCompanionOutput(const HostEndAddCompanionOutput &secOutput,
-    EndAddCompanionOutput &output)
-{
-    output.templateId = secOutput.templateId;
-    output.fwkMsg = secOutput.fwkMsg;
-    output.tokenData = secOutput.tokenData;
-    output.tokenAtl = secOutput.tokenAtl;
-    output.maxAtl = secOutput.maxAtl;
-    output.esl = secOutput.esl;
-    output.enrolledCapabilityList = CapabilityConverter::FromUnderlyingVec(secOutput.enrolledCapabilityList);
-}
-
-ResultCode CompanionManagerImpl::InvokeHostEndAddCompanion(const HostEndAddCompanionInput &input,
-    HostEndAddCompanionOutput &output)
-{
-    return GetSecurityAgent().HostEndAddCompanion(input, output);
 }
 
 void CompanionManagerImpl::ReconcileWithSecurityAgent()
 {
     IAM_LOGI("start");
-    if (hostUserKey_.userId == INVALID_USER_ID) {
+    if (activeUserKey_.userId == INVALID_USER_ID) {
         IAM_LOGE("no active user");
         return;
     }
 
-    HostGetPersistedCompanionStatusInput input { hostUserKey_ };
+    HostGetPersistedCompanionStatusInput input { activeUserKey_ };
     HostGetPersistedCompanionStatusOutput output {};
     ResultCode ret = GetSecurityAgent().HostGetPersistedCompanionStatus(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -345,7 +302,7 @@ void CompanionManagerImpl::ReconcileWithSecurityAgent()
     }
 
     // add
-    auto activeUserTemplateIds = AdapterManager::GetInstance().GetIdmAdapter().GetUserTemplates(hostUserKey_.userId);
+    auto activeUserTemplateIds = AdapterManager::GetInstance().GetIdmAdapter().GetUserTemplates(activeUserKey_.userId);
     auto nowMs = GetTimeKeeper().GetSystemTimeMs();
     ENSURE_OR_RETURN(nowMs.has_value());
 
@@ -362,19 +319,20 @@ void CompanionManagerImpl::ReconcileWithSecurityAgent()
     IAM_LOGI("reconcile complete, %{public}zu companions", companions_.size());
 }
 
-ResultCode CompanionManagerImpl::EndAddCompanion(const EndAddCompanionInput &input, EndAddCompanionOutput &output)
+ResultCode CompanionManagerImpl::EndAddCompanion(const HostEndAddCompanionInput &input,
+    HostEndAddCompanionOutput &output)
 {
     IAM_LOGI("end add companion, request id 0x%{public}08X", input.requestId);
 
-    if (hostUserKey_.userId == INVALID_USER_ID) {
+    if (activeUserKey_.userId == INVALID_USER_ID) {
         IAM_LOGE("no active user");
         return ResultCode::GENERAL_ERROR;
     }
 
-    if (hostUserKey_ != input.companionStatus.hostUserKey) {
+    if (activeUserKey_ != input.companionStatus.hostUserKey) {
         IAM_LOGE("host user key mismatch, expected userId %{public}d subProfileId %{public}d, "
                  "actual userId %{public}d subProfileId %{public}d",
-            hostUserKey_.userId, hostUserKey_.subProfileId, input.companionStatus.hostUserKey.userId,
+            activeUserKey_.userId, activeUserKey_.subProfileId, input.companionStatus.hostUserKey.userId,
             input.companionStatus.hostUserKey.subProfileId);
         return ResultCode::GENERAL_ERROR;
     }
@@ -382,9 +340,8 @@ ResultCode CompanionManagerImpl::EndAddCompanion(const EndAddCompanionInput &inp
     // SecurityAgent completes token issuance and persists companion state in Rust layer.
     // If C++ in-memory steps fail (Companion::Create / AddCompanionInternal), ScopeGuard
     // rolls back the SecurityAgent state so the caller can safely retry.
-    HostEndAddCompanionInput secInput = BuildHostEndAddCompanionInput(input);
     HostEndAddCompanionOutput secOutput {};
-    ResultCode ret = InvokeHostEndAddCompanion(secInput, secOutput);
+    ResultCode ret = GetSecurityAgent().HostEndAddCompanion(input, secOutput);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("security agent failed to end add companion, ret %{public}d", ret);
         return ret;
@@ -395,7 +352,7 @@ ResultCode CompanionManagerImpl::EndAddCompanion(const EndAddCompanionInput &inp
     PersistedCompanionStatus updatedStatus = input.companionStatus;
     updatedStatus.templateId = secOutput.templateId;
     updatedStatus.addedTime = secOutput.addedTime;
-    updatedStatus.capabilities = CapabilityConverter::FromUnderlyingVec(secOutput.enrolledCapabilityList);
+    updatedStatus.enrolledCapabilityList = CapabilityConverter::FromUnderlyingVec(secOutput.enrolledCapabilityList);
     updatedStatus.maxAuthTrustLevel = secOutput.maxAtl;
 
     auto companion = Companion::Create(updatedStatus, false, weak_from_this());
@@ -412,7 +369,7 @@ ResultCode CompanionManagerImpl::EndAddCompanion(const EndAddCompanionInput &inp
     }
 
     secAgentGuard.Cancel();
-    ProcessEndAddCompanionOutput(secOutput, output);
+    output = std::move(secOutput);
     NotifyCompanionStatusChange();
 
     IAM_LOGI("end add companion success, request id 0x%{public}08X", input.requestId);
@@ -459,10 +416,9 @@ ResultCode CompanionManagerImpl::RemoveCompanion(TemplateId templateId, bool rem
     }
 
     companion->SetAddedToIdm(false);
-    NotifyCompanionStatusChange();
     ScopeGuard guard([this, templateId]() { HandleRemoveHostBindingComplete(templateId); });
-    auto request = GetRequestFactory().CreateHostRemoveHostBindingRequest({ output.userId, hostUserKey_.subProfileId },
-        templateId, output.companionDeviceKey, connectionMode);
+    auto request = GetRequestFactory().CreateHostRemoveHostBindingRequest(
+        { output.userId, activeUserKey_.subProfileId }, templateId, output.companionDeviceKey, connectionMode);
     if (request == nullptr) {
         IAM_LOGE("CreateHostRemoveHostBindingRequest failed for templateId %{public}s",
             GET_MASKED_NUM_CSTR(templateId));
@@ -507,7 +463,7 @@ ResultCode CompanionManagerImpl::UpdateCompanionEnabledBusinessIds(TemplateId te
     return ResultCode::SUCCESS;
 }
 
-bool CompanionManagerImpl::SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forEnrollment)
+bool CompanionManagerImpl::SetCompanionTokenAuthAtl(TemplateId templateId, std::optional<Atl> atl, bool forAddCompanion)
 {
     auto companion = FindCompanionByTemplateId(templateId);
     if (companion == nullptr) {
@@ -515,7 +471,7 @@ bool CompanionManagerImpl::SetCompanionTokenAuthAtl(TemplateId templateId, std::
         return false;
     }
 
-    companion->SetCompanionTokenAuthAtl(atl, forEnrollment);
+    companion->SetCompanionTokenAuthAtl(atl, forAddCompanion);
     return true;
 }
 
@@ -544,24 +500,26 @@ bool CompanionManagerImpl::IsCapabilitySupported(TemplateId templateId, Capabili
 
 void CompanionManagerImpl::OnActiveUserKeyChanged(const UserKey &activeUserKey)
 {
-    if (activeUserKey == hostUserKey_) {
+    if (activeUserKey == activeUserKey_) {
         IAM_LOGI("host user key unchanged");
         return;
     }
 
     IAM_LOGI("active user key changed from userId %{public}d subProfileId %{public}d "
              "to userId %{public}d subProfileId %{public}d",
-        hostUserKey_.userId, hostUserKey_.subProfileId, activeUserKey.userId, activeUserKey.subProfileId);
+        activeUserKey_.userId, activeUserKey_.subProfileId, activeUserKey.userId, activeUserKey.subProfileId);
     companions_.clear();
-    hostUserKey_ = activeUserKey;
+    activeUserKey_ = activeUserKey;
     templateChangeSubscription_.reset();
+    // Every exit path reports the list as it stands: empty when the key is invalid or the reload fails.
+    ScopeGuard notifyGuard([this]() { NotifyCompanionStatusChange(); });
 
-    if (hostUserKey_.userId == INVALID_USER_ID) {
+    if (activeUserKey_.userId == INVALID_USER_ID) {
         return;
     }
 
     templateChangeSubscription_ =
-        AdapterManager::GetInstance().GetIdmAdapter().SubscribeUserTemplateChange(hostUserKey_.userId,
+        AdapterManager::GetInstance().GetIdmAdapter().SubscribeUserTemplateChange(activeUserKey_.userId,
             [weakSelf = weak_from_this()](UserId changedUserId, const std::vector<TemplateId> &templateIds) {
                 auto self = weakSelf.lock();
                 ENSURE_OR_RETURN(self != nullptr);
@@ -569,10 +527,10 @@ void CompanionManagerImpl::OnActiveUserKeyChanged(const UserKey &activeUserKey)
             });
     ENSURE_OR_RETURN(templateChangeSubscription_ != nullptr);
 
-    auto activeUserTemplateIds = AdapterManager::GetInstance().GetIdmAdapter().GetUserTemplates(hostUserKey_.userId);
-    IAM_LOGI("Got %{public}zu templates for user %{public}d", activeUserTemplateIds.size(), hostUserKey_.userId);
+    auto activeUserTemplateIds = AdapterManager::GetInstance().GetIdmAdapter().GetUserTemplates(activeUserKey_.userId);
+    IAM_LOGI("Got %{public}zu templates for user %{public}d", activeUserTemplateIds.size(), activeUserKey_.userId);
 
-    HostGetPersistedCompanionStatusInput input { hostUserKey_ };
+    HostGetPersistedCompanionStatusInput input { activeUserKey_ };
     HostGetPersistedCompanionStatusOutput output {};
     ResultCode ret = GetSecurityAgent().HostGetPersistedCompanionStatus(input, output);
     if (ret != ResultCode::SUCCESS) {
@@ -580,14 +538,13 @@ void CompanionManagerImpl::OnActiveUserKeyChanged(const UserKey &activeUserKey)
         return;
     }
     Reload(output.companionStatusList, activeUserTemplateIds);
-    NotifyCompanionStatusChange();
 }
 
 void CompanionManagerImpl::OnTemplateListChanged(UserId userId, const std::vector<TemplateId> &templateIds)
 {
-    if (userId != hostUserKey_.userId) {
+    if (userId != activeUserKey_.userId) {
         IAM_LOGI("template list changed for non-host user %{public}d (current host: %{public}d), ignoring", userId,
-            hostUserKey_.userId);
+            activeUserKey_.userId);
         return;
     }
 
@@ -623,12 +580,16 @@ void CompanionManagerImpl::NotifyCompanionStatusChange()
         callbacks.emplace_back(entry.second);
     }
 
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
+    // Deferred dispatch: subscribers run in their own task, so a callback that mutates
+    // companion state cannot re-enter this notify on the same stack.
+    const bool posted = TaskRunnerManager::GetInstance().PostTaskOnResident(
         [callbacks = std::move(callbacks), statusList = std::move(statusList)]() {
             for (const auto &callback : callbacks) {
+                ENSURE_OR_CONTINUE(callback != nullptr);
                 callback(statusList);
             }
         });
+    ENSURE_OR_RETURN(posted);
 }
 
 std::shared_ptr<Companion> CompanionManagerImpl::FindCompanionByTemplateId(TemplateId templateId)
@@ -717,7 +678,7 @@ ResultCode CompanionManagerImpl::RemoveCompanionInternal(TemplateId templateId)
 }
 
 void CompanionManagerImpl::StartIssueTokenRequests(const std::vector<uint64_t> &templateIds,
-    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg)
+    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage)
 {
     IAM_LOGI("start, templateIds:%{public}s", GetMaskedVectorString(templateIds).c_str());
 
@@ -753,7 +714,7 @@ void CompanionManagerImpl::StartIssueTokenRequests(const std::vector<uint64_t> &
             companionStatus.hostUserKey.userId);
 
         auto request = GetRequestFactory().CreateHostIssueTokenRequest(companionStatus.hostUserKey,
-            companionStatus.templateId, lockStateAuthTypeValue, fwkUnlockMsg);
+            companionStatus.templateId, lockStateAuthTypeValue, fwkUnlockMessage);
         if (request == nullptr) {
             IAM_LOGE("companion %{public}s failed to create HostIssueTokenRequest", companion->GetDescription());
             continue;
@@ -801,7 +762,6 @@ void CompanionManagerImpl::SetTemplateInvalid(TemplateId templateId, const std::
     }
 
     companion->SetCompanionValid(false);
-    NotifyCompanionStatusChange();
     IAM_LOGI("template %{public}s set to invalid", GET_MASKED_NUM_CSTR(templateId));
 }
 

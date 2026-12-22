@@ -38,7 +38,6 @@ public:
     virtual void Suspend() = 0;
     virtual TaskBlockPolicy GetBlockPolicy() const = 0;
     virtual std::string GetOwner() const = 0;
-    static std::shared_ptr<TaskRunner> GetDefaultRunner();
 };
 
 } // namespace CompanionDeviceAuth

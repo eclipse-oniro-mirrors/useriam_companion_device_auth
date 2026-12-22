@@ -92,10 +92,9 @@ public:
         return true;
     }
 
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override
     {
         (void)newRequest;
-        (void)subsequentSameTypeCount;
         return true;
     }
 

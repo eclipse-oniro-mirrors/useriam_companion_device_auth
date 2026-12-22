@@ -124,6 +124,14 @@ impl<const N: usize> TryFrom<Vec<u8>> for SecretBox<N> {
     }
 }
 
+impl<const N: usize> TryFrom<SecretVec> for SecretBox<N> {
+    type Error = ErrorCode;
+
+    fn try_from(source: SecretVec) -> Result<Self, Self::Error> {
+        Self::from_slice(source.as_slice())
+    }
+}
+
 impl<const N: usize> TryFrom<&[u8]> for SecretBox<N> {
     type Error = ErrorCode;
 

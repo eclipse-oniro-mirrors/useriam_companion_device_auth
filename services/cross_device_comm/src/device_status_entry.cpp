@@ -22,7 +22,7 @@
 #include "iam_para2str.h"
 
 #include "adapter_manager.h"
-#include "enum_converter.h"
+#include "companion_device_auth_ffi_util.h"
 #include "task_runner_manager.h"
 
 #define LOG_TAG "CDA_SA"
@@ -33,7 +33,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 DeviceStatusEntry::DeviceStatusEntry(const PhysicalDeviceStatus &physicalStatus, std::function<void()> &&retrySync,
-    std::vector<BusinessId> hostSupportBusinessIds)
+    std::vector<BusinessId> hostSupportedBusinessIds)
     : physicalDeviceKey(physicalStatus.physicalDeviceKey),
       channelId(physicalStatus.channelId),
       deviceModelInfo(physicalStatus.deviceModelInfo),
@@ -48,11 +48,11 @@ DeviceStatusEntry::DeviceStatusEntry(const PhysicalDeviceStatus &physicalStatus,
       isAuthMaintainActive(physicalStatus.isAuthMaintainActive),
       atlRevokeDelayMs(physicalStatus.atlRevokeDelayMs),
       physicalMaxAuthTrustLevel(physicalStatus.maxAuthTrustLevel),
-      refreshToken(physicalStatus.refreshToken),
+      isTokenRefreshEnabled(physicalStatus.isTokenRefreshEnabled),
       reportUnsynced(physicalStatus.reportUnsynced),
       isSynced(false),
       isSyncInProgress(false),
-      hostSupportBusinessIds_(std::move(hostSupportBusinessIds)),
+      hostSupportedBusinessIds_(std::move(hostSupportedBusinessIds)),
       physicalCompanionBusinessIds_(physicalStatus.supportedBusinessIds),
       syncCompanionBusinessIds_()
 {
@@ -67,42 +67,6 @@ DeviceStatusEntry::DeviceStatusEntry(const PhysicalDeviceStatus &physicalStatus,
         .maxRetryCount = syncRetryMaxCount };
     syncRetryTimer_ = std::make_unique<BackoffRetryTimer>(config, std::move(retrySync));
     ENSURE_OR_RETURN(syncRetryTimer_ != nullptr);
-}
-
-DeviceStatusEntry::DeviceStatusEntry(DeviceStatusEntry &&other) noexcept
-    : physicalDeviceKey(std::move(other.physicalDeviceKey)),
-      channelId(other.channelId),
-      deviceUserKey(other.deviceUserKey),
-      deviceModelInfo(std::move(other.deviceModelInfo)),
-      deviceUserName(std::move(other.deviceUserName)),
-      physicalDeviceName(std::move(other.physicalDeviceName)),
-      syncDeviceName(std::move(other.syncDeviceName)),
-      deviceSubProfileName(std::move(other.deviceSubProfileName)),
-      useSyncDeviceName(other.useSyncDeviceName),
-      selectedProtocolId(other.selectedProtocolId),
-      freshBindingProtocolId(other.freshBindingProtocolId),
-      secureProtocolId(other.secureProtocolId),
-      deviceType(other.deviceType),
-      capabilities(std::move(other.capabilities)),
-      isAuthMaintainActive(other.isAuthMaintainActive),
-      atlRevokeDelayMs(other.atlRevokeDelayMs),
-      physicalMaxAuthTrustLevel(other.physicalMaxAuthTrustLevel),
-      syncMaxAuthTrustLevel(other.syncMaxAuthTrustLevel),
-      refreshToken(other.refreshToken),
-      reportUnsynced(other.reportUnsynced),
-      isSynced(other.isSynced),
-      isSyncInProgress(other.isSyncInProgress),
-      lastSyncTimeMs(other.lastSyncTimeMs),
-      inProgressAttemptId(other.inProgressAttemptId),
-      inProgressConnectionMode(other.inProgressConnectionMode),
-      pendingResync(other.pendingResync),
-      syncWaiters(std::move(other.syncWaiters)),
-      hostSupportBusinessIds_(std::move(other.hostSupportBusinessIds_)),
-      physicalCompanionBusinessIds_(std::move(other.physicalCompanionBusinessIds_)),
-      syncCompanionBusinessIds_(std::move(other.syncCompanionBusinessIds_)),
-      effectiveBusinessIds_(std::move(other.effectiveBusinessIds_)),
-      syncRetryTimer_(std::move(other.syncRetryTimer_))
-{
 }
 
 DeviceStatusEntry::~DeviceStatusEntry()
@@ -185,8 +149,8 @@ DeviceKey DeviceStatusEntry::BuildDeviceKey() const
     DeviceKey deviceKey {};
     deviceKey.idType = physicalDeviceKey.idType;
     deviceKey.deviceId = physicalDeviceKey.deviceId;
-    deviceKey.deviceUserId = deviceUserKey.userId;
-    deviceKey.deviceSubProfileId = deviceUserKey.subProfileId;
+    deviceKey.deviceUserId = companionUserKey.userId;
+    deviceKey.deviceSubProfileId = companionUserKey.subProfileId;
     return deviceKey;
 }
 
@@ -195,8 +159,8 @@ DeviceStatus DeviceStatusEntry::BuildDeviceStatus() const
     DeviceStatus status {};
     status.deviceKey.idType = physicalDeviceKey.idType;
     status.deviceKey.deviceId = physicalDeviceKey.deviceId;
-    status.deviceKey.deviceUserId = deviceUserKey.userId;
-    status.deviceKey.deviceSubProfileId = deviceUserKey.subProfileId;
+    status.deviceKey.deviceUserId = companionUserKey.userId;
+    status.deviceKey.deviceSubProfileId = companionUserKey.subProfileId;
     status.deviceSubProfileName = deviceSubProfileName;
     status.channelId = channelId;
     status.deviceName = GetDeviceName();
@@ -212,7 +176,7 @@ DeviceStatus DeviceStatusEntry::BuildDeviceStatus() const
     status.deviceType = deviceType;
     status.atlRevokeDelayMs = atlRevokeDelayMs;
     status.maxAuthTrustLevel = syncMaxAuthTrustLevel.value_or(physicalMaxAuthTrustLevel);
-    status.refreshToken = refreshToken;
+    status.isTokenRefreshEnabled = isTokenRefreshEnabled;
     status.lastSyncTimeMs = lastSyncTimeMs;
     return status;
 }
@@ -233,19 +197,14 @@ bool DeviceStatusEntry::SetSyncCompanionBusinessIds(std::vector<BusinessId> sync
     return previousEffective != effectiveBusinessIds_;
 }
 
-const std::vector<BusinessId> &DeviceStatusEntry::GetSupportedBusinessIds() const
-{
-    return effectiveBusinessIds_;
-}
-
 void DeviceStatusEntry::RecomputeEffectiveBusinessIds()
 {
     // Sync-sourced ids are authoritative when present; otherwise degrade to the physical-layer ids.
     const std::vector<BusinessId> &deviceSupportedBusinessIds =
         syncCompanionBusinessIds_.empty() ? physicalCompanionBusinessIds_ : syncCompanionBusinessIds_;
-    effectiveBusinessIds_ = IntersectLists(hostSupportBusinessIds_, deviceSupportedBusinessIds);
+    effectiveBusinessIds_ = IntersectLists(hostSupportedBusinessIds_, deviceSupportedBusinessIds);
     IAM_LOGI("recompute effective business ids: host=%{public}s, device=%{public}s, effective=%{public}s",
-        GetVectorString(BusinessIdConverter::ToUnderlyingVec(hostSupportBusinessIds_)).c_str(),
+        GetVectorString(BusinessIdConverter::ToUnderlyingVec(hostSupportedBusinessIds_)).c_str(),
         GetVectorString(BusinessIdConverter::ToUnderlyingVec(deviceSupportedBusinessIds)).c_str(),
         GetVectorString(BusinessIdConverter::ToUnderlyingVec(effectiveBusinessIds_)).c_str());
 }

@@ -30,14 +30,14 @@ namespace CompanionDeviceAuth {
 struct TokenAuthRequest {
     DeviceKey hostDeviceKey {};
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
     std::optional<BindingSignatureProof> bindingSignatureProof;
 };
 
 // Companion -> Host
 struct TokenAuthReply {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 void EncodeTokenAuthRequest(const TokenAuthRequest &request, Attributes &attributes);

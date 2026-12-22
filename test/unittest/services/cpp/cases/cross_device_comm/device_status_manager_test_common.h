@@ -74,7 +74,7 @@ protected:
         ctx.channelMgr = std::make_shared<ChannelManager>(std::vector<std::shared_ptr<ICrossDeviceChannel>> {
             std::static_pointer_cast<ICrossDeviceChannel>(ctx.mockChannel) });
 
-        ON_CALL(ctx.guard->GetUserKeyManager(), GetUnlockedActiveUserkey)
+        ON_CALL(ctx.guard->GetUserKeyManager(), GetUnlockedActiveUserKey)
             .WillByDefault(testing::Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
 
         DeviceCapabilityInfo deviceCapabilityInfo = { {},
@@ -83,15 +83,14 @@ protected:
         ctx.localStatusManager = LocalDeviceStatusManager::Create(ctx.channelMgr, deviceCapabilityInfo, false);
         EXPECT_NE(ctx.localStatusManager, nullptr);
 
-        ctx.connectionMgr = ConnectionManager::Create(ctx.channelMgr, ctx.localStatusManager);
+        ctx.connectionMgr = ConnectionManager::Create(ctx.channelMgr);
         EXPECT_NE(ctx.connectionMgr, nullptr);
 
         ON_CALL(ctx.guard->GetMiscManager(), GetNextGlobalId).WillByDefault([&ctx]() mutable {
             return ctx.nextSubscriptionId++;
         });
 
-        ctx.manager = DeviceStatusManager::Create({ BusinessId::DEFAULT }, ctx.connectionMgr, ctx.channelMgr,
-            ctx.localStatusManager);
+        ctx.manager = DeviceStatusManager::Create({ BusinessId::DEFAULT }, ctx.connectionMgr, ctx.channelMgr);
         if (ctx.manager == nullptr) {
             return ctx;
         }
@@ -99,7 +98,7 @@ protected:
         return ctx;
     }
 
-    TestContext SetupTestContextWithBusinessIds(const std::vector<BusinessId> &hostBusinessIds)
+    TestContext SetupTestContextWithBusinessIds(const std::vector<BusinessId> &hostSupportedBusinessIds)
     {
         TestContext ctx;
         ctx.guard = std::make_unique<MockGuard>();
@@ -109,7 +108,7 @@ protected:
 
         ON_CALL(ctx.guard->GetUserKeyManager(), SubscribeUnlockedActiveUserKey)
             .WillByDefault(testing::Invoke([](UnlockedActiveUserKeyCallback &&) { return MakeSubscription(); }));
-        ON_CALL(ctx.guard->GetUserKeyManager(), GetUnlockedActiveUserkey)
+        ON_CALL(ctx.guard->GetUserKeyManager(), GetUnlockedActiveUserKey)
             .WillByDefault(testing::Return(UserKey { activeUserId_, INVALID_SUB_PROFILE_ID }));
 
         DeviceCapabilityInfo deviceCapabilityInfo = { {},
@@ -118,15 +117,14 @@ protected:
         ctx.localStatusManager = LocalDeviceStatusManager::Create(ctx.channelMgr, deviceCapabilityInfo, false);
         EXPECT_NE(ctx.localStatusManager, nullptr);
 
-        ctx.connectionMgr = ConnectionManager::Create(ctx.channelMgr, ctx.localStatusManager);
+        ctx.connectionMgr = ConnectionManager::Create(ctx.channelMgr);
         EXPECT_NE(ctx.connectionMgr, nullptr);
 
         ON_CALL(ctx.guard->GetMiscManager(), GetNextGlobalId).WillByDefault([&ctx]() mutable {
             return ctx.nextSubscriptionId++;
         });
 
-        ctx.manager =
-            DeviceStatusManager::Create(hostBusinessIds, ctx.connectionMgr, ctx.channelMgr, ctx.localStatusManager);
+        ctx.manager = DeviceStatusManager::Create(hostSupportedBusinessIds, ctx.connectionMgr, ctx.channelMgr);
         if (ctx.manager == nullptr) {
             return ctx;
         }

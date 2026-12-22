@@ -34,7 +34,7 @@ protected:
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
     int32_t companionUserId_ = 200;
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4, 5 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4, 5 };
 };
 
 HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenRequest_001, TestSize.Level0)
@@ -42,7 +42,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenRequest_001, TestSize.L
     MockGuard guard;
     PreIssueTokenRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodePreIssueTokenRequest(request, attributes);
@@ -57,7 +57,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenRequest_001, TestSize.L
 
     EXPECT_EQ(decoded.hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
     EXPECT_EQ(decoded.companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decoded.extraInfo, request.extraInfo);
+    EXPECT_EQ(decoded.secMessage, request.secMessage);
     EXPECT_EQ(decoded.companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -66,7 +66,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenRequest_WithBindingSign
     MockGuard guard;
     PreIssueTokenRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodePreIssueTokenRequest(request, attributes);
@@ -122,7 +122,7 @@ HWTEST_F(IssueTokenMessageTest, DecodePreIssueTokenRequest_003, TestSize.Level0)
 HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenReply_001, TestSize.Level0)
 {
     MockGuard guard;
-    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodePreIssueTokenReply(reply, attributes);
@@ -132,13 +132,13 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenReply_001, TestSize.Lev
     PreIssueTokenReply decoded = result.value();
 
     EXPECT_EQ(decoded.result, reply.result);
-    EXPECT_EQ(decoded.extraInfo, reply.extraInfo);
+    EXPECT_EQ(decoded.secMessage, reply.secMessage);
 }
 
 HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenReply_002, TestSize.Level0)
 {
     MockGuard guard;
-    PreIssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = {} };
+    PreIssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = {} };
 
     Attributes attributes;
     EncodePreIssueTokenReply(reply, attributes);
@@ -148,7 +148,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodePreIssueTokenReply_002, TestSize.Lev
     PreIssueTokenReply decoded = result.value();
 
     EXPECT_EQ(decoded.result, reply.result);
-    EXPECT_TRUE(decoded.extraInfo.empty());
+    EXPECT_TRUE(decoded.secMessage.empty());
 }
 
 HWTEST_F(IssueTokenMessageTest, DecodePreIssueTokenReply_001, TestSize.Level0)
@@ -175,7 +175,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenRequest_001, TestSize.Leve
     MockGuard guard;
     IssueTokenRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeIssueTokenRequest(request, attributes);
@@ -190,7 +190,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenRequest_001, TestSize.Leve
 
     EXPECT_EQ(decoded.hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
     EXPECT_EQ(decoded.companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decoded.extraInfo, request.extraInfo);
+    EXPECT_EQ(decoded.secMessage, request.secMessage);
     EXPECT_EQ(decoded.companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -199,7 +199,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenRequest_WithBindingSignatu
     MockGuard guard;
     IssueTokenRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeIssueTokenRequest(request, attributes);
@@ -255,7 +255,7 @@ HWTEST_F(IssueTokenMessageTest, DecodeIssueTokenRequest_003, TestSize.Level0)
 HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenReply_001, TestSize.Level0)
 {
     MockGuard guard;
-    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeIssueTokenReply(reply, attributes);
@@ -265,13 +265,13 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenReply_001, TestSize.Level0
     IssueTokenReply decoded = result.value();
 
     EXPECT_EQ(decoded.result, reply.result);
-    EXPECT_EQ(decoded.extraInfo, reply.extraInfo);
+    EXPECT_EQ(decoded.secMessage, reply.secMessage);
 }
 
 HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenReply_Error_002, TestSize.Level0)
 {
     MockGuard guard;
-    IssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = {} };
+    IssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = {} };
 
     Attributes attributes;
     EncodeIssueTokenReply(reply, attributes);
@@ -281,7 +281,7 @@ HWTEST_F(IssueTokenMessageTest, EncodeDecodeIssueTokenReply_Error_002, TestSize.
     IssueTokenReply decoded = result.value();
 
     EXPECT_EQ(decoded.result, reply.result);
-    EXPECT_TRUE(decoded.extraInfo.empty());
+    EXPECT_TRUE(decoded.secMessage.empty());
 }
 
 HWTEST_F(IssueTokenMessageTest, DecodeIssueTokenReply_001, TestSize.Level0)

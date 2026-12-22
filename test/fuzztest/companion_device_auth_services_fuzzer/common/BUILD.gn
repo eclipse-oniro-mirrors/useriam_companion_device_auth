@@ -45,7 +45,7 @@ ohos_static_library("companion_device_auth_service_fuzzer_common") {
     "src/singleton_initializer.cpp",
   ]
 
-  cflags = [ "-DSTATIC_LIBRARY" ]
+  cflags = companion_device_auth_service_flags + [ "-DSTATIC_LIBRARY" ]
 
   public_configs = [
     ":companion_device_auth_service_fuzzer_common_config",

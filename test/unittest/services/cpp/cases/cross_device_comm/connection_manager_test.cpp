@@ -90,12 +90,7 @@ HWTEST_F(ConnectionManagerTest, Create_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
-    auto manager = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto manager = ConnectionManager::Create(channelMgr);
     EXPECT_NE(manager, nullptr);
 }
 
@@ -120,13 +115,8 @@ HWTEST_F(ConnectionManagerTest, Create_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    auto manager = ConnectionManager::Create(nullptr, localDeviceStatusMgr);
+    auto manager = ConnectionManager::Create(nullptr);
     EXPECT_EQ(manager, nullptr);
 }
 
@@ -151,14 +141,9 @@ HWTEST_F(ConnectionManagerTest, Create_003, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     EXPECT_CALL(*mockChannel, SubscribeConnectionStatus(_)).WillOnce(Return(nullptr));
 
-    auto manager = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto manager = ConnectionManager::Create(channelMgr);
     EXPECT_EQ(manager, nullptr);
 }
 
@@ -183,14 +168,9 @@ HWTEST_F(ConnectionManagerTest, Create_004, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     EXPECT_CALL(*mockChannel, SubscribeIncomingConnection(_)).WillOnce(Return(nullptr));
 
-    auto manager = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto manager = ConnectionManager::Create(channelMgr);
     EXPECT_EQ(manager, nullptr);
 }
 
@@ -215,14 +195,9 @@ HWTEST_F(ConnectionManagerTest, Create_005, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     EXPECT_CALL(*mockChannel, SubscribePhysicalDeviceStatus(_)).WillOnce(Return(nullptr));
 
-    auto manager = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto manager = ConnectionManager::Create(channelMgr);
     EXPECT_EQ(manager, nullptr);
 }
 
@@ -247,13 +222,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -296,13 +266,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -339,13 +304,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_003, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -382,13 +342,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_004, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -429,13 +384,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_005, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -476,13 +426,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_006, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     for (size_t i = 0; i < 100; ++i) {
@@ -533,13 +478,8 @@ HWTEST_F(ConnectionManagerTest, OpenConnection_007, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -580,13 +520,8 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -600,13 +535,13 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_001, TestSize.Level0)
 
     auto notified = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus(connectionName,
-        [notified](const std::string &, ConnectionStatus status, const std::string &) {
+        [notified](const std::string &, ConnectionStatus status, const ConnReason &) {
             if (status == ConnectionStatus::DISCONNECTED) {
                 *notified = true;
             }
         });
 
-    connectionMgr->CloseConnection(connectionName, "test_close");
+    connectionMgr->CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "test_close"));
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*notified);
@@ -635,16 +570,11 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
-    connectionMgr->CloseConnection("non-existent-connection", "test");
+    connectionMgr->CloseConnection("non-existent-connection", ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
 }
 
 HWTEST_F(ConnectionManagerTest, CloseConnection_003, TestSize.Level0)
@@ -668,13 +598,8 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_003, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -688,7 +613,7 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_003, TestSize.Level0)
 
     EXPECT_CALL(*mockChannel, RequiresDisconnectNotification()).WillOnce(Return(false));
 
-    connectionMgr->CloseConnection(connectionName, "test_close");
+    connectionMgr->CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "test_close"));
 }
 
 HWTEST_F(ConnectionManagerTest, CloseConnection_004, TestSize.Level0)
@@ -712,159 +637,22 @@ HWTEST_F(ConnectionManagerTest, CloseConnection_004, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    bool result = connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
-    ASSERT_TRUE(result);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
+    ASSERT_TRUE(connectionMgr->GetConnection("test-conn").has_value());
 
     connectionMgr->connectionMap_["test-conn"].isInbound = false;
 
     EXPECT_CALL(*mockChannel, RequiresDisconnectNotification()).WillOnce(Return(true));
 
-    connectionMgr->CloseConnection("test-conn", "test_close");
-}
-
-HWTEST_F(ConnectionManagerTest, HandleIncomingConnection_001, TestSize.Level0)
-{
-    MockGuard guard;
-
-    auto mockChannel = SetupMockChannel();
-    OnConnectionStatusChange connectionStatusCallback;
-    OnIncomingConnection incomingConnectionCallback;
-
-    ON_CALL(*mockChannel, SubscribeConnectionStatus(_))
-        .WillByDefault(Invoke([&connectionStatusCallback](OnConnectionStatusChange &&callback) {
-            connectionStatusCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-    ON_CALL(*mockChannel, SubscribeIncomingConnection(_))
-        .WillByDefault(Invoke([&incomingConnectionCallback](OnIncomingConnection &&callback) {
-            incomingConnectionCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-
-    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
-    auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
-    std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
-    ASSERT_NE(connectionMgr, nullptr);
-
-    PhysicalDeviceKey remoteKey;
-    remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
-    remoteKey.deviceId = "remote-device";
-
-    bool result = connectionMgr->HandleIncomingConnection("incoming-conn", remoteKey);
-    EXPECT_TRUE(result);
-
-    auto connection = connectionMgr->GetConnection("incoming-conn");
-    ASSERT_TRUE(connection.has_value());
-    EXPECT_EQ(connection->connectionStatus, ConnectionStatus::CONNECTED);
-    EXPECT_TRUE(connection->isInbound);
-}
-
-HWTEST_F(ConnectionManagerTest, HandleIncomingConnection_002, TestSize.Level0)
-{
-    MockGuard guard;
-
-    auto mockChannel = SetupMockChannel();
-    OnConnectionStatusChange connectionStatusCallback;
-    OnIncomingConnection incomingConnectionCallback;
-
-    ON_CALL(*mockChannel, SubscribeConnectionStatus(_))
-        .WillByDefault(Invoke([&connectionStatusCallback](OnConnectionStatusChange &&callback) {
-            connectionStatusCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-    ON_CALL(*mockChannel, SubscribeIncomingConnection(_))
-        .WillByDefault(Invoke([&incomingConnectionCallback](OnIncomingConnection &&callback) {
-            incomingConnectionCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-
-    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
-    auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
-    std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
-    ASSERT_NE(connectionMgr, nullptr);
-
-    PhysicalDeviceKey remoteKey;
-    remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
-    remoteKey.deviceId = "remote-device";
-
-    bool result1 = connectionMgr->HandleIncomingConnection("incoming-conn", remoteKey);
-    EXPECT_TRUE(result1);
-
-    // Second call with same connection name should fail
-    bool result2 = connectionMgr->HandleIncomingConnection("incoming-conn", remoteKey);
-    EXPECT_FALSE(result2);
-}
-
-HWTEST_F(ConnectionManagerTest, HandleIncomingConnection_003, TestSize.Level0)
-{
-    MockGuard guard;
-
-    auto mockChannel = SetupMockChannel();
-    OnConnectionStatusChange connectionStatusCallback;
-    OnIncomingConnection incomingConnectionCallback;
-
-    ON_CALL(*mockChannel, SubscribeConnectionStatus(_))
-        .WillByDefault(Invoke([&connectionStatusCallback](OnConnectionStatusChange &&callback) {
-            connectionStatusCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-    ON_CALL(*mockChannel, SubscribeIncomingConnection(_))
-        .WillByDefault(Invoke([&incomingConnectionCallback](OnIncomingConnection &&callback) {
-            incomingConnectionCallback = std::move(callback);
-            return MakeSubscription();
-        }));
-
-    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
-    auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
-    std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
-    ASSERT_NE(connectionMgr, nullptr);
-
-    for (size_t i = 0; i < 10; ++i) {
-        PhysicalDeviceKey remoteKey;
-        remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
-        remoteKey.deviceId = "same-device-incoming";
-
-        bool result = connectionMgr->HandleIncomingConnection("incoming-conn-" + std::to_string(i), remoteKey);
-        EXPECT_TRUE(result);
-    }
-
-    PhysicalDeviceKey remoteKey;
-    remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
-    remoteKey.deviceId = "same-device-incoming";
-
-    bool result = connectionMgr->HandleIncomingConnection("incoming-conn-overflow", remoteKey);
-    EXPECT_FALSE(result);
+    connectionMgr->CloseConnection("test-conn", ConnReason(ConnReasonCode::PEER_REPORTED, "test_close"));
 }
 
 HWTEST_F(ConnectionManagerTest, GetConnection_001, TestSize.Level0)
@@ -888,13 +676,8 @@ HWTEST_F(ConnectionManagerTest, GetConnection_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto connection = connectionMgr->GetConnection("non-existent");
@@ -922,13 +705,8 @@ HWTEST_F(ConnectionManagerTest, GetConnectionStatus_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto status = connectionMgr->GetConnectionStatus("non-existent");
@@ -956,13 +734,8 @@ HWTEST_F(ConnectionManagerTest, GetConnectionStatus_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -974,7 +747,7 @@ HWTEST_F(ConnectionManagerTest, GetConnectionStatus_002, TestSize.Level0)
         connectionMgr->OpenConnection(remoteKey, ChannelId::SOFTBUS, ConnectionMode::FOREGROUND, connectionName);
     ASSERT_TRUE(result);
 
-    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, "established");
+    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, ConnReasonCode::ESTABLISHED);
 
     auto status = connectionMgr->GetConnectionStatus(connectionName);
     EXPECT_EQ(status, ConnectionStatus::CONNECTED);
@@ -1001,18 +774,13 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus("test-conn",
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
 
     EXPECT_NE(subscription, nullptr);
 
@@ -1020,7 +788,7 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_001, TestSize.Level0)
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*callbackInvoked);
@@ -1047,13 +815,8 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto subscription = connectionMgr->SubscribeConnectionStatus("", nullptr);
@@ -1081,19 +844,14 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_003, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
     {
         auto subscription = connectionMgr->SubscribeConnectionStatus("test-conn",
-            [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+            [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
         EXPECT_NE(subscription, nullptr);
     }
 
@@ -1101,7 +859,7 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_003, TestSize.Level0)
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_FALSE(*callbackInvoked);
@@ -1128,13 +886,8 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_001, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1148,14 +901,14 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_001, TestSiz
 
     auto notified = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus(connectionName,
-        [notified](const std::string &, ConnectionStatus status, const std::string &) {
+        [notified](const std::string &, ConnectionStatus status, const ConnReason &) {
             if (status == ConnectionStatus::CONNECTED) {
                 *notified = true;
             }
         });
 
     ASSERT_TRUE(connectionStatusCallback != nullptr);
-    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, "established");
+    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, ConnReasonCode::ESTABLISHED);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*notified);
@@ -1185,13 +938,8 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_002, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1205,14 +953,15 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_002, TestSiz
 
     auto notified = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus(connectionName,
-        [notified](const std::string &, ConnectionStatus status, const std::string &) {
+        [notified](const std::string &, ConnectionStatus status, const ConnReason &) {
             if (status == ConnectionStatus::DISCONNECTED) {
                 *notified = true;
             }
         });
 
     ASSERT_TRUE(connectionStatusCallback != nullptr);
-    connectionStatusCallback(connectionName, ConnectionStatus::DISCONNECTED, "peer_closed");
+    connectionStatusCallback(connectionName, ConnectionStatus::DISCONNECTED,
+        ConnReason(ConnReasonCode::PEER_REPORTED, "peer_closed"));
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*notified);
@@ -1241,13 +990,8 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_003, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1260,7 +1004,7 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionStatusChange_003, TestSiz
     ASSERT_TRUE(result);
 
     ASSERT_TRUE(connectionStatusCallback != nullptr);
-    connectionStatusCallback(connectionName, ConnectionStatus::ESTABLISHING, "establishing");
+    connectionStatusCallback(connectionName, ConnectionStatus::ESTABLISHING, ConnReasonCode::ESTABLISHING);
 }
 
 HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_001, TestSize.Level0)
@@ -1284,13 +1028,8 @@ HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_001, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1299,7 +1038,7 @@ HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_001, TestSiz
 
     auto notified = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus("incoming-from-channel",
-        [notified](const std::string &, ConnectionStatus status, const std::string &) {
+        [notified](const std::string &, ConnectionStatus status, const ConnReason &) {
             if (status == ConnectionStatus::CONNECTED) {
                 *notified = true;
             }
@@ -1313,6 +1052,60 @@ HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_001, TestSiz
     auto connection = connectionMgr->GetConnection("incoming-from-channel");
     ASSERT_TRUE(connection.has_value());
     EXPECT_TRUE(connection->isInbound);
+}
+
+HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_DuplicateNameRejected, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto mockChannel = SetupMockChannel();
+    OnConnectionStatusChange connectionStatusCallback;
+    OnIncomingConnection incomingConnectionCallback;
+
+    ON_CALL(*mockChannel, SubscribeConnectionStatus(_))
+        .WillByDefault(Invoke([&connectionStatusCallback](OnConnectionStatusChange &&callback) {
+            connectionStatusCallback = std::move(callback);
+            return MakeSubscription();
+        }));
+
+    ON_CALL(*mockChannel, SubscribeIncomingConnection(_))
+        .WillByDefault(Invoke([&incomingConnectionCallback](OnIncomingConnection &&callback) {
+            incomingConnectionCallback = std::move(callback);
+            return MakeSubscription();
+        }));
+
+    std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
+    auto channelMgr = std::make_shared<ChannelManager>(channels);
+    std::shared_ptr<ConnectionManager> connectionMgr;
+    connectionMgr = ConnectionManager::Create(channelMgr);
+    ASSERT_NE(connectionMgr, nullptr);
+
+    PhysicalDeviceKey remoteKey;
+    remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
+    remoteKey.deviceId = "remote-device";
+    PhysicalDeviceKey otherRemoteKey = remoteKey;
+    otherRemoteKey.deviceId = "other-remote-device";
+
+    auto connectedCount = std::make_shared<int32_t>(0);
+    auto subscription = connectionMgr->SubscribeConnectionStatus("incoming-from-channel",
+        [connectedCount](const std::string &, ConnectionStatus status, const ConnReason &) {
+            if (status == ConnectionStatus::CONNECTED) {
+                ++*connectedCount;
+            }
+        });
+    ASSERT_NE(subscription, nullptr);
+
+    ASSERT_TRUE(incomingConnectionCallback != nullptr);
+    incomingConnectionCallback("incoming-from-channel", remoteKey);
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    incomingConnectionCallback("incoming-from-channel", otherRemoteKey);
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_EQ(*connectedCount, 1);
+    EXPECT_EQ(connectionMgr->connectionMap_.size(), 1u);
+    auto connection = connectionMgr->GetConnection("incoming-from-channel");
+    ASSERT_TRUE(connection.has_value());
+    EXPECT_EQ(connection->remotePhysicalDeviceKey.deviceId, remoteKey.deviceId);
 }
 
 HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_002, TestSize.Level0)
@@ -1336,13 +1129,8 @@ HWTEST_F(ConnectionManagerTest, HandleIncomingConnectionFromChannel_002, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     for (size_t i = 0; i < 10; ++i) {
@@ -1384,21 +1172,16 @@ HWTEST_F(ConnectionManagerTest, HandleKeepAliveReply_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    bool result = connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
-    ASSERT_TRUE(result);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
+    ASSERT_TRUE(connectionMgr->GetConnection("test-conn").has_value());
 
     Attributes reply;
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(ResultCode::SUCCESS));
@@ -1427,13 +1210,8 @@ HWTEST_F(ConnectionManagerTest, HandleKeepAliveReply_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     Attributes reply;
@@ -1463,21 +1241,16 @@ HWTEST_F(ConnectionManagerTest, HandleKeepAliveReply_003, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    bool result = connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
-    ASSERT_TRUE(result);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
+    ASSERT_TRUE(connectionMgr->GetConnection("test-conn").has_value());
 
     Attributes reply;
     reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, static_cast<int32_t>(ResultCode::GENERAL_ERROR));
@@ -1506,21 +1279,16 @@ HWTEST_F(ConnectionManagerTest, HandleKeepAliveReply_004, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    bool result = connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
-    ASSERT_TRUE(result);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
+    ASSERT_TRUE(connectionMgr->GetConnection("test-conn").has_value());
 
     Attributes reply;
 
@@ -1548,13 +1316,8 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionEstablished_001, TestSize
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     connectionMgr->HandleChannelConnectionEstablished("test-conn");
@@ -1581,16 +1344,11 @@ HWTEST_F(ConnectionManagerTest, HandleChannelConnectionClosed_001, TestSize.Leve
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
-    connectionMgr->HandleChannelConnectionClosed("test-conn", "");
+    connectionMgr->HandleChannelConnectionClosed("test-conn", ConnReason());
 }
 
 HWTEST_F(ConnectionManagerTest, HandleIdleMonitorTimer_001, TestSize.Level0)
@@ -1614,13 +1372,8 @@ HWTEST_F(ConnectionManagerTest, HandleIdleMonitorTimer_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1657,13 +1410,8 @@ HWTEST_F(ConnectionManagerTest, HandleIdleMonitorTimer_002, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto messageRouter = MessageRouter::Create(connectionMgr, channelMgr);
@@ -1682,15 +1430,15 @@ HWTEST_F(ConnectionManagerTest, HandleIdleMonitorTimer_002, TestSize.Level0)
 
     // idle beyond timeout while still establishing: keep alive must not be sent
     EXPECT_CALL(*mockChannel, SendMessage(_, _)).Times(0);
-    guard.GetTimeKeeper().AdvanceSteadyTime(CONNECTION_IDLE_TIMEOUT_MS + IDLE_TIMEOUT_MARGIN_MS);
+    guard.GetTimeKeeper().AdvanceSteadyTime(CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS + IDLE_TIMEOUT_MARGIN_MS);
     connectionMgr->HandleIdleMonitorTimer();
 
     // connected and idle: keep alive is sent
     ASSERT_TRUE(connectionStatusCallback);
-    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, "established");
+    connectionStatusCallback(connectionName, ConnectionStatus::CONNECTED, ConnReasonCode::ESTABLISHED);
     ASSERT_EQ(connectionMgr->GetConnectionStatus(connectionName), ConnectionStatus::CONNECTED);
     EXPECT_CALL(*mockChannel, SendMessage(_, _)).Times(1);
-    guard.GetTimeKeeper().AdvanceSteadyTime(CONNECTION_IDLE_TIMEOUT_MS + IDLE_TIMEOUT_MARGIN_MS);
+    guard.GetTimeKeeper().AdvanceSteadyTime(CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS + IDLE_TIMEOUT_MARGIN_MS);
     connectionMgr->HandleIdleMonitorTimer();
 
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -1717,13 +1465,8 @@ HWTEST_F(ConnectionManagerTest, HandlePhysicalDeviceStatusChange_001, TestSize.L
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1737,7 +1480,7 @@ HWTEST_F(ConnectionManagerTest, HandlePhysicalDeviceStatusChange_001, TestSize.L
 
     auto notified = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus(connectionName,
-        [notified](const std::string &, ConnectionStatus status, const std::string &) {
+        [notified](const std::string &, ConnectionStatus status, const ConnReason &) {
             if (status == ConnectionStatus::DISCONNECTED) {
                 *notified = true;
             }
@@ -1772,13 +1515,8 @@ HWTEST_F(ConnectionManagerTest, HandlePhysicalDeviceStatusChange_002, TestSize.L
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey1;
@@ -1832,13 +1570,8 @@ HWTEST_F(ConnectionManagerTest, HandlePhysicalDeviceStatusChange_003, TestSize.L
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey;
@@ -1877,13 +1610,8 @@ HWTEST_F(ConnectionManagerTest, NotifyConnectionStatus_WithNullCallback, TestSiz
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto subscription = connectionMgr->SubscribeConnectionStatus("test", nullptr);
@@ -1893,8 +1621,8 @@ HWTEST_F(ConnectionManagerTest, NotifyConnectionStatus_WithNullCallback, TestSiz
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    bool result = connectionMgr->HandleIncomingConnection("test-conn", remoteKey);
-    ASSERT_TRUE(result);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test-conn", remoteKey);
+    ASSERT_TRUE(connectionMgr->GetConnection("test-conn").has_value());
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 }
@@ -1920,18 +1648,13 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_004, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus("",
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
 
     EXPECT_NE(subscription, nullptr);
 
@@ -1939,7 +1662,7 @@ HWTEST_F(ConnectionManagerTest, SubscribeConnectionStatus_004, TestSize.Level0)
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    connectionMgr->HandleIncomingConnection("any-conn", remoteKey);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "any-conn", remoteKey);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*callbackInvoked);
@@ -1966,13 +1689,8 @@ HWTEST_F(ConnectionManagerTest, CheckIdleMonitoring_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     EXPECT_EQ(connectionMgr->idleMonitorTimerSubscription_, nullptr);
@@ -1988,7 +1706,7 @@ HWTEST_F(ConnectionManagerTest, CheckIdleMonitoring_001, TestSize.Level0)
 
     EXPECT_NE(connectionMgr->idleMonitorTimerSubscription_, nullptr);
 
-    connectionMgr->CloseConnection(connectionName, "test");
+    connectionMgr->CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "test"));
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_EQ(connectionMgr->idleMonitorTimerSubscription_, nullptr);
@@ -2015,13 +1733,8 @@ HWTEST_F(ConnectionManagerTest, GenerateConnectionName_001, TestSize.Level0)
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     PhysicalDeviceKey remoteKey1;
@@ -2066,18 +1779,13 @@ HWTEST_F(ConnectionManagerTest, UnsubscribeConnectionStatus_001, TestSize.Level0
 
     std::vector<std::shared_ptr<ICrossDeviceChannel>> channels = { mockChannel };
     auto channelMgr = std::make_shared<ChannelManager>(channels);
-    DeviceCapabilityInfo deviceCapabilityInfo = { {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN }, {},
-        { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } };
-    auto localDeviceStatusMgr = LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, false);
-    ASSERT_NE(localDeviceStatusMgr, nullptr);
     std::shared_ptr<ConnectionManager> connectionMgr;
-    connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    connectionMgr = ConnectionManager::Create(channelMgr);
     ASSERT_NE(connectionMgr, nullptr);
 
     auto callbackInvoked = std::make_shared<bool>(false);
     auto subscription = connectionMgr->SubscribeConnectionStatus("test",
-        [callbackInvoked](const std::string &, ConnectionStatus, const std::string &) { *callbackInvoked = true; });
+        [callbackInvoked](const std::string &, ConnectionStatus, const ConnReason &) { *callbackInvoked = true; });
 
     SubscribeId subscriptionId = connectionMgr->connectionStatusSubscribers_.begin()->first;
 
@@ -2087,7 +1795,7 @@ HWTEST_F(ConnectionManagerTest, UnsubscribeConnectionStatus_001, TestSize.Level0
     remoteKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     remoteKey.deviceId = "remote-device";
 
-    connectionMgr->HandleIncomingConnection("test", remoteKey);
+    connectionMgr->HandleIncomingConnectionFromChannel(ChannelId::SOFTBUS, "test", remoteKey);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_FALSE(*callbackInvoked);

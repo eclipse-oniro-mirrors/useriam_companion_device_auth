@@ -53,9 +53,8 @@ static void FuzzOp1(std::shared_ptr<HostSyncDeviceStatusRequest> &request, Fuzze
     if (fuzzData.ConsumeBool()) {
         newPeerDevice = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t subsequentSameTypeCount = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newRequestType, newPeerDevice);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, subsequentSameTypeCount);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOp2(std::shared_ptr<HostSyncDeviceStatusRequest> &request, FuzzedDataProvider &fuzzData)
@@ -94,24 +93,15 @@ static void FuzzOp6(std::shared_ptr<HostSyncDeviceStatusRequest> &request, Fuzze
     uint32_t saltSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_SALT_LENGTH);
     std::vector<uint8_t> salt = fuzzData.ConsumeBytes<uint8_t>(saltSize);
     uint64_t challenge = fuzzData.ConsumeIntegral<uint64_t>();
-    auto syncRequest = request->ComposeSyncDeviceStatusRequest(salt, challenge);
-    if (syncRequest != nullptr) {
-        request->SendSyncDeviceStatusRequest(syncRequest, std::nullopt);
-    }
+    SyncDeviceStatusRequest syncRequest = request->ComposeSyncDeviceStatusRequest(salt, challenge);
+    request->SendSyncDeviceStatusRequest(syncRequest, std::nullopt);
 }
 
 static void FuzzOp7(std::shared_ptr<HostSyncDeviceStatusRequest> &request, FuzzedDataProvider &fuzzData)
 {
     // Test HandleSyncDeviceStatusReply (protected method)
     Attributes reply = GenerateFuzzAttributes(fuzzData);
-    std::shared_ptr<Attributes> unsignedBasis;
-    if (fuzzData.ConsumeBool()) {
-        unsignedBasis = std::make_shared<Attributes>(GenerateFuzzAttributes(fuzzData));
-        if (unsignedBasis == nullptr) {
-            return;
-        }
-    }
-    request->HandleSyncDeviceStatusReply(reply, unsignedBasis);
+    request->HandleSyncDeviceStatusReply(reply);
 }
 
 static void FuzzOp8(std::shared_ptr<HostSyncDeviceStatusRequest> &request, FuzzedDataProvider &fuzzData)

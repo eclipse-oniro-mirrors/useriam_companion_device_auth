@@ -44,11 +44,9 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-std::shared_ptr<ConnectionManager> ConnectionManager::Create(std::shared_ptr<ChannelManager> channelManager,
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager)
+std::shared_ptr<ConnectionManager> ConnectionManager::Create(std::shared_ptr<ChannelManager> channelManager)
 {
-    auto manager = std::shared_ptr<ConnectionManager>(
-        new (std::nothrow) ConnectionManager(channelManager, localDeviceStatusManager));
+    auto manager = std::shared_ptr<ConnectionManager>(new (std::nothrow) ConnectionManager(channelManager));
     ENSURE_OR_RETURN_VAL(manager != nullptr, nullptr);
 
     if (!manager->Initialize()) {
@@ -59,10 +57,8 @@ std::shared_ptr<ConnectionManager> ConnectionManager::Create(std::shared_ptr<Cha
     return manager;
 }
 
-ConnectionManager::ConnectionManager(std::shared_ptr<ChannelManager> channelManager,
-    std::shared_ptr<LocalDeviceStatusManager> localDeviceStatusManager)
+ConnectionManager::ConnectionManager(std::shared_ptr<ChannelManager> channelManager)
     : channelManager_(channelManager),
-      localDeviceStatusManager_(localDeviceStatusManager),
       idleMonitorTimerSubscription_(nullptr)
 {
 }
@@ -85,7 +81,7 @@ bool ConnectionManager::Initialize()
         ChannelId channelId = channel->GetChannelId();
         auto subscription =
             channel->SubscribeConnectionStatus([weakSelf = weak_from_this()](const std::string &connectionName,
-                                                   ConnectionStatus status, const std::string &reason) {
+                                                   ConnectionStatus status, const ConnReason &reason) {
                 auto self = weakSelf.lock();
                 ENSURE_OR_RETURN(self != nullptr);
                 self->HandleChannelConnectionStatusChange(connectionName, status, reason);
@@ -145,8 +141,7 @@ bool ConnectionManager::OpenConnection(const PhysicalDeviceKey &physicalDeviceKe
     connection.isInbound = false;
     auto createTimeMs = GetTimeKeeper().GetSteadyTimeMs();
     ENSURE_OR_RETURN_VAL(createTimeMs.has_value(), false);
-    connection.createTimeMs = createTimeMs.value();
-    connection.lastActivityTimeMs = connection.createTimeMs;
+    connection.lastActivityTimeMs = createTimeMs.value();
 
     if (!channel->OpenConnection(connectionName, connectionMode, physicalDeviceKey)) {
         IAM_LOGE("failed to open physical connection: %{public}s", connectionName.c_str());
@@ -156,14 +151,14 @@ bool ConnectionManager::OpenConnection(const PhysicalDeviceKey &physicalDeviceKe
     outConnectionName = connectionName;
     connectionMap_[connectionName] = connection;
     CheckIdleMonitoring();
-    NotifyConnectionStatus(connectionName, ConnectionStatus::ESTABLISHING, "establishing");
+    NotifyConnectionStatus(connectionName, ConnectionStatus::ESTABLISHING, ConnReasonCode::ESTABLISHING);
     IAM_LOGI("connection opened: %{public}s", connectionName.c_str());
     return true;
 }
 
-void ConnectionManager::CloseConnection(const std::string &connectionName, const std::string &reason)
+void ConnectionManager::CloseConnection(const std::string &connectionName, const ConnReason &reason)
 {
-    IAM_LOGI("closing connection: %{public}s, reason: %{public}s", connectionName.c_str(), reason.c_str());
+    IAM_LOGI("closing connection: %{public}s, reason: %{public}s", connectionName.c_str(), reason.ToString().c_str());
     ENSURE_OR_RETURN(channelManager_ != nullptr);
 
     auto it = connectionMap_.find(connectionName);
@@ -181,7 +176,7 @@ void ConnectionManager::CloseConnection(const std::string &connectionName, const
 
     if (channel->RequiresDisconnectNotification() && !connection.isInbound) {
         Attributes request;
-        request.SetStringValue(Attributes::ATTR_CDA_SA_REASON, reason);
+        request.SetStringValue(Attributes::ATTR_CDA_SA_REASON, reason.ToString());
 
         auto messageRouter = weakMessageRouter_.lock();
         ENSURE_OR_RETURN(messageRouter != nullptr);
@@ -195,11 +190,9 @@ void ConnectionManager::CloseConnection(const std::string &connectionName, const
         }
     }
 
-    if (connection.isInbound) {
-        channel->OnRemoteDisconnect(connectionName, reason);
-    } else {
-        channel->CloseConnection(connectionName, reason);
-    }
+    // Local close uses the channel's own close entry for both directions; OnRemoteDisconnect is
+    // reserved for the peer-initiated DISCONNECT message path in MessageRouter.
+    channel->CloseConnection(connectionName, reason);
 
     // Erase the connection before checking idle monitoring status
     connectionMap_.erase(connectionName);
@@ -209,68 +202,6 @@ void ConnectionManager::CloseConnection(const std::string &connectionName, const
     NotifyConnectionStatus(connectionName, ConnectionStatus::DISCONNECTED, reason);
 
     IAM_LOGI("connection closed: %{public}s", connectionName.c_str());
-}
-
-bool ConnectionManager::HandleIncomingConnection(const std::string &connectionName,
-    const PhysicalDeviceKey &physicalDeviceKey)
-{
-    IAM_LOGI("handling incoming connection: %{public}s, deviceId=%{public}s", connectionName.c_str(),
-        GET_MASKED_STR_CSTR(physicalDeviceKey.deviceId));
-    ENSURE_OR_RETURN_VAL(channelManager_ != nullptr, false);
-
-    if (connectionMap_.find(connectionName) != connectionMap_.end()) {
-        IAM_LOGE("connection already exists: %{public}s", connectionName.c_str());
-        return false;
-    }
-
-    if (!CheckResourceLimits(physicalDeviceKey)) {
-        IAM_LOGE("resource limit check failed for incoming connection: %{public}s", connectionName.c_str());
-        return false;
-    }
-
-    // Find the channel that can handle this device
-    std::shared_ptr<ICrossDeviceChannel> targetChannel = nullptr;
-    ChannelId targetChannelId = ChannelId::INVALID;
-
-    for (const auto &channel : channelManager_->GetAllChannels()) {
-        ENSURE_OR_CONTINUE(channel != nullptr);
-        auto localKeyOpt = channel->GetLocalPhysicalDeviceKey();
-        if (!localKeyOpt.has_value()) {
-            continue;
-        }
-        // For now, use the first available channel
-        // In a real scenario, you might want to match based on device capabilities
-        if (!targetChannel) {
-            targetChannel = channel;
-            targetChannelId = channel->GetChannelId();
-            break;
-        }
-    }
-
-    if (!targetChannel) {
-        IAM_LOGE("no available channel for incoming connection: %{public}s", connectionName.c_str());
-        return false;
-    }
-
-    // Create Connection
-    Connection connection {};
-    connection.connectionName = connectionName;
-    connection.remotePhysicalDeviceKey = physicalDeviceKey;
-    connection.channelId = targetChannelId;
-    connection.connectionStatus = ConnectionStatus::CONNECTED;
-    connection.isInbound = true;
-    auto createTimeMs = GetTimeKeeper().GetSteadyTimeMs();
-    ENSURE_OR_RETURN_VAL(createTimeMs.has_value(), false);
-    connection.createTimeMs = createTimeMs.value();
-    connection.lastActivityTimeMs = connection.createTimeMs;
-
-    connectionMap_[connectionName] = connection;
-    CheckIdleMonitoring();
-
-    NotifyConnectionStatus(connectionName, ConnectionStatus::CONNECTED, "incoming_connection");
-
-    IAM_LOGI("incoming connection created: %{public}s", connectionName.c_str());
-    return true;
 }
 
 void ConnectionManager::HandleIncomingConnectionFromChannel(ChannelId channelId, const std::string &connectionName,
@@ -298,13 +229,12 @@ void ConnectionManager::HandleIncomingConnectionFromChannel(ChannelId channelId,
     connection.isInbound = true;
     auto createTimeMs = GetTimeKeeper().GetSteadyTimeMs();
     ENSURE_OR_RETURN(createTimeMs.has_value());
-    connection.createTimeMs = createTimeMs.value();
-    connection.lastActivityTimeMs = connection.createTimeMs;
+    connection.lastActivityTimeMs = createTimeMs.value();
 
     connectionMap_[connectionName] = connection;
     CheckIdleMonitoring();
 
-    NotifyConnectionStatus(connectionName, ConnectionStatus::CONNECTED, "incoming_connection");
+    NotifyConnectionStatus(connectionName, ConnectionStatus::CONNECTED, ConnReasonCode::INCOMING_CONNECTION);
 
     IAM_LOGI("incoming connection created: %{public}s", connectionName.c_str());
 }
@@ -331,7 +261,7 @@ std::unique_ptr<Subscription> ConnectionManager::SubscribeConnectionStatus(const
 }
 
 void ConnectionManager::HandleChannelConnectionStatusChange(const std::string &connectionName, ConnectionStatus status,
-    const std::string &reason)
+    const ConnReason &reason)
 {
     if (status == ConnectionStatus::CONNECTED) {
         HandleChannelConnectionEstablished(connectionName);
@@ -355,12 +285,13 @@ void ConnectionManager::HandleChannelConnectionEstablished(const std::string &co
     ENSURE_OR_RETURN(steadyTimeMs.has_value());
     it->second.lastActivityTimeMs = steadyTimeMs.value();
 
-    NotifyConnectionStatus(connectionName, ConnectionStatus::CONNECTED, "established");
+    NotifyConnectionStatus(connectionName, ConnectionStatus::CONNECTED, ConnReasonCode::ESTABLISHED);
 }
 
-void ConnectionManager::HandleChannelConnectionClosed(const std::string &connectionName, const std::string &reason)
+void ConnectionManager::HandleChannelConnectionClosed(const std::string &connectionName, const ConnReason &reason)
 {
-    IAM_LOGI("channel connection closed: %{public}s, reason: %{public}s", connectionName.c_str(), reason.c_str());
+    IAM_LOGI("channel connection closed: %{public}s, reason: %{public}s", connectionName.c_str(),
+        reason.ToString().c_str());
 
     auto it = connectionMap_.find(connectionName);
     if (it == connectionMap_.end()) {
@@ -460,7 +391,7 @@ void ConnectionManager::HandleIdleMonitorTimer()
             continue;
         }
         std::optional<SteadyTimeMs> idleTimeMsOpt = SafeSub(now.value(), connection.lastActivityTimeMs);
-        if (!idleTimeMsOpt.has_value() || idleTimeMsOpt.value() >= CONNECTION_IDLE_TIMEOUT_MS) {
+        if (!idleTimeMsOpt.has_value() || idleTimeMsOpt.value() >= CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS) {
             IAM_LOGI("connection idle or clock anomaly, send keep alive: %{public}s",
                 connection.connectionName.c_str());
             Attributes request;
@@ -496,7 +427,7 @@ void ConnectionManager::HandleKeepAliveReply(const std::string &connectionName, 
         TaskRunnerManager::GetInstance().PostTaskOnResident([weakSelf = weak_from_this(), connectionName]() {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
-            self->CloseConnection(connectionName, "keep_alive_reply_failed");
+            self->CloseConnection(connectionName, ConnReasonCode::KEEP_ALIVE_REPLY_FAILED);
         });
         IAM_LOGE("keep alive reply failed: %{public}s", connectionName.c_str());
         return;
@@ -522,7 +453,7 @@ void ConnectionManager::RefreshLastActivityTime(const std::string &connectionNam
 }
 
 void ConnectionManager::NotifyConnectionStatus(const std::string &connectionName, ConnectionStatus status,
-    const std::string &reason)
+    const ConnReason &reason)
 {
     std::vector<OnConnectionStatusChange> callbacks;
     callbacks.reserve(connectionStatusSubscribers_.size());
@@ -589,7 +520,7 @@ void ConnectionManager::HandlePhysicalDeviceStatusChange(ChannelId channelId,
 
     if (!connectionsToClose.empty()) {
         for (const auto &connectionName : connectionsToClose) {
-            CloseConnection(connectionName, "device_down");
+            CloseConnection(connectionName, ConnReasonCode::DEVICE_DOWN);
         }
         IAM_LOGI("closed %{public}zu connections due to devices going offline on channel=%{public}d",
             connectionsToClose.size(), channelId);

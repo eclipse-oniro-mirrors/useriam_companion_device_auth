@@ -203,7 +203,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_005, TestSize.Level0)
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_Disabled_FallsThrough, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, OnStart_TryCompleteWithRefreshedToken_Disabled_FallsThrough, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -213,12 +213,12 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_Disabled_FallsThroug
 
     CompanionStatus companionStatus;
     companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.companionDeviceStatus.refreshToken = false;
+    companionStatus.companionDeviceStatus.isTokenRefreshEnabled = false;
     companionStatus.tokenAuthAtl = 30000;
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
         .WillByDefault(Return(std::make_optional(companionStatus)));
 
-    // HostRefreshToken should NOT be called when refreshToken is disabled
+    // HostRefreshToken should NOT be called when isTokenRefreshEnabled is disabled
     EXPECT_CALL(guard.GetSecurityAgent(), HostRefreshToken(_, _)).Times(0);
     EXPECT_CALL(guard.GetCompanionManager(), IsCapabilitySupported(_, Capability::TOKEN_AUTH)).WillOnce(Return(true));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
@@ -236,7 +236,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_Disabled_FallsThroug
     EXPECT_TRUE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NoCachedAtl_FallsThrough, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, OnStart_TryCompleteWithRefreshedToken_NoCachedAtl_FallsThrough, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -246,7 +246,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NoCachedAtl_FallsThr
 
     CompanionStatus companionStatus;
     companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.companionDeviceStatus.refreshToken = true;
+    companionStatus.companionDeviceStatus.isTokenRefreshEnabled = true;
     // tokenAuthAtl remains nullopt
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
         .WillByDefault(Return(std::make_optional(companionStatus)));
@@ -269,7 +269,8 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NoCachedAtl_FallsThr
     EXPECT_TRUE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_HostRefreshTokenFails_FallsThrough, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, OnStart_TryCompleteWithRefreshedToken_HostRefreshTokenFails_FallsThrough,
+    TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -279,7 +280,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_HostRefreshTokenFail
 
     CompanionStatus companionStatus;
     companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.companionDeviceStatus.refreshToken = true;
+    companionStatus.companionDeviceStatus.isTokenRefreshEnabled = true;
     companionStatus.tokenAuthAtl = 30000;
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
         .WillByDefault(Return(std::make_optional(companionStatus)));
@@ -301,7 +302,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_HostRefreshTokenFail
     EXPECT_TRUE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NeedReissue_FallsThrough, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, OnStart_TryCompleteWithRefreshedToken_NeedReissue_FallsThrough, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -311,7 +312,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NeedReissue_FallsThr
 
     CompanionStatus companionStatus;
     companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.companionDeviceStatus.refreshToken = true;
+    companionStatus.companionDeviceStatus.isTokenRefreshEnabled = true;
     companionStatus.tokenAuthAtl = 30000;
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
         .WillByDefault(Return(std::make_optional(companionStatus)));
@@ -334,7 +335,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_NeedReissue_FallsThr
     EXPECT_TRUE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_Success_CompletesWithRefresh, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, OnStart_TryCompleteWithRefreshedToken_Success_CompletesWithRefresh, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserId()).WillRepeatedly(Return(HOST_USER_ID));
@@ -344,7 +345,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnStart_TryRefreshToken_Success_CompletesWit
 
     CompanionStatus companionStatus;
     companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.companionDeviceStatus.refreshToken = true;
+    companionStatus.companionDeviceStatus.isTokenRefreshEnabled = true;
     companionStatus.tokenAuthAtl = 30000;
     ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
         .WillByDefault(Return(std::make_optional(companionStatus)));
@@ -380,7 +381,7 @@ HWTEST_F(HostIssueTokenRequestTest, OnConnected_001, TestSize.Level0)
     ASSERT_NO_THROW(request->OnConnected());
 }
 
-HWTEST_F(HostIssueTokenRequestTest, HostPreIssueToken_001, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, SendPreIssueToken_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -389,10 +390,10 @@ HWTEST_F(HostIssueTokenRequestTest, HostPreIssueToken_001, TestSize.Level0)
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostPreIssueToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    ASSERT_NO_THROW(request->HostPreIssueToken());
+    ASSERT_NO_THROW(request->SendPreIssueToken());
 }
 
-HWTEST_F(HostIssueTokenRequestTest, HostPreIssueToken_002, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, SendPreIssueToken_002, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -404,7 +405,7 @@ HWTEST_F(HostIssueTokenRequestTest, HostPreIssueToken_002, TestSize.Level0)
         .WillOnce(Return(std::make_optional(HOST_DEVICE_KEY)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillOnce(Return(false));
 
-    ASSERT_NO_THROW(request->HostPreIssueToken());
+    ASSERT_NO_THROW(request->SendPreIssueToken());
 }
 
 HWTEST_F(HostIssueTokenRequestTest, SendPreIssueTokenRequest_001, TestSize.Level0)
@@ -416,8 +417,8 @@ HWTEST_F(HostIssueTokenRequestTest, SendPreIssueTokenRequest_001, TestSize.Level
 
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_)).WillOnce(Return(std::nullopt));
 
-    std::vector<uint8_t> preIssueTokenRequest = {};
-    bool result = request->SendPreIssueTokenRequest(preIssueTokenRequest);
+    std::vector<uint8_t> preIssueTokenRequestSecMessage = {};
+    bool result = request->SendPreIssueTokenRequest(preIssueTokenRequestSecMessage);
 
     EXPECT_FALSE(result);
 }
@@ -429,7 +430,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandlePreIssueTokenReply_001, TestSize.Level
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodePreIssueTokenReply(reply, message);
 
@@ -459,7 +460,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandlePreIssueTokenReply_003, TestSize.Level
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    PreIssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = {} };
+    PreIssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = {} };
     Attributes message;
     EncodePreIssueTokenReply(reply, message);
 
@@ -473,7 +474,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandlePreIssueTokenReply_004, TestSize.Level
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodePreIssueTokenReply(reply, message);
 
@@ -489,7 +490,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandlePreIssueTokenReply_005, TestSize.Level
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodePreIssueTokenReply(reply, message);
 
@@ -508,7 +509,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandlePreIssueTokenReply_006, TestSize.Level
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    PreIssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodePreIssueTokenReply(reply, message);
 
@@ -525,7 +526,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_001, TestSize.Level0)
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodeIssueTokenReply(reply, message);
 
@@ -552,7 +553,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_003, TestSize.Level0)
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    IssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = {} };
+    IssueTokenReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = {} };
     Attributes message;
     EncodeIssueTokenReply(reply, message);
 
@@ -566,10 +567,13 @@ HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_004, TestSize.Level0)
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodeIssueTokenReply(reply, message);
 
+    request->needCancelIssueToken_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndIssueToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->HandleIssueTokenReply(message));
@@ -582,7 +586,7 @@ HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_005, TestSize.Level0)
     auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
-    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3 } };
+    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
     Attributes message;
     EncodeIssueTokenReply(reply, message);
 
@@ -592,7 +596,26 @@ HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_005, TestSize.Level0)
     ASSERT_NO_THROW(request->HandleIssueTokenReply(message));
 }
 
-HWTEST_F(HostIssueTokenRequestTest, EnsureCompanionAuthMaintainActive_001, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, HandleIssueTokenReply_SetTokenAuthAtlFailed_CompletesWithError, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<HostIssueTokenRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
+        TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
+
+    IssueTokenReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3 } };
+    Attributes message;
+    EncodeIssueTokenReply(reply, message);
+
+    request->needCancelIssueToken_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), HostEndIssueToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetCompanionManager(), SetCompanionTokenAuthAtl(_, _, _)).WillOnce(Return(false));
+
+    ASSERT_NO_THROW(request->HandleIssueTokenReply(message));
+}
+
+HWTEST_F(HostIssueTokenRequestTest, CheckAndSubscribeAuthMaintainActive_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -604,12 +627,13 @@ HWTEST_F(HostIssueTokenRequestTest, EnsureCompanionAuthMaintainActive_001, TestS
         .WillOnce(Return(std::make_optional(deviceStatus)));
 
     ErrorGuard errorGuard([](ResultCode) {});
-    bool result = request->EnsureCompanionAuthMaintainActive(COMPANION_DEVICE_KEY, errorGuard);
+    bool result = request->CheckAndSubscribeAuthMaintainActive(COMPANION_DEVICE_KEY, SyncDemand::BACKGROUND,
+        [](const std::vector<DeviceStatus> &) {});
 
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostIssueTokenRequestTest, EnsureCompanionAuthMaintainActive_002, TestSize.Level0)
+HWTEST_F(HostIssueTokenRequestTest, CheckAndSubscribeAuthMaintainActive_002, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -621,7 +645,8 @@ HWTEST_F(HostIssueTokenRequestTest, EnsureCompanionAuthMaintainActive_002, TestS
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _)).WillOnce(Return(nullptr));
 
     ErrorGuard errorGuard([](ResultCode) {});
-    bool result = request->EnsureCompanionAuthMaintainActive(COMPANION_DEVICE_KEY, errorGuard);
+    bool result = request->CheckAndSubscribeAuthMaintainActive(COMPANION_DEVICE_KEY, SyncDemand::BACKGROUND,
+        [](const std::vector<DeviceStatus> &) {});
 
     EXPECT_FALSE(result);
 }
@@ -671,7 +696,7 @@ HWTEST_F(HostIssueTokenRequestTest, CompleteWithError_001, TestSize.Level0)
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
     request->needCancelIssueToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelIssueToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -684,7 +709,7 @@ HWTEST_F(HostIssueTokenRequestTest, CompleteWithError_Failed_002, TestSize.Level
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
     request->needCancelIssueToken_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelIssueToken(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -697,7 +722,7 @@ HWTEST_F(HostIssueTokenRequestTest, CompleteWithError_003, TestSize.Level0)
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
     request->needCancelIssueToken_ = false;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostCancelIssueToken(_)).Times(0);
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(0);
 
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
 }
@@ -741,7 +766,7 @@ HWTEST_F(HostIssueTokenRequestTest, ShouldCancelOnNewRequest_001, TestSize.Level
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -755,7 +780,7 @@ HWTEST_F(HostIssueTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize.Level
 
     // When peerDeviceKey is nullopt, cannot determine if same device, so should not cancel
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ISSUE_TOKEN_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -767,7 +792,7 @@ HWTEST_F(HostIssueTokenRequestTest, ShouldCancelOnNewRequest_003, TestSize.Level
         TEMPLATE_ID, LOCK_STATE_AUTH_TYPE_VALUE, FWK_UNLOCK_MSG, COMPANION_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

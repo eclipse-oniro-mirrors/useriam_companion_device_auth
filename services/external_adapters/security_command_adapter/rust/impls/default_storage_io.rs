@@ -14,10 +14,10 @@
  */
 
 use crate::common::constants::ErrorCode;
-use crate::log_e;
+use crate::{log_e, log_i};
 use crate::traits::log_trace::RustFileId;
 use crate::traits::storage_io::StorageIo;
-use crate::{CString, String, Vec};
+use crate::{String, Vec};
 
 pub(crate) const FILE_ID: u16 = RustFileId::DefaultStorageIo as u16;
 
@@ -37,10 +37,37 @@ fn masked_file_name(name: &str) -> String {
 
 #[allow(unused_extern_crates)]
 extern crate std;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 const DEFAULT_FILE_HEAD: &str = "/data/service/el1/public/companiondeviceauth/";
+const FILE_TMP_SUFFIX: &str = ".tmp";
+const FILE_MODE_OWNER_READ_WRITE: u32 = 0o600;
+
+pub(crate) fn write_file_atomically(final_path: &str, data: &[u8]) -> io::Result<()> {
+    let tmp_path = format!("{}{}", final_path, FILE_TMP_SUFFIX);
+    let result = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(FILE_MODE_OWNER_READ_WRITE)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&tmp_path)
+        .and_then(|mut tmp_file| {
+            tmp_file.write_all(data)?;
+            tmp_file.sync_all()?;
+            fs::set_permissions(&tmp_path, fs::Permissions::from_mode(FILE_MODE_OWNER_READ_WRITE))?;
+            fs::rename(&tmp_path, final_path)
+        });
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    result
+}
 
 pub struct DefaultStorageIo;
 
@@ -60,7 +87,7 @@ impl StorageIo for DefaultStorageIo {
         match self.exists(file_name) {
             Ok(exists) => {
                 if !exists {
-                    log_e!("file does not exist: {}", masked_file_name(file_name));
+                    log_i!("file does not exist: {}", masked_file_name(file_name));
                     return Ok(Vec::new());
                 }
             },
@@ -80,36 +107,15 @@ impl StorageIo for DefaultStorageIo {
 
     fn write(&self, file_name: &str, data: &[u8]) -> Result<(), ErrorCode> {
         let final_path = format!("{}{}", DEFAULT_FILE_HEAD, file_name);
-        fs::write(&final_path, data).map_err(|e| {
+        write_file_atomically(&final_path, data).map_err(|e| {
             log_e!("failed to write file: {}, result: {:?}", masked_file_name(file_name), e);
             ErrorCode::GeneralError
-        })?;
-
-        #[cfg(unix)]
-        {
-            use libc::{chmod, S_IRUSR, S_IWUSR};
-            let c_path = CString::new(final_path.as_str()).map_err(|e| {
-                log_e!("failed to create CString: {}, result: {:?}", masked_file_name(file_name), e);
-                ErrorCode::GeneralError
-            })?;
-
-            unsafe {
-                // 0o600 = S_IRUSR | S_IWUSR (owner read/write)
-                let mode = S_IRUSR | S_IWUSR;
-                if chmod(c_path.as_ptr(), mode) != 0 {
-                    let err = std::io::Error::last_os_error();
-                    log_e!("failed to set file permissions: {}, result: {:?}", masked_file_name(file_name), err);
-                    return Err(ErrorCode::GeneralError);
-                }
-            }
-        }
-
-        Ok(())
+        })
     }
 
     fn delete(&self, file_name: &str) -> Result<(), ErrorCode> {
         if !self.exists(file_name)? {
-            log_e!("file is not exist: {}", masked_file_name(file_name));
+            log_i!("file does not exist: {}", masked_file_name(file_name));
             return Ok(());
         }
         let final_path = format!("{}{}", DEFAULT_FILE_HEAD, file_name);

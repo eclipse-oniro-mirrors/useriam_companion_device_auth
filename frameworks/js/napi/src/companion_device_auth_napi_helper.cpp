@@ -15,8 +15,6 @@
 
 #include "companion_device_auth_napi_helper.h"
 
-#include <cinttypes>
-
 #include "napi/native_api.h"
 #include "napi/native_common.h"
 #include "napi/native_node_api.h"
@@ -26,6 +24,7 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
+#include "binding_helper.h"
 #include "common_defines.h"
 #include "framework_defines.h"
 
@@ -35,7 +34,6 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
-
 JsRefHolder::JsRefHolderInner::~JsRefHolderInner()
 {
     if (!IsValid()) {
@@ -91,6 +89,23 @@ bool JsRefHolder::operator==(const JsRefHolder &other) const
         return false;
     }
     return *(this->holder_) == *(other.holder_);
+}
+
+napi_status CompanionDeviceAuthNapiHelper::PostToJsLoop(napi_env env, const std::function<void()> &task,
+    const char *taskName)
+{
+    ENSURE_OR_RETURN_VAL(task != nullptr, napi_invalid_arg);
+    ENSURE_OR_RETURN_VAL(taskName != nullptr, napi_invalid_arg);
+
+    uv_loop_s *loop = nullptr;
+    napi_status napiStatus = napi_get_uv_event_loop(env, &loop);
+    if (napiStatus != napi_ok || loop == nullptr) {
+        return napiStatus == napi_ok ? napi_generic_failure : napiStatus;
+    }
+    if (napi_send_event(env, task, napi_eprio_immediate, taskName) != napi_status::napi_ok) {
+        return napi_generic_failure;
+    }
+    return napi_ok;
 }
 
 napi_status CompanionDeviceAuthNapiHelper::GetUint8ArrayValue(napi_env env, napi_value value,
@@ -163,21 +178,6 @@ napi_status CompanionDeviceAuthNapiHelper::GetInt32Array(napi_env env, napi_valu
     return napi_ok;
 }
 
-napi_status CompanionDeviceAuthNapiHelper::CheckNapiType(napi_env env, napi_value value, napi_valuetype type)
-{
-    napi_valuetype valuetype;
-    napi_status result = napi_typeof(env, value, &valuetype);
-    if (result != napi_ok) {
-        IAM_LOGE("napi_typeof fail");
-        return result;
-    }
-    if (valuetype != type) {
-        IAM_LOGE("check valuetype fail");
-        return napi_generic_failure;
-    }
-    return napi_ok;
-}
-
 napi_status CompanionDeviceAuthNapiHelper::CallNapiFuncWithResult(napi_env env, napi_ref funcRef, size_t argc,
     const napi_value *argv, napi_value *result)
 {
@@ -222,7 +222,7 @@ napi_status CompanionDeviceAuthNapiHelper::SetDateProperty(napi_env env, napi_va
     return ret;
 }
 
-napi_status CompanionDeviceAuthNapiHelper::SetDeviceStatusProperty(napi_env env, napi_value obj, const char *name,
+napi_status CompanionDeviceAuthNapiHelper::SetDeviceStatusProperty(napi_env env, napi_value obj,
     const ClientDeviceStatus &deviceStatus)
 {
     napi_value deviceStatusValue = ConvertDeviceStatusToNapiValue(env, deviceStatus);
@@ -352,10 +352,13 @@ napi_value CompanionDeviceAuthNapiHelper::ConvertDeviceKeyToNapiValue(napi_env e
         return nullptr;
     }
 
-    status = SetInt32Property(env, deviceKeyValue, "deviceSubProfileId", deviceKey.deviceSubProfileId);
-    if (status != napi_ok) {
-        IAM_LOGE("SetInt32Property fail ret:%{public}d", status);
-        return nullptr;
+    std::optional<int32_t> deviceSubProfileId = ToOptionalSubProfileId(deviceKey.deviceSubProfileId);
+    if (deviceSubProfileId.has_value()) {
+        status = SetInt32Property(env, deviceKeyValue, "deviceSubProfileId", deviceSubProfileId.value());
+        if (status != napi_ok) {
+            IAM_LOGE("SetInt32Property fail ret:%{public}d", status);
+            return nullptr;
+        }
     }
 
     return deviceKeyValue;
@@ -385,10 +388,11 @@ napi_status CompanionDeviceAuthNapiHelper::SetStringPropertyUtf8(napi_env env, n
         IAM_LOGE("get string error");
         return napi_generic_failure;
     }
-    napi_valuetype valueType = napi_undefined;
-    NAPI_CALL_BASE(env, napi_typeof(env, jsValue, &valueType), napi_generic_failure);
-    napi_set_named_property(env, obj, name.c_str(), jsValue);
-    return napi_ok;
+    napi_status ret = napi_set_named_property(env, obj, name.c_str(), jsValue);
+    if (ret != napi_ok) {
+        IAM_LOGE("napi_set_named_property fail, ret:%{public}d", ret);
+    }
+    return ret;
 }
 
 napi_value CompanionDeviceAuthNapiHelper::ConvertTemplateStatusListToNapiValue(napi_env env,
@@ -508,7 +512,7 @@ napi_status CompanionDeviceAuthNapiHelper::ConvertNapiValueToDeviceKeys(napi_env
 napi_status CompanionDeviceAuthNapiHelper::ConvertNapiValueToDeviceKey(napi_env env, napi_value deviceKey,
     ClientDeviceKey &clientDeviceKey)
 {
-    napi_value deviceIdTypeValue = CompanionDeviceAuthNapiHelper::GetNamedProperty(env, deviceKey, "deviceIdType");
+    napi_value deviceIdTypeValue = GetNamedProperty(env, deviceKey, "deviceIdType");
     napi_status ret =
         CompanionDeviceAuthNapiHelper::GetInt32Value(env, deviceIdTypeValue, clientDeviceKey.deviceIdType);
     if (ret != napi_ok) {
@@ -516,24 +520,23 @@ napi_status CompanionDeviceAuthNapiHelper::ConvertNapiValueToDeviceKey(napi_env 
         return ret;
     }
 
-    napi_value deviceIdValue = CompanionDeviceAuthNapiHelper::GetNamedProperty(env, deviceKey, "deviceId");
-    std::string deviceId = CompanionDeviceAuthNapiHelper::GetStringFromValueUtf8(env, deviceIdValue);
+    napi_value deviceIdValue = GetNamedProperty(env, deviceKey, "deviceId");
+    std::string deviceId = GetStringFromValueUtf8(env, deviceIdValue);
     if (deviceId == "") {
         IAM_LOGE("get deviceId fail");
         return napi_generic_failure;
     }
     clientDeviceKey.deviceId = deviceId;
 
-    napi_value deviceUserIdValue = CompanionDeviceAuthNapiHelper::GetNamedProperty(env, deviceKey, "deviceUserId");
+    napi_value deviceUserIdValue = GetNamedProperty(env, deviceKey, "deviceUserId");
     ret = CompanionDeviceAuthNapiHelper::GetInt32Value(env, deviceUserIdValue, clientDeviceKey.deviceUserId);
     if (ret != napi_ok) {
         IAM_LOGE("get deviceUserId fail ret:%{public}d", ret);
     }
 
-    napi_value deviceSubProfileIdValue =
-        CompanionDeviceAuthNapiHelper::GetNamedProperty(env, deviceKey, "deviceSubProfileId");
+    napi_value deviceSubProfileIdValue = GetNamedProperty(env, deviceKey, "deviceSubProfileId");
     if (deviceSubProfileIdValue != nullptr) {
-        if (CompanionDeviceAuthNapiHelper::CheckNapiType(env, deviceSubProfileIdValue, napi_number) != napi_ok) {
+        if (CheckNapiType(env, deviceSubProfileIdValue, napi_number) != napi_ok) {
             IAM_LOGE("deviceSubProfileId is not a number");
             return napi_invalid_arg;
         }
@@ -661,24 +664,8 @@ napi_status CompanionDeviceAuthNapiHelper::SetInt32Property(napi_env env, napi_v
 napi_status CompanionDeviceAuthNapiHelper::CallVoidNapiFunc(napi_env env, napi_ref funcRef, size_t argc,
     const napi_value *argv)
 {
-    napi_value funcVal;
-    napi_status ret = napi_get_reference_value(env, funcRef, &funcVal);
-    if (ret != napi_ok) {
-        IAM_LOGE("napi_get_reference_value failed %{public}d", ret);
-        return ret;
-    }
-    napi_value undefined;
-    ret = napi_get_undefined(env, &undefined);
-    if (ret != napi_ok) {
-        IAM_LOGE("napi_get_undefined failed %{public}d", ret);
-        return ret;
-    }
     napi_value callResult;
-    ret = napi_call_function(env, undefined, funcVal, argc, argv, &callResult);
-    if (ret != napi_ok) {
-        IAM_LOGE("napi_call_function failed %{public}d", ret);
-    }
-    return ret;
+    return CallNapiFuncWithResult(env, funcRef, argc, argv, &callResult);
 }
 
 napi_status CompanionDeviceAuthNapiHelper::ConvertNapiUint8ArrayToUint64(napi_env env, napi_value value, uint64_t &out)
@@ -689,9 +676,9 @@ napi_status CompanionDeviceAuthNapiHelper::ConvertNapiUint8ArrayToUint64(napi_en
         IAM_LOGE("GetUint8ArrayValue fail, ret:%{public}d", status);
         return status;
     }
-    if (outArray.size() < sizeof(uint64_t)) {
-        IAM_LOGE("Invalid array size: %{public}zu, expected at least %{public}zu", outArray.size(), sizeof(uint64_t));
-        return napi_generic_failure;
+    if (outArray.size() != sizeof(uint64_t)) {
+        IAM_LOGE("Invalid array size: %{public}zu, expected %{public}zu", outArray.size(), sizeof(uint64_t));
+        return napi_invalid_arg;
     }
 
     if (memcpy_s(&out, sizeof(out), outArray.data(), sizeof(uint64_t)) != EOK) {
@@ -744,7 +731,8 @@ napi_value CompanionDeviceAuthNapiHelper::ConvertTemplateStatusToNapiValue(napi_
     for (size_t i = 0; i < UINT64_BYTE_SIZE; ++i) {
         result[i] = static_cast<uint8_t>((status.templateId >> (i * UINT64_BYTE_SIZE)) & UINT8_BYTE_MASK);
     }
-    napi_status ret2 = SetUint8ArrayProperty(env, templateStatusValue, "templateId", result);
+    napi_status ret2 =
+        CompanionDeviceAuthNapiHelper::SetUint8ArrayProperty(env, templateStatusValue, "templateId", result);
     ENSURE_OR_RETURN_VAL(ret2 == napi_ok, nullptr);
 
     napi_status ret3 = SetBoolProperty(env, templateStatusValue, "isConfirmed", status.isConfirmed);
@@ -758,10 +746,11 @@ napi_value CompanionDeviceAuthNapiHelper::ConvertTemplateStatusToNapiValue(napi_
     napi_status ret7 =
         SetBusinessIdsProperty(env, templateStatusValue, "enabledBusinessIds", status.enabledBusinessIds);
     ENSURE_OR_RETURN_VAL(ret7 == napi_ok, nullptr);
-    napi_status ret8 = SetDeviceStatusProperty(env, templateStatusValue, "deviceStatus", status.deviceStatus);
+    napi_status ret8 = SetDeviceStatusProperty(env, templateStatusValue, status.deviceStatus);
     ENSURE_OR_RETURN_VAL(ret8 == napi_ok, nullptr);
-    if (status.authTrustLevel.has_value()) {
-        napi_status ret9 = SetInt32Property(env, templateStatusValue, "authTrustLevel", status.authTrustLevel.value());
+    std::optional<int32_t> authTrustLevel = ToOptionalAtl(status.authTrustLevel);
+    if (authTrustLevel.has_value()) {
+        napi_status ret9 = SetInt32Property(env, templateStatusValue, "authTrustLevel", authTrustLevel.value());
         ENSURE_OR_RETURN_VAL(ret9 == napi_ok, nullptr);
     }
 
@@ -771,20 +760,10 @@ napi_value CompanionDeviceAuthNapiHelper::ConvertTemplateStatusToNapiValue(napi_
 napi_value CompanionDeviceAuthNapiHelper::GenerateBusinessError(napi_env env, int32_t error)
 {
     std::string msgStr = GetResultMsg(error);
+    error = MapResultToApiError(error);
     napi_value code;
     napi_value msg;
     napi_value businessError;
-    if (error == INVALID_BUSINESS_ID) {
-        error = FRAMEWORKS_INVALID_PARAMS;
-    } else if ((error == USER_ID_NOT_FOUND) || (error == NOT_ENROLLED)) {
-        error = FRAMEWORKS_NOT_FOUND;
-    } else if (error == CHECK_PERMISSION_FAILED) {
-        error = FRAMEWORKS_CHECK_PERMISSION_FAILED;
-    } else if (error == CHECK_SYSTEM_PERMISSION_FAILED) {
-        error = FRAMEWORKS_CHECK_SYSTEM_PERMISSION_FAILED;
-    } else {
-        error = FRAMEWORKS_GENERAL_ERROR;
-    }
     IAM_LOGI("GenerateBusinessError, errorCode: %{public}d, errmsg: %{public}s", error, msgStr.c_str());
     NAPI_CALL(env, napi_create_int32(env, error, &code));
     NAPI_CALL(env, napi_create_string_utf8(env, msgStr.c_str(), NAPI_AUTO_LENGTH, &msg));
@@ -816,6 +795,21 @@ void CompanionDeviceAuthNapiHelper::DeleteReference(napi_env env, napi_ref ref)
     if (ret != napi_ok) {
         IAM_LOGE("napi_delete_reference fail %{public}d", ret);
     }
+}
+
+napi_status CompanionDeviceAuthNapiHelper::CheckNapiType(napi_env env, napi_value value, napi_valuetype type)
+{
+    napi_valuetype valuetype;
+    napi_status result = napi_typeof(env, value, &valuetype);
+    if (result != napi_ok) {
+        IAM_LOGE("napi_typeof fail");
+        return result;
+    }
+    if (valuetype != type) {
+        IAM_LOGE("check valuetype fail");
+        return napi_generic_failure;
+    }
+    return napi_ok;
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

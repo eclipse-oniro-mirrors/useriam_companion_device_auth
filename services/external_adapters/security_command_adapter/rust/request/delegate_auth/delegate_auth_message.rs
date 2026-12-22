@@ -14,15 +14,15 @@
  */
 
 use crate::common::constants::ErrorCode;
-use crate::common::identifiers::TemplateId;
 use crate::traits::log_trace::RustFileId;
 use crate::traits::misc_manager::MiscManagerRegistry;
 use crate::utils::message_codec::MessageCodec;
 use crate::utils::message_codec::MessageSignParam;
-use crate::utils::{Attribute, AttributeKey};
-use crate::{log_e, p, Box, Vec};
+use crate::utils::AttributeKey;
+use crate::{log_e, p, Box};
 pub(crate) const FILE_ID: u16 = RustFileId::DelegateAuthMessage as u16;
 
+/// Framework message received from the UserIAM framework (auth schedule)
 #[derive(Debug, Clone, PartialEq)]
 pub struct FwkDelegateAuthRequest {
     pub schedule_id: u64,
@@ -40,33 +40,5 @@ impl FwkDelegateAuthRequest {
         let atl = attribute.get_i32(AttributeKey::AttrAuthTrustLevel).map_err(|e| p!(e))?;
 
         Ok(Box::new(FwkDelegateAuthRequest { schedule_id, atl }))
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FwkAuthReply {
-    pub schedule_id: u64,
-    pub template_id: TemplateId,
-    pub result_code: i32,
-    pub acl: i32,
-    pub pin_sub_type: u64,
-    pub remain_attempts: i32,
-    pub lock_duration: i32,
-}
-
-impl FwkAuthReply {
-    pub fn encode(&self) -> Result<Vec<u8>, ErrorCode> {
-        let mut attribute = Attribute::new();
-        attribute.set_u64(AttributeKey::AttrScheduleId, self.schedule_id);
-        attribute.set_i32(AttributeKey::AttrResultCode, self.result_code);
-        attribute.set_i32(AttributeKey::AttrCapabilityLevel, self.acl);
-        attribute.set_u64(AttributeKey::AttrTemplateId, self.template_id.0);
-        attribute.set_u64(AttributeKey::AttrPinSubType, self.pin_sub_type);
-        attribute.set_i32(AttributeKey::AttrRemainAttempts, self.remain_attempts);
-        attribute.set_i32(AttributeKey::AttrLockoutDuration, self.lock_duration);
-
-        let message_codec = MessageCodec::new(MessageSignParam::Executor);
-        let fwk_message = message_codec.serialize_attribute(&attribute).map_err(|e| p!(e))?;
-        Ok(fwk_message)
     }
 }

@@ -35,7 +35,7 @@ protected:
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
     int32_t companionUserId_ = 200;
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4, 5 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4, 5 };
 };
 
 HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthRequest_001, TestSize.Level0)
@@ -43,7 +43,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthRequest_001, TestSize.Level0
     MockGuard guard;
     TokenAuthRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeTokenAuthRequest(request, attributes);
@@ -58,7 +58,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthRequest_001, TestSize.Level0
     EXPECT_EQ(decodedRequest->hostDeviceKey.deviceId, request.hostDeviceKey.deviceId);
     EXPECT_EQ(decodedRequest->hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
     EXPECT_EQ(decodedRequest->companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decodedRequest->extraInfo, request.extraInfo);
+    EXPECT_EQ(decodedRequest->secMessage, request.secMessage);
     EXPECT_EQ(decodedRequest->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -101,7 +101,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthRequest_WithBindingSignature
     MockGuard guard;
     TokenAuthRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeTokenAuthRequest(request, attributes);
@@ -123,7 +123,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthRequest_WithBindingSignature
 HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_001, TestSize.Level0)
 {
     MockGuard guard;
-    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeTokenAuthReply(reply, attributes);
@@ -131,7 +131,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_001, TestSize.Level0)
     auto decodedReply = DecodeTokenAuthReply(attributes);
     EXPECT_TRUE(decodedReply.has_value());
     EXPECT_EQ(decodedReply->result, reply.result);
-    EXPECT_EQ(decodedReply->extraInfo, reply.extraInfo);
+    EXPECT_EQ(decodedReply->secMessage, reply.secMessage);
 }
 
 HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_002, TestSize.Level0)
@@ -156,7 +156,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_003, TestSize.Level0)
 HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_004, TestSize.Level0)
 {
     MockGuard guard;
-    TokenAuthReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = extraInfo_ };
+    TokenAuthReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeTokenAuthReply(reply, attributes);
@@ -164,7 +164,7 @@ HWTEST_F(TokenAuthMessageTest, EncodeDecodeTokenAuthReply_004, TestSize.Level0)
     auto decodedReply = DecodeTokenAuthReply(attributes);
     EXPECT_TRUE(decodedReply.has_value());
     EXPECT_EQ(decodedReply->result, reply.result);
-    EXPECT_TRUE(decodedReply->extraInfo.empty());
+    EXPECT_TRUE(decodedReply->secMessage.empty());
 }
 
 } // namespace

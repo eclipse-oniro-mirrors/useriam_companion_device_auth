@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::TimeKeeperTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::log_i;
@@ -29,5 +28,4 @@ fn dummy_time_keeper_test() {
     let dummy_time_keeper = DummyTimeKeeper;
     assert_eq!(dummy_time_keeper.get_system_time(), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_time_keeper.get_rtc_time(), Err(ErrorCode::GeneralError));
-    assert_eq!(dummy_time_keeper.get_ree_time(), Err(ErrorCode::GeneralError));
 }

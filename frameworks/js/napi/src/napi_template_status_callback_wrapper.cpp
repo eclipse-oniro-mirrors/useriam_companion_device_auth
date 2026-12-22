@@ -17,7 +17,7 @@
 
 #include "iam_logger.h"
 
-#include "cda_scope_guard.h"
+#include "binding_helper.h"
 #include "companion_device_auth_napi_helper.h"
 #include "template_status_callback_wrapper.h"
 
@@ -31,17 +31,11 @@ namespace {
 void DoCallback(const JsRefHolder &jsRefHolder, const std::vector<ClientTemplateStatus> &templateStatusList)
 {
     IAM_LOGI("start");
-    napi_handle_scope scope = nullptr;
-    napi_status status = napi_open_handle_scope(jsRefHolder.GetEnv(), &scope);
-    if (status != napi_ok) {
-        IAM_LOGE("napi_open_handle_scope fail");
+    NapiHandleScope handleScope(jsRefHolder.GetEnv());
+    if (!handleScope.IsValid()) {
+        IAM_LOGE("open handle scope fail");
         return;
     }
-    if (scope == nullptr) {
-        IAM_LOGE("scope is null");
-        return;
-    }
-    ScopeGuard scopeGuard([env = jsRefHolder.GetEnv(), scope]() { napi_close_handle_scope(env, scope); });
 
     napi_value templateStatusListValue =
         CompanionDeviceAuthNapiHelper::ConvertTemplateStatusListToNapiValue(jsRefHolder.GetEnv(), templateStatusList);
@@ -50,8 +44,8 @@ void DoCallback(const JsRefHolder &jsRefHolder, const std::vector<ClientTemplate
         return;
     }
 
-    status = CompanionDeviceAuthNapiHelper::CallVoidNapiFunc(jsRefHolder.GetEnv(), jsRefHolder.GetRef(), ARGS_ONE,
-        &templateStatusListValue);
+    napi_status status = CompanionDeviceAuthNapiHelper::CallVoidNapiFunc(jsRefHolder.GetEnv(), jsRefHolder.GetRef(),
+        ARGS_ONE, &templateStatusListValue);
     if (status != napi_ok) {
         IAM_LOGE("CallVoidNapiFunc fail");
         return;
@@ -64,21 +58,14 @@ template <>
 void TemplateStatusCallbackWrapper<JsRefHolder>::OnTemplateStatusChange(
     const std::vector<ClientTemplateStatus> templateStatusList)
 {
-    uv_loop_s *loop = nullptr;
-    napi_status napiStatus = napi_get_uv_event_loop(this->GetCallback().GetEnv(), &loop);
-    if (napiStatus != napi_ok || loop == nullptr) {
-        IAM_LOGE("napi_get_uv_event_loop fail");
-        return;
-    }
     auto task = [jsRefHolder = this->GetCallback(), templateStatusList]() {
         DoCallback(jsRefHolder, templateStatusList);
     };
-    // clang-format off
-    if (napi_send_event(this->GetCallback().GetEnv(), task, napi_eprio_immediate,
-        "TemplateStatusCallbackWrapper<JsRefHolder>::OnTemplateStatusChange") != napi_status::napi_ok) {
-        IAM_LOGE("napi_send_event: Failed to SendEvent");
+    napi_status status = CompanionDeviceAuthNapiHelper::PostToJsLoop(this->GetCallback().GetEnv(), task,
+        "TemplateStatusCallbackWrapper<JsRefHolder>::OnTemplateStatusChange");
+    if (status != napi_ok) {
+        IAM_LOGE("PostToJsLoop fail, ret:%{public}d", status);
     }
-    // clang-format on
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

@@ -37,7 +37,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 HostMixAuthRequest::HostMixAuthRequest(const HostMixAuthParams &params, FwkResultCallback &&requestCallback)
     : BaseRequest(RequestType::HOST_MIX_AUTH_REQUEST, params.scheduleId, DEFAULT_REQUEST_TIMEOUT_MS, "-"),
-      fwkMsg_(params.fwkMsg),
+      fwkMessage_(params.fwkMessage),
       hostUserKey_ { params.hostUserKey },
       templateIdList_(params.templateIdList),
       tokenId_(params.tokenId),
@@ -98,7 +98,6 @@ void HostMixAuthRequest::HandleDeviceSelectResult(const std::vector<DeviceKey> &
     desc_.SetTemplateIdList(filteredList);
     desc_.SetDeviceIdList(selectedDevices);
     eventCollector_.SetTemplateIdList(filteredList);
-    selectedDevices_ = selectedDevices;
     selectContext_ = selectContext;
     isDeviceSelected_ = true;
     StartAuthWithTemplateList(filteredList);
@@ -155,7 +154,7 @@ void HostMixAuthRequest::StartAuthWithTemplateList(const std::vector<TemplateId>
         }
         const DeviceKey &companionDeviceKey = companionStatus->companionDeviceStatus.deviceKey;
         AuthRequestParams authParams = { .scheduleId = GetScheduleId(),
-            .fwkMsg = fwkMsg_,
+            .fwkMessage = fwkMessage_,
             .hostUserKey = hostUserKey_,
             .templateId = templateId,
             .authIntent = authIntent_,
@@ -163,13 +162,13 @@ void HostMixAuthRequest::StartAuthWithTemplateList(const std::vector<TemplateId>
             .selectContext = selectContext_,
             .widgetAuthParam = widgetAuthParam_,
             .isDeviceSelected = isDeviceSelected_ };
-        auto hostSingleMixAuthRequest =
-            GetRequestFactory().CreateHostSingleMixAuthRequest(authParams, companionDeviceKey,
-                [weakSelf = weak_from_this(), templateId](ResultCode result, const std::vector<uint8_t> &extraInfo) {
-                    auto self = weakSelf.lock();
-                    ENSURE_OR_RETURN(self != nullptr);
-                    self->HandleAuthResult(templateId, result, extraInfo);
-                });
+        auto hostSingleMixAuthRequest = GetRequestFactory().CreateHostSingleMixAuthRequest(authParams,
+            companionDeviceKey,
+            [weakSelf = weak_from_this(), templateId](ResultCode result, const std::vector<uint8_t> &fwkResultMessage) {
+                auto self = weakSelf.lock();
+                ENSURE_OR_RETURN(self != nullptr);
+                self->HandleAuthResult(templateId, result, fwkResultMessage);
+            });
         if (hostSingleMixAuthRequest == nullptr) {
             IAM_LOGE("%{public}s factory returned nullptr for templateId:%{public}s", GetDescription(),
                 GET_MASKED_NUM_CSTR(templateId));
@@ -225,7 +224,7 @@ void HostMixAuthRequest::Start()
         return;
     }
 
-    bool selectorSet = GetMiscManager().GetDeviceDeviceSelectResult(tokenId_.value(), SelectPurpose::SELECT_AUTH_DEVICE,
+    bool selectorSet = GetMiscManager().GetDeviceSelectResult(tokenId_.value(), SelectPurpose::SELECT_AUTH_DEVICE,
         [weakSelf = weak_from_this()](const std::vector<DeviceKey> &selectedDevices,
             const std::optional<std::vector<uint8_t>> &selectContext) {
             auto self = weakSelf.lock();
@@ -281,7 +280,7 @@ bool HostMixAuthRequest::Cancel(ResultCode resultCode)
 }
 
 void HostMixAuthRequest::HandleAuthResult(TemplateId templateId, ResultCode result,
-    const std::vector<uint8_t> &extraInfo)
+    const std::vector<uint8_t> &fwkResultMessage)
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s templateId:%{public}s result:%{public}d", GetDescription(), GET_MASKED_NUM_CSTR(templateId),
@@ -319,7 +318,7 @@ void HostMixAuthRequest::HandleAuthResult(TemplateId templateId, ResultCode resu
         return;
     }
     eventCollector_.SetSuccessTemplateId(templateId);
-    CompleteWithSuccess(templateId, extraInfo);
+    CompleteWithSuccess(templateId, fwkResultMessage);
 }
 
 void HostMixAuthRequest::CancelInFlightSubRequests()
@@ -338,26 +337,15 @@ uint32_t HostMixAuthRequest::GetMaxConcurrency() const
     return 1; // Spec: max 1 concurrent HostMixAuthRequest
 }
 
-bool HostMixAuthRequest::ShouldCancelOnNewRequest([[maybe_unused]] const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostMixAuthRequest::ShouldCancelOnNewRequest([[maybe_unused]] const IRequest &newRequest) const
 {
     // Spec: HostMixAuthRequest does not preempt on new requests
     return false;
 }
 
-void HostMixAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo)
+void HostMixAuthRequest::InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)
 {
-    if (requestCallback_ == nullptr) {
-        IAM_LOGI("%{public}s callback already sent", GetDescription());
-        return;
-    }
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
-        [cb = std::move(requestCallback_), result, extra = extraInfo]() mutable {
-            if (cb) {
-                cb(result, extra);
-            }
-        });
-    requestCallback_ = nullptr;
+    BaseRequest::InvokeCallback(result, fwkResultMessage, requestCallback_);
 }
 
 void HostMixAuthRequest::CompleteWithError(ResultCode result)
@@ -368,11 +356,10 @@ void HostMixAuthRequest::CompleteWithError(ResultCode result)
     CancelInFlightSubRequests();
     IAM_LOGI("%{public}s complete with error: %{public}d", GetDescription(), result);
     InvokeCallback(result, {});
-    eventCollector_.Report(result);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
-void HostMixAuthRequest::CompleteWithSuccess(TemplateId templateId, const std::vector<uint8_t> &extraInfo)
+void HostMixAuthRequest::CompleteWithSuccess(TemplateId templateId, const std::vector<uint8_t> &fwkResultMessage)
 {
     if (!AcquireCompletion()) {
         return;
@@ -392,9 +379,8 @@ void HostMixAuthRequest::CompleteWithSuccess(TemplateId templateId, const std::v
     }
     GetEventBus().Publish(EventType::AUTH_SUCCESS, attributes.Serialize());
 
-    InvokeCallback(ResultCode::SUCCESS, extraInfo);
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    InvokeCallback(ResultCode::SUCCESS, fwkResultMessage);
+    ReportAndDestroy(ResultCode::SUCCESS);
 }
 
 void HostMixAuthRequest::Destroy()

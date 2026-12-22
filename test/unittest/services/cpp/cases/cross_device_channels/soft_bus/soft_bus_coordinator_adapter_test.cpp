@@ -585,7 +585,7 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, RegisterDisconnectRequestedCallback_003,
     auto subscription = adapter_->RegisterDisconnectRequestedCallback([](const std::string &) {});
     ASSERT_NE(subscription, nullptr);
 
-    subscription->Cancel();
+    subscription.reset();
     EXPECT_TRUE(adapter_->disconnectRequestedSubscribers_.empty());
 }
 

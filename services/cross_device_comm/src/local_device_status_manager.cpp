@@ -61,8 +61,8 @@ LocalDeviceStatusManager::LocalDeviceStatusManager(std::shared_ptr<ChannelManage
     profile_.companionProtocols = { ProtocolId::VERSION_1 };
 #endif
     profile_.companionSecureProtocolId = SecureProtocolId::INVALID;
-    profile_.hostCapabilities = deviceCapabilityInfo.hostLocalCapabilities;
-    profile_.companionCapabilities = deviceCapabilityInfo.companionLocalCapabilities;
+    profile_.hostCapabilities = deviceCapabilityInfo.hostCapabilities;
+    profile_.companionCapabilities = deviceCapabilityInfo.companionCapabilities;
     profile_.hostSupportedBusinessIds = deviceCapabilityInfo.hostSupportedBusinessIds;
     profile_.companionSupportedBusinessIds = deviceCapabilityInfo.companionSupportedBusinessIds;
     profile_.hostBindingRevokeTokenOnInactive = hostBindingRevokeTokenOnInactive;
@@ -96,7 +96,7 @@ bool LocalDeviceStatusManager::Initialize()
             }
         });
     ENSURE_OR_RETURN_VAL(unlockedActiveUserKeySubscription_ != nullptr, false);
-    auto unlockedActiveUser = GetUserKeyManager().GetUnlockedActiveUserkey();
+    auto unlockedActiveUser = GetUserKeyManager().GetUnlockedActiveUserKey();
     OnActiveUserKeyChanged(unlockedActiveUser);
 
     return true;
@@ -110,8 +110,10 @@ bool LocalDeviceStatusManager::IsAuthMaintainActive()
 std::unique_ptr<Subscription> LocalDeviceStatusManager::SubscribeIsAuthMaintainActive(
     OnAuthMaintainActiveChange &&callback)
 {
+    ENSURE_OR_RETURN_VAL(callback != nullptr, nullptr);
+
     SubscribeId subscriptionId = GetMiscManager().GetNextGlobalId();
-    statusSubscribers_[subscriptionId] = callback;
+    statusSubscribers_[subscriptionId] = std::move(callback);
 
     IAM_LOGD("auth maintain active subscription added: 0x%{public}016" PRIX64 "", subscriptionId);
 
@@ -148,7 +150,7 @@ std::optional<DeviceKey> LocalDeviceStatusManager::GetLocalDeviceKey(ChannelId c
     DeviceKey deviceKey {};
     deviceKey.idType = physicalKey.idType;
     deviceKey.deviceId = physicalKey.deviceId;
-    auto unlockedActiveUser = GetUserKeyManager().GetUnlockedActiveUserkey();
+    auto unlockedActiveUser = GetUserKeyManager().GetUnlockedActiveUserKey();
     deviceKey.deviceUserId = unlockedActiveUser.userId;
     deviceKey.deviceSubProfileId = unlockedActiveUser.subProfileId;
 
@@ -180,7 +182,7 @@ void LocalDeviceStatusManager::Unsubscribe(SubscribeId subscriptionId)
 
 void LocalDeviceStatusManager::NotifyStatusChange()
 {
-    std::vector<std::function<void(bool)>> callbacks;
+    std::vector<OnAuthMaintainActiveChange> callbacks;
     callbacks.reserve(statusSubscribers_.size());
     for (const auto &pair : statusSubscribers_) {
         callbacks.emplace_back(pair.second);

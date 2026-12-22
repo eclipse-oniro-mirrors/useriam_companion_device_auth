@@ -98,12 +98,12 @@ static void FuzzSetEsl(InteractionEventCollector &collector, FuzzedDataProvider 
 
 static void FuzzSetProtocolIdList(InteractionEventCollector &collector, FuzzedDataProvider &fuzzData)
 {
-    collector.SetProtocolIdList(GenerateFuzzVector<uint16_t>(fuzzData, FUZZ_MAX_PROTOCOLS_COUNT));
+    collector.SetHostProtocolIdList(GenerateFuzzVector<uint16_t>(fuzzData, FUZZ_MAX_PROTOCOLS_COUNT));
 }
 
 static void FuzzSetCapabilityList(InteractionEventCollector &collector, FuzzedDataProvider &fuzzData)
 {
-    collector.SetCapabilityList(GenerateFuzzVector<uint16_t>(fuzzData, FUZZ_MAX_CAPABILITIES_COUNT));
+    collector.SetHostCapabilityList(GenerateFuzzVector<uint16_t>(fuzzData, FUZZ_MAX_CAPABILITIES_COUNT));
 }
 
 static void FuzzSetPeerSupportedProtocolIdList(InteractionEventCollector &collector, FuzzedDataProvider &fuzzData)

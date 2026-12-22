@@ -82,7 +82,6 @@ void HostRemoveHostBindingRequest::SendRemoveHostBindingRequest()
     RemoveHostBindingRequest requestMsg = {
         .hostDeviceKey = hostDeviceKey,
         .companionUserKey = UserKey { peerDeviceKey->deviceUserId, peerDeviceKey->deviceSubProfileId },
-        .extraInfo = {},
     };
     Attributes request = {};
     EncodeRemoveHostBindingRequest(requestMsg, request);
@@ -128,28 +127,28 @@ std::weak_ptr<OutboundRequest> HostRemoveHostBindingRequest::GetWeakPtr()
 
 void HostRemoveHostBindingRequest::CompleteWithError(ResultCode result)
 {
-    if (!AcquireCompletion()) {
-        return;
-    }
-    IAM_LOGI("%{public}s complete with error: %{public}d", GetDescription(), result);
-    if (templateId_.has_value()) {
-        GetCompanionManager().HandleRemoveHostBindingComplete(*templateId_);
-    }
-    eventCollector_.Report(result);
-    Destroy();
+    Complete(result);
 }
 
 void HostRemoveHostBindingRequest::CompleteWithSuccess()
 {
+    Complete(ResultCode::SUCCESS);
+}
+
+void HostRemoveHostBindingRequest::Complete(ResultCode result)
+{
     if (!AcquireCompletion()) {
         return;
     }
-    IAM_LOGI("%{public}s complete with success", GetDescription());
+    if (result == ResultCode::SUCCESS) {
+        IAM_LOGI("%{public}s complete with success", GetDescription());
+    } else {
+        IAM_LOGI("%{public}s complete with error: %{public}d", GetDescription(), result);
+    }
     if (templateId_.has_value()) {
         GetCompanionManager().HandleRemoveHostBindingComplete(*templateId_);
     }
-    eventCollector_.Report(ResultCode::SUCCESS);
-    Destroy();
+    ReportAndDestroy(result);
 }
 
 uint32_t HostRemoveHostBindingRequest::GetMaxConcurrency() const
@@ -157,13 +156,17 @@ uint32_t HostRemoveHostBindingRequest::GetMaxConcurrency() const
     return 10; // Spec: max 10 concurrent HostRemoveHostBindingRequest
 }
 
-bool HostRemoveHostBindingRequest::ShouldCancelOnNewRequest(const IRequest &newRequest,
-    [[maybe_unused]] uint32_t subsequentSameTypeCount) const
+bool HostRemoveHostBindingRequest::ShouldCancelOnNewRequest(const IRequest &newRequest) const
 {
-    // Spec: new HostRemoveHostBindingRequest preempts existing one
+    // Spec: new HostRemoveHostBindingRequest to same device preempts existing one
     if (newRequest.GetRequestType() == RequestType::HOST_REMOVE_HOST_BINDING_REQUEST) {
-        IAM_LOGI("%{public}s: preempted by new HostRemoveHostBinding", GetDescription());
-        return true;
+        auto currentPeerDevice = GetPeerDeviceKey();
+        auto newPeerDevice = newRequest.GetPeerDeviceKey();
+        if (currentPeerDevice.has_value() && newPeerDevice.has_value() &&
+            currentPeerDevice.value() == newPeerDevice.value()) {
+            IAM_LOGI("%{public}s: preempted by new HostRemoveHostBinding to same device", GetDescription());
+            return true;
+        }
     }
 
     return false;

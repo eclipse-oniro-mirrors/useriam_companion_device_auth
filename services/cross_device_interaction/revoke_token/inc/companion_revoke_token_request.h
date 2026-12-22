@@ -33,7 +33,7 @@ public:
     ~CompanionRevokeTokenRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     void OnConnected() override;
@@ -45,6 +45,7 @@ private:
     void SendRevokeTokenRequest();
     void HandleRevokeTokenReply(const Attributes &message);
 
+    void Complete(ResultCode result);
     void CompleteWithSuccess();
 
     UserKey companionUserKey_;

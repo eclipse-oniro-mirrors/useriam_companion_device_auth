@@ -16,8 +16,6 @@
 #ifndef IPC_TEMPLATE_STATUS_CALLBACK_SERVICE_H
 #define IPC_TEMPLATE_STATUS_CALLBACK_SERVICE_H
 
-#include <mutex>
-
 #include "companion_device_auth_types.h"
 #include "ipc_template_status_callback_stub.h"
 #include "itemplate_status_callback.h"
@@ -35,11 +33,11 @@ public:
     int32_t CallbackEnter([[maybe_unused]] uint32_t code) override;
     int32_t CallbackExit([[maybe_unused]] uint32_t code, [[maybe_unused]] int32_t result) override;
 
-    int32_t GetUserId();
+    int32_t GetLocalUserId();
     std::shared_ptr<ITemplateStatusCallback> GetCallback();
 
 private:
-    int32_t userId_ { -1 };
+    int32_t localUserId_ { -1 };
     std::shared_ptr<ITemplateStatusCallback> callback_ { nullptr };
 };
 } // namespace CompanionDeviceAuth

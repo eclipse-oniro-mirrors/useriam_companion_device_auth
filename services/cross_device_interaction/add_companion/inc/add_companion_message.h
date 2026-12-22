@@ -29,25 +29,25 @@ namespace CompanionDeviceAuth {
 struct InitKeyNegotiationRequest {
     DeviceKey hostDeviceKey {};
     ProtocolId selectedProtocolId { ProtocolId::VERSION_1 };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Companion -> Host
 struct InitKeyNegotiationReply {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Host -> Companion
 struct BeginAddHostBindingRequest {
     UserKey companionUserKey;
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Companion -> Host
 struct BeginAddHostBindingReply {
     ResultCode result { ResultCode::GENERAL_ERROR };
-    std::vector<uint8_t> extraInfo;
+    std::vector<uint8_t> secMessage;
 };
 
 // Host -> Companion
@@ -56,7 +56,7 @@ struct EndAddHostBindingRequest {
     UserKey companionUserKey;
     ResultCode result { ResultCode::GENERAL_ERROR };
     std::vector<uint8_t>
-        extraInfo; // Contains encrypted token data when binding is successful (Challenge + Token + ATL)
+        secMessage; // Contains encrypted token data when binding is successful (Challenge + Token + ATL)
 };
 
 // Companion -> Host

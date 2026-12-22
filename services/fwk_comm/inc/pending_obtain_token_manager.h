@@ -31,7 +31,7 @@ namespace CompanionDeviceAuth {
 
 struct PendingObtainEntry {
     uint32_t lockStateAuthTypeValue { 0 };
-    std::vector<uint8_t> fwkUnlockMsg;
+    std::vector<uint8_t> fwkUnlockMessage;
 };
 
 class PendingObtainTokenManager : public NoCopyable, public std::enable_shared_from_this<PendingObtainTokenManager> {
@@ -39,7 +39,7 @@ public:
     PendingObtainTokenManager() = default;
     ~PendingObtainTokenManager() = default;
 
-    void Defer(int32_t userId, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg);
+    void Defer(int32_t userId, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage);
     void CancelByUserId(int32_t userId);
 
 private:

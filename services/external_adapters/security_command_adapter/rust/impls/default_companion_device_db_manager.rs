@@ -37,30 +37,30 @@ pub const COMPANION_DEVICE_PROCESSOR_INFO: &str = "companion_device_processor_in
 pub const COMPANION_DEVICE_SK: &str = "companion_device_sk";
 pub const COMPANION_DEVICE_SIGN_PRI_KEY: &str = "companion_device_sign_pri_key";
 
-const MAX_DEVICE_NUM: usize = 1;
+const MAX_COMPANION_NUM: usize = 1;
 const MAX_TOKEN_NUM: usize = 1;
 const MAX_CAPABILITY_NUM: usize = 64;
 const MAX_BUSINESS_ID_NUM: usize = 64;
 
 pub struct DefaultCompanionDeviceDbManager {
-    pub companion_device_infos: Vec<CompanionDevice>,
-    pub companion_token_infos: Vec<CompanionDeviceToken>,
+    pub companion_devices: Vec<CompanionDevice>,
+    pub companion_tokens: Vec<CompanionDeviceToken>,
 }
 
 impl DefaultCompanionDeviceDbManager {
     pub fn new() -> Self {
         DefaultCompanionDeviceDbManager {
-            companion_device_infos: Vec::with_capacity(MAX_DEVICE_NUM),
-            companion_token_infos: Vec::with_capacity(MAX_TOKEN_NUM),
+            companion_devices: Vec::with_capacity(MAX_COMPANION_NUM),
+            companion_tokens: Vec::with_capacity(MAX_TOKEN_NUM),
         }
     }
 
-    fn get_device_index_by_template_id(&self, template_id: TemplateId) -> Option<usize> {
-        self.companion_device_infos.iter().position(|device_info| template_id == device_info.template_id)
+    fn get_index_by_template_id(&self, template_id: TemplateId) -> Option<usize> {
+        self.companion_devices.iter().position(|companion_device| template_id == companion_device.template_id)
     }
 
-    fn get_token_index_by_template_info(&self, template_id: TemplateId, processor_type: ProcessorType) -> Option<usize> {
-        self.companion_token_infos
+    fn get_token_index(&self, template_id: TemplateId, processor_type: ProcessorType) -> Option<usize> {
+        self.companion_tokens
             .iter()
             .position(|token| token.template_id == template_id && token.processor_type == processor_type)
     }
@@ -93,40 +93,40 @@ impl DefaultCompanionDeviceDbManager {
         }
     }
 
-    fn serialize_device_db(&self, parcel: &mut Parcel) {
+    fn serialize_db(&self, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
-        parcel.write_u32(self.companion_device_infos.len() as u32);
+        parcel.write_u32(self.companion_devices.len() as u32);
 
-        for companion_device_info in &self.companion_device_infos {
-            parcel.write_u64(companion_device_info.template_id.0);
-            parcel.write_string(&companion_device_info.device_key.device_id);
-            parcel.write_i32(companion_device_info.device_key.device_id_type);
-            parcel.write_i32(companion_device_info.device_key.user_id);
-            parcel.write_i32(companion_device_info.device_key.sub_profile_id);
-            parcel.write_i32(companion_device_info.user_info.user_key.user_id);
-            parcel.write_i32(companion_device_info.user_info.user_type);
-            parcel.write_i32(companion_device_info.user_info.user_key.sub_profile_id);
-            parcel.write_u64(companion_device_info.added_time);
-            parcel.write_u32(companion_device_info.is_valid as u32);
-            parcel.write_i32(companion_device_info.enrolled_capability_list.len() as i32);
-            for &capability in &companion_device_info.enrolled_capability_list {
+        for companion_device in &self.companion_devices {
+            parcel.write_u64(companion_device.template_id.0);
+            parcel.write_string(&companion_device.device_key.device_id);
+            parcel.write_i32(companion_device.device_key.device_id_type);
+            parcel.write_i32(companion_device.device_key.user_id);
+            parcel.write_i32(companion_device.device_key.sub_profile_id);
+            parcel.write_i32(companion_device.user_info.user_key.user_id);
+            parcel.write_i32(companion_device.user_info.user_type);
+            parcel.write_i32(companion_device.user_info.user_key.sub_profile_id);
+            parcel.write_u64(companion_device.added_time);
+            parcel.write_u32(companion_device.is_valid as u32);
+            parcel.write_i32(companion_device.enrolled_capability_list.len() as i32);
+            for &capability in &companion_device.enrolled_capability_list {
                 parcel.write_u16(capability);
             }
-            parcel.write_u16(companion_device_info.enrolled_protocol_id);
-            parcel.write_u16(companion_device_info.secure_protocol_id);
+            parcel.write_u16(companion_device.enrolled_protocol_id);
+            parcel.write_u16(companion_device.secure_protocol_id);
         }
     }
 
-    fn deserialize_device_db(&mut self, parcel: &mut Parcel) -> Result<(), ErrorCode> {
+    fn deserialize_db(&mut self, parcel: &mut Parcel) -> Result<(), ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
             return Err(ErrorCode::GeneralError);
         }
-        self.companion_device_infos.clear();
+        self.companion_devices.clear();
 
         let count = parcel.read_u32().map_err(|e| p!(e))? as usize;
-        if count > MAX_DEVICE_NUM {
+        if count > MAX_COMPANION_NUM {
             log_e!("count is error, count:{}", count);
             return Err(ErrorCode::GeneralError);
         }
@@ -156,7 +156,7 @@ impl DefaultCompanionDeviceDbManager {
             let enrolled_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
             let secure_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
 
-            let companion_device_info = CompanionDevice {
+            let companion_device = CompanionDevice {
                 template_id,
                 device_key: DeviceKey { device_id, device_id_type, user_id, sub_profile_id },
                 user_info: UserInfo {
@@ -173,31 +173,31 @@ impl DefaultCompanionDeviceDbManager {
                 secure_protocol_id,
             };
 
-            self.companion_device_infos.push(companion_device_info);
+            self.companion_devices.push(companion_device);
         }
 
         Ok(())
     }
 
-    fn serialize_device_profile(base_info: &CompanionDeviceProfile, parcel: &mut Parcel) {
+    fn serialize_profile(profile: &CompanionDeviceProfile, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
-        parcel.write_string(&base_info.device_model_info);
-        parcel.write_string(&base_info.device_name);
-        parcel.write_string(&base_info.device_user_name);
-        parcel.write_i32(base_info.business_ids.len() as i32);
-        for &business_id in &base_info.business_ids {
+        parcel.write_string(&profile.device_model_info);
+        parcel.write_string(&profile.device_name);
+        parcel.write_string(&profile.device_user_name);
+        parcel.write_i32(profile.enabled_business_ids.len() as i32);
+        for &business_id in &profile.enabled_business_ids {
             parcel.write_i32(business_id);
         }
-        parcel.write_i32(base_info.device_type);
-        parcel.write_i32(base_info.supported_business_ids.len() as i32);
-        for &supported_business_id in &base_info.supported_business_ids {
+        parcel.write_i32(profile.device_type);
+        parcel.write_i32(profile.supported_business_ids.len() as i32);
+        for &supported_business_id in &profile.supported_business_ids {
             parcel.write_i32(supported_business_id);
         }
-        parcel.write_string(&base_info.device_sub_profile_name);
-        parcel.write_string(&base_info.icon_file_name);
+        parcel.write_string(&profile.device_sub_profile_name);
+        parcel.write_string(&profile.icon_file_name);
     }
 
-    fn deserialize_device_profile(parcel: &mut Parcel) -> Result<CompanionDeviceProfile, ErrorCode> {
+    fn deserialize_profile(parcel: &mut Parcel) -> Result<CompanionDeviceProfile, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -207,16 +207,16 @@ impl DefaultCompanionDeviceDbManager {
         let device_model_info = parcel.read_string().map_err(|e| p!(e))?;
         let device_name = parcel.read_string().map_err(|e| p!(e))?;
         let device_user_name = parcel.read_string().map_err(|e| p!(e))?;
-        let business_ids_len_raw = parcel.read_i32().map_err(|e| p!(e))?;
-        if business_ids_len_raw < 0 || business_ids_len_raw as usize > MAX_BUSINESS_ID_NUM {
-            log_e!("business_ids_len is invalid: {}", business_ids_len_raw);
+        let enabled_business_ids_len_raw = parcel.read_i32().map_err(|e| p!(e))?;
+        if enabled_business_ids_len_raw < 0 || enabled_business_ids_len_raw as usize > MAX_BUSINESS_ID_NUM {
+            log_e!("enabled_business_ids_len is invalid: {}", enabled_business_ids_len_raw);
             return Err(ErrorCode::BadParam);
         }
-        let business_ids_len = business_ids_len_raw as usize;
-        let mut business_ids = Vec::with_capacity(business_ids_len);
-        for _ in 0..business_ids_len {
+        let enabled_business_ids_len = enabled_business_ids_len_raw as usize;
+        let mut enabled_business_ids = Vec::with_capacity(enabled_business_ids_len);
+        for _ in 0..enabled_business_ids_len {
             let business_id = parcel.read_i32().map_err(|e| p!(e))?;
-            business_ids.push(business_id);
+            enabled_business_ids.push(business_id);
         }
 
         let device_type = parcel.read_i32().map_err(|e| p!(e))?;
@@ -240,7 +240,7 @@ impl DefaultCompanionDeviceDbManager {
             device_model_info,
             device_name,
             device_user_name,
-            business_ids,
+            enabled_business_ids,
             device_type,
             supported_business_ids,
             device_sub_profile_name,
@@ -248,7 +248,7 @@ impl DefaultCompanionDeviceDbManager {
         })
     }
 
-    fn serialize_device_processor_info(processor_infos: &[ProcessorInfo], parcel: &mut Parcel) {
+    fn serialize_processor_info(processor_infos: &[ProcessorInfo], parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_u32(processor_infos.len() as u32);
         for processor_info in processor_infos {
@@ -258,7 +258,7 @@ impl DefaultCompanionDeviceDbManager {
         }
     }
 
-    fn deserialize_device_processor_info(parcel: &mut Parcel) -> Result<Vec<ProcessorInfo>, ErrorCode> {
+    fn deserialize_processor_info(parcel: &mut Parcel) -> Result<Vec<ProcessorInfo>, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -272,13 +272,13 @@ impl DefaultCompanionDeviceDbManager {
 
         let mut processor_infos: Vec<ProcessorInfo> = Vec::with_capacity(count);
         for _ in 0..count {
-            let device_type_value = parcel.read_i32().map_err(|e| p!(e))?;
+            let processor_type_value = parcel.read_i32().map_err(|e| p!(e))?;
             let esl_value = parcel.read_i32().map_err(|e| p!(e))?;
             let track_ability_level_value = parcel.read_i32().map_err(|e| p!(e))?;
-            let device_type = ProcessorType::try_from(device_type_value).map_err(|e| p!(e))?;
+            let processor_type = ProcessorType::try_from(processor_type_value).map_err(|e| p!(e))?;
             let track_ability_level = TrackAbilityLevel::try_from(track_ability_level_value).map_err(|e| p!(e))?;
             let esl = ExecutorSecurityLevel::try_from(esl_value).map_err(|e| p!(e))?;
-            let processor_info = ProcessorInfo { processor_type: device_type, esl, track_ability_level };
+            let processor_info = ProcessorInfo { processor_type, esl, track_ability_level };
 
             processor_infos.push(processor_info);
         }
@@ -286,7 +286,7 @@ impl DefaultCompanionDeviceDbManager {
         Ok(processor_infos)
     }
 
-    fn serialize_device_sk(sk_infos: &[CompanionDeviceSk], parcel: &mut Parcel) {
+    fn serialize_sk(sk_infos: &[CompanionDeviceSk], parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_u32(sk_infos.len() as u32);
 
@@ -299,7 +299,7 @@ impl DefaultCompanionDeviceDbManager {
         }
     }
 
-    fn deserialize_device_sk(parcel: &mut Parcel) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
+    fn deserialize_sk(parcel: &mut Parcel) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -314,8 +314,8 @@ impl DefaultCompanionDeviceDbManager {
         let mut sk_infos: Vec<CompanionDeviceSk> = Vec::with_capacity(count);
 
         for _ in 0..count {
-            let device_type_value = parcel.read_i32().map_err(|e| p!(e))?;
-            let device_type = ProcessorType::try_from(device_type_value).map_err(|e| p!(e))?;
+            let processor_type_value = parcel.read_i32().map_err(|e| p!(e))?;
+            let processor_type = ProcessorType::try_from(processor_type_value).map_err(|e| p!(e))?;
             let kdf_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
             let aead_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
             let mac_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
@@ -323,52 +323,52 @@ impl DefaultCompanionDeviceDbManager {
             parcel.read_bytes(sk.as_mut_slice()).map_err(|e| p!(e))?;
 
             let sk_info =
-                CompanionDeviceSk { processor_type: device_type, kdf_algorithm, aead_algorithm, mac_algorithm, sk };
+                CompanionDeviceSk { processor_type, kdf_algorithm, aead_algorithm, mac_algorithm, sk };
             sk_infos.push(sk_info);
         }
 
         Ok(sk_infos)
     }
 
-    fn write_device_db(&self) -> Result<(), ErrorCode> {
-        log_i!("write_device_db start");
+    fn write_db(&self) -> Result<(), ErrorCode> {
+        log_i!("write_db start");
         let mut parcel = Parcel::new();
-        self.serialize_device_db(&mut parcel);
+        self.serialize_db(&mut parcel);
         StorageIoRegistry::get().write(COMPANION_DEVICE_DB, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn write_device_extra_file(
+    fn write_extra_file(
         &self,
         template_id: TemplateId,
-        base_info: &CompanionDeviceProfile,
+        profile: &CompanionDeviceProfile,
         processor_info: &[ProcessorInfo],
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
-        self.write_device_profile(template_id, base_info)?;
-        self.write_device_processor_info(template_id, processor_info)?;
-        self.write_device_sk(template_id, sk_info)?;
+        self.write_profile(template_id, profile)?;
+        self.write_processor_info(template_id, processor_info)?;
+        self.write_sk(template_id, sk_info)?;
         if let Some(binding_signature_key) = binding_signature_key {
-            self.write_device_binding_signature_key(template_id, binding_signature_key)?;
+            self.write_binding_signature_key(template_id, binding_signature_key)?;
         }
         Ok(())
     }
 
-    fn remove_device_extra_file(&self, template_id: TemplateId) {
-        let _ = self.delete_device_profile(template_id);
-        let _ = self.delete_device_processor_info(template_id);
-        let _ = self.delete_device_sk(template_id);
-        let _ = self.delete_device_binding_signature_key(template_id);
+    fn delete_extra_file(&self, template_id: TemplateId) {
+        let _ = self.delete_profile(template_id);
+        let _ = self.delete_processor_info(template_id);
+        let _ = self.delete_sk(template_id);
+        let _ = self.delete_binding_signature_key(template_id);
     }
 
-    fn serialize_device_binding_signature_key(binding_signature_key: &CompanionDeviceSignPriKey, parcel: &mut Parcel) {
+    fn serialize_binding_signature_key(binding_signature_key: &CompanionDeviceSignPriKey, parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
         parcel.write_u16(binding_signature_key.alg_id);
         parcel.write_bytes(&binding_signature_key.pri_key);
     }
 
-    fn deserialize_device_binding_signature_key(parcel: &mut Parcel) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
+    fn deserialize_binding_signature_key(parcel: &mut Parcel) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
@@ -383,16 +383,16 @@ impl DefaultCompanionDeviceDbManager {
 }
 
 impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
-    fn add_device(
+    fn add(
         &mut self,
-        device_info: &CompanionDevice,
-        base_info: &CompanionDeviceProfile,
+        companion_device: &CompanionDevice,
+        profile: &CompanionDeviceProfile,
         processor_info: &[ProcessorInfo],
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
-        log_i!("add_device start");
-        if device_info.device_key.device_id.is_empty() {
+        log_i!("add start");
+        if companion_device.device_key.device_id.is_empty() {
             log_e!("Invalid device ID");
             return Err(ErrorCode::BadParam);
         }
@@ -406,87 +406,88 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
             return Err(ErrorCode::BadParam);
         }
 
-        if self.companion_device_infos.len() >= MAX_DEVICE_NUM {
+        if self.companion_devices.len() >= MAX_COMPANION_NUM {
             log_e!("device limit reached");
             return Err(ErrorCode::ExceedLimit);
         }
 
-        if self.get_device_index_by_template_id(device_info.template_id).is_some() {
+        if self.get_index_by_template_id(companion_device.template_id).is_some() {
             log_e!("template id already exists");
             return Err(ErrorCode::BadParam);
         }
 
         if let Err(err) =
-            self.write_device_extra_file(device_info.template_id, base_info, processor_info, sk_info, binding_signature_key)
+            self.write_extra_file(companion_device.template_id, profile, processor_info, sk_info, binding_signature_key)
         {
             log_e!("write device extra file fail:{:?}", err);
-            self.remove_device_extra_file(device_info.template_id);
+            self.delete_extra_file(companion_device.template_id);
             return Err(err);
         }
 
-        self.companion_device_infos.push(device_info.clone());
-        let result = self.write_device_db();
+        self.companion_devices.push(companion_device.clone());
+        let result = self.write_db();
         if result.is_ok() {
-            log_i!("Device added successfully, template_id: {}", device_info.template_id);
+            log_i!("Device added successfully, template_id: {}", companion_device.template_id);
             return result;
         }
-        log_e!("write_device_db fail");
-        if let Some(index) = self.companion_device_infos.iter().position(|d| d.template_id == device_info.template_id) {
-            self.companion_device_infos.remove(index);
+        log_e!("write_db fail");
+        self.delete_extra_file(companion_device.template_id);
+        if let Some(index) = self.companion_devices.iter().position(|d| d.template_id == companion_device.template_id) {
+            self.companion_devices.remove(index);
         }
         result
     }
 
-    fn get_device(&self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
-        log_i!("get_device start");
-        self.get_device_index_by_template_id(template_id)
-            .map(|index| self.companion_device_infos[index].clone())
+    fn get(&self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
+        log_i!("get start");
+        self.get_index_by_template_id(template_id)
+            .map(|index| self.companion_devices[index].clone())
             .ok_or_else(|| {
                 log_e!("No device matching filter found");
                 ErrorCode::NotFound
             })
     }
 
-    fn get_device_list(&self, filter: CompanionDeviceFilter) -> Vec<CompanionDevice> {
-        log_i!("get_device_list start");
-        self.companion_device_infos.iter().filter(|device_info| filter(device_info)).cloned().collect()
+    fn get_list(&self, filter: CompanionDeviceFilter) -> Vec<CompanionDevice> {
+        log_i!("get_list start");
+        self.companion_devices.iter().filter(|companion_device| filter(companion_device)).cloned().collect()
     }
 
-    fn remove_device(&mut self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
-        log_i!("remove_device start");
-        let device_info = self
-            .get_device_index_by_template_id(template_id)
+    fn remove(&mut self, template_id: TemplateId) -> Result<CompanionDevice, ErrorCode> {
+        log_i!("remove start");
+        let companion_device = self
+            .get_index_by_template_id(template_id)
             .map(|index| {
-                let device = self.companion_device_infos.remove(index);
-                log_i!("Device removed successfully, template_id: {}", device.template_id);
-                device
+                let companion_device = self.companion_devices.remove(index);
+                log_i!("Device removed successfully, template_id: {}", companion_device.template_id);
+                companion_device
             })
             .ok_or_else(|| {
                 log_e!("No device matching filter found for remove");
                 ErrorCode::NotFound
             })?;
-        if let Err(err) = self.write_device_db() {
-            log_e!("write_device_db_with_fail_rollback fail:{:?}", err);
-            self.companion_device_infos.push(device_info);
+        if let Err(err) = self.write_db() {
+            log_e!("write_db_with_fail_rollback fail:{:?}", err);
+            self.companion_devices.push(companion_device);
             return Err(err);
         }
-        self.remove_device_extra_file(device_info.template_id);
-        self.companion_token_infos.retain(|token| token.template_id != device_info.template_id);
-        Ok(device_info)
+        self.delete_extra_file(companion_device.template_id);
+        self.companion_tokens.retain(|token| token.template_id != companion_device.template_id);
+        Ok(companion_device)
     }
 
-    fn update_device(&mut self, device_info: &CompanionDevice) -> Result<(), ErrorCode> {
-        log_i!("update_device start");
-        let index = self.get_device_index_by_template_id(device_info.template_id).ok_or_else(|| {
+    fn update(&mut self, companion_device: &CompanionDevice) -> Result<(), ErrorCode> {
+        log_i!("update start");
+        let index = self.get_index_by_template_id(companion_device.template_id).ok_or_else(|| {
             log_e!("No template id matching");
             ErrorCode::NotFound
         })?;
 
-        let device_info_old = self.companion_device_infos[index].clone();
-        self.companion_device_infos[index] = device_info.clone();
-        if let Err(err) = self.write_device_db() {
-            log_e!("write_device_db fail:{:?}", err);
-            self.companion_device_infos[index] = device_info_old;
+        let companion_device_old = self.companion_devices[index].clone();
+        self.companion_devices[index] = companion_device.clone();
+        if let Err(err) = self.write_db() {
+            log_e!("write_db fail:{:?}", err);
+            self.companion_devices[index] = companion_device_old;
             return Err(err);
         }
         Ok(())
@@ -494,27 +495,36 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
 
     fn generate_unique_template_id(&self) -> Result<TemplateId, ErrorCode> {
         log_i!("generate_unique_template_id start");
-        Ok(TemplateId(self.generate_unique_id(move || self.companion_device_infos.as_slice(), |device| device.template_id.0)?))
+        Ok(TemplateId(self.generate_unique_id(move || self.companion_devices.as_slice(), |companion_device| companion_device.template_id.0)?))
     }
 
-    fn add_token(&mut self, token_info: &CompanionDeviceToken) -> Result<(), ErrorCode> {
-        log_i!("add_token start");
-        if self.get_device_index_by_template_id(token_info.template_id).is_none() {
+    fn set_token(
+        &mut self,
+        template_id: TemplateId,
+        processor_type: ProcessorType,
+        token: &CompanionDeviceToken,
+    ) -> Result<(), ErrorCode> {
+        log_i!("set_token start");
+        if token.template_id != template_id || token.processor_type != processor_type {
+            log_e!("token row key mismatch, template_id:{}, processor_type:{:?}", template_id, processor_type);
+            return Err(ErrorCode::BadParam);
+        }
+        if self.get_index_by_template_id(template_id).is_none() {
             log_e!("template id not exists");
             return Err(ErrorCode::BadParam);
         }
 
-        match self.get_token_index_by_template_info(token_info.template_id, token_info.processor_type) {
+        match self.get_token_index(template_id, processor_type) {
             Some(index) => {
-                self.companion_token_infos[index] = token_info.clone();
+                self.companion_tokens[index] = token.clone();
             },
             None => {
-                if self.companion_token_infos.len() >= MAX_TOKEN_NUM {
+                if self.companion_tokens.len() >= MAX_TOKEN_NUM {
                     log_e!("token limit reached");
                     return Err(ErrorCode::ExceedLimit);
                 }
-                self.companion_token_infos.push(token_info.clone());
-                log_i!("Token added successfully for template_id: {}", token_info.template_id);
+                self.companion_tokens.push(token.clone());
+                log_i!("Token added successfully for template_id: {}", template_id);
             },
         }
 
@@ -523,8 +533,8 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
 
     fn get_token(&self, template_id: TemplateId, processor_type: ProcessorType) -> Result<CompanionDeviceToken, ErrorCode> {
         log_i!("get_token start");
-        self.get_token_index_by_template_info(template_id, processor_type)
-            .map(|index| self.companion_token_infos[index].clone())
+        self.get_token_index(template_id, processor_type)
+            .map(|index| self.companion_tokens[index].clone())
             .ok_or_else(|| {
                 log_e!(
                     "Token not found for template_id: {}, processor_type: {:?}",
@@ -535,71 +545,77 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
             })
     }
 
-    fn remove_token(
-        &mut self,
-        template_id: TemplateId,
-        processor_type: ProcessorType,
-    ) -> Result<CompanionDeviceToken, ErrorCode> {
+    fn remove_token(&mut self, template_id: TemplateId, processor_type: ProcessorType) -> Result<(), ErrorCode> {
         log_i!("remove_token start");
-        self.get_token_index_by_template_info(template_id, processor_type)
-            .map(|index| {
-                let token = self.companion_token_infos.remove(index);
+        match self.get_token_index(template_id, processor_type) {
+            Some(index) => {
+                self.companion_tokens.remove(index);
                 log_i!(
                     "Token removed successfully for template_id: {}, processor_type: {:?}",
                     template_id,
                     processor_type
                 );
-                token
-            })
-            .ok_or_else(|| {
+                Ok(())
+            },
+            None => {
                 log_e!(
                     "Token not found for remove, template_id: {}, processor_type: {:?}",
                     template_id,
                     processor_type
                 );
-                ErrorCode::NotFound
-            })
+                Err(ErrorCode::NotFound)
+            },
+        }
     }
 
-    fn update_token(&mut self, token_info: &CompanionDeviceToken) -> Result<(), ErrorCode> {
+    fn update_token(
+        &mut self,
+        template_id: TemplateId,
+        processor_type: ProcessorType,
+        token: &CompanionDeviceToken,
+    ) -> Result<(), ErrorCode> {
         log_i!("update_token start");
-        if let Some(index) = self.get_token_index_by_template_info(token_info.template_id, token_info.processor_type) {
-            self.companion_token_infos[index] = token_info.clone();
+        if token.template_id != template_id || token.processor_type != processor_type {
+            log_e!("token row key mismatch, template_id:{}, processor_type:{:?}", template_id, processor_type);
+            return Err(ErrorCode::BadParam);
+        }
+        if let Some(index) = self.get_token_index(template_id, processor_type) {
+            self.companion_tokens[index] = token.clone();
             log_i!(
                 "Token updated successfully for template_id: {}, processor_type: {:?}",
-                token_info.template_id,
-                token_info.processor_type
+                template_id,
+                processor_type
             );
             Ok(())
         } else {
             log_e!(
                 "Token not found for update, template_id: {}, processor_type: {:?}",
-                token_info.template_id,
-                token_info.processor_type
+                template_id,
+                processor_type
             );
             Err(ErrorCode::NotFound)
         }
     }
 
-    fn read_device_db(&mut self) -> Result<(), ErrorCode> {
-        log_i!("read_device_db start");
-        let device_data: Vec<u8> = StorageIoRegistry::get().read(COMPANION_DEVICE_DB).map_err(|e| p!(e))?;
-        if device_data.is_empty() {
+    fn read_db(&mut self) -> Result<(), ErrorCode> {
+        log_i!("read_db start");
+        let db_data: Vec<u8> = StorageIoRegistry::get().read(COMPANION_DEVICE_DB).map_err(|e| p!(e))?;
+        if db_data.is_empty() {
             log_i!("device db is empty");
             return Ok(());
         }
 
-        let mut parcel = Parcel::from(device_data);
-        if let Err(err) = self.deserialize_device_db(&mut parcel) {
-            log_e!("deserialize_device_db fail:{:?}", err);
-            self.companion_device_infos.clear();
+        let mut parcel = Parcel::from(db_data);
+        if let Err(err) = self.deserialize_db(&mut parcel) {
+            log_e!("deserialize_db fail:{:?}", err);
+            self.companion_devices.clear();
             return Err(err);
         }
         Ok(())
     }
 
-    fn read_device_profile(&self, template_id: TemplateId) -> Result<CompanionDeviceProfile, ErrorCode> {
-        log_i!("read_device_profile start, template_id:{}", template_id);
+    fn read_profile(&self, template_id: TemplateId) -> Result<CompanionDeviceProfile, ErrorCode> {
+        log_i!("read_profile start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROFILE);
         let base_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if base_info_data.is_empty() {
@@ -608,27 +624,27 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         }
 
         let mut parcel = Parcel::from(base_info_data);
-        Self::deserialize_device_profile(&mut parcel)
+        Self::deserialize_profile(&mut parcel)
     }
 
-    fn write_device_profile(&self, template_id: TemplateId, base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode> {
-        log_i!("write_device_profile start, template_id:{}", template_id);
+    fn write_profile(&self, template_id: TemplateId, profile: &CompanionDeviceProfile) -> Result<(), ErrorCode> {
+        log_i!("write_profile start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROFILE);
         let mut parcel = Parcel::new();
-        Self::serialize_device_profile(base_info, &mut parcel);
+        Self::serialize_profile(profile, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn delete_device_profile(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_profile start, template_id:{}", template_id);
+    fn delete_profile(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
+        log_i!("delete_profile start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROFILE);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn read_device_processor_info(&self, template_id: TemplateId) -> Result<Vec<ProcessorInfo>, ErrorCode> {
-        log_i!("read_device_processor_info start, template_id:{}", template_id);
+    fn read_processor_info(&self, template_id: TemplateId) -> Result<Vec<ProcessorInfo>, ErrorCode> {
+        log_i!("read_processor_info start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROCESSOR_INFO);
         let processor_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if processor_info_data.is_empty() {
@@ -637,31 +653,31 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         }
 
         let mut parcel = Parcel::from(processor_info_data);
-        Self::deserialize_device_processor_info(&mut parcel)
+        Self::deserialize_processor_info(&mut parcel)
     }
 
-    fn write_device_processor_info(
+    fn write_processor_info(
         &self,
         template_id: TemplateId,
         processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode> {
-        log_i!("write_device_processor_info start, template_id:{}", template_id);
+        log_i!("write_processor_info start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROCESSOR_INFO);
         let mut parcel = Parcel::new();
-        Self::serialize_device_processor_info(processor_info, &mut parcel);
+        Self::serialize_processor_info(processor_info, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn delete_device_processor_info(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_processor_info start, template_id:{}", template_id);
+    fn delete_processor_info(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
+        log_i!("delete_processor_info start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_PROCESSOR_INFO);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn read_device_sk(&self, template_id: TemplateId) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
-        log_i!("read_device_sk start, template_id:{}", template_id);
+    fn read_sk(&self, template_id: TemplateId) -> Result<Vec<CompanionDeviceSk>, ErrorCode> {
+        log_i!("read_sk start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SK);
         let sk_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if sk_info_data.is_empty() {
@@ -670,27 +686,27 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         }
 
         let mut parcel = Parcel::from(sk_info_data);
-        Self::deserialize_device_sk(&mut parcel)
+        Self::deserialize_sk(&mut parcel)
     }
 
-    fn write_device_sk(&self, template_id: TemplateId, sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode> {
-        log_i!("write_device_sk start, template_id:{}", template_id);
+    fn write_sk(&self, template_id: TemplateId, sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode> {
+        log_i!("write_sk start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SK);
         let mut parcel = Parcel::new();
-        Self::serialize_device_sk(sk_info, &mut parcel);
+        Self::serialize_sk(sk_info, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn delete_device_sk(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_sk start, template_id:{}", template_id);
+    fn delete_sk(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
+        log_i!("delete_sk start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SK);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn read_device_binding_signature_key(&self, template_id: TemplateId) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
-        log_i!("read_device_binding_signature_key start, template_id:{}", template_id);
+    fn read_binding_signature_key(&self, template_id: TemplateId) -> Result<CompanionDeviceSignPriKey, ErrorCode> {
+        log_i!("read_binding_signature_key start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SIGN_PRI_KEY);
         let binding_signature_key_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
         if binding_signature_key_data.is_empty() {
@@ -699,24 +715,24 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         }
 
         let mut parcel = Parcel::from(binding_signature_key_data);
-        Self::deserialize_device_binding_signature_key(&mut parcel)
+        Self::deserialize_binding_signature_key(&mut parcel)
     }
 
-    fn write_device_binding_signature_key(
+    fn write_binding_signature_key(
         &self,
         template_id: TemplateId,
         binding_signature_key: &CompanionDeviceSignPriKey,
     ) -> Result<(), ErrorCode> {
-        log_i!("write_device_binding_signature_key start, template_id:{}", template_id);
+        log_i!("write_binding_signature_key start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SIGN_PRI_KEY);
         let mut parcel = Parcel::new();
-        Self::serialize_device_binding_signature_key(binding_signature_key, &mut parcel);
+        Self::serialize_binding_signature_key(binding_signature_key, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn delete_device_binding_signature_key(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
-        log_i!("delete_device_binding_signature_key start, template_id:{}", template_id);
+    fn delete_binding_signature_key(&self, template_id: TemplateId) -> Result<(), ErrorCode> {
+        log_i!("delete_binding_signature_key start, template_id:{}", template_id);
         let filename = format!("{:x}_{}", template_id.0, COMPANION_DEVICE_SIGN_PRI_KEY);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))?;
         Ok(())

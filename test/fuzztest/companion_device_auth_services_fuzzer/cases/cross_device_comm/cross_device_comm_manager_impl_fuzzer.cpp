@@ -75,7 +75,7 @@ static void FuzzOpenConnection(ICrossDeviceCommManager &manager, FuzzedDataProvi
 static void FuzzCloseConnection(ICrossDeviceCommManager &manager, FuzzedDataProvider &fuzzData)
 {
     std::string connectionName = GenerateFuzzString(fuzzData, SIZE_64);
-    manager.CloseConnection(connectionName, "fuzz test");
+    manager.CloseConnection(connectionName, ConnReason(ConnReasonCode::PEER_REPORTED, "fuzz test"));
 }
 
 static void FuzzIsConnectionOpen(ICrossDeviceCommManager &manager, FuzzedDataProvider &fuzzData)
@@ -155,7 +155,7 @@ static void FuzzSubscribeConnectionStatus(ICrossDeviceCommManager &manager, Fuzz
 {
     std::string connectionName = GenerateFuzzString(fuzzData, SIZE_64);
     auto subscription = manager.SubscribeConnectionStatus(connectionName,
-        [](const std::string &conn, ConnectionStatus status, const std::string &reason) {
+        [](const std::string &conn, ConnectionStatus status, const ConnReason &reason) {
             (void)conn;
             (void)status;
             (void)reason;
@@ -163,12 +163,12 @@ static void FuzzSubscribeConnectionStatus(ICrossDeviceCommManager &manager, Fuzz
     (void)subscription;
 }
 
-static void FuzzSubscribeIncomingConnection(ICrossDeviceCommManager &manager, FuzzedDataProvider &fuzzData)
+static void FuzzSubscribeIncomingMessage(ICrossDeviceCommManager &manager, FuzzedDataProvider &fuzzData)
 {
     uint8_t msgTypeValue = fuzzData.ConsumeIntegralInRange<uint8_t>(0, UINT8_50);
     MessageType msgType = static_cast<MessageType>(msgTypeValue);
     auto subscription =
-        manager.SubscribeIncomingConnection(msgType, [](const Attributes &msg, OnMessageReply &onMessageReply) {
+        manager.SubscribeIncomingMessage(msgType, [](const Attributes &msg, OnMessageReply &onMessageReply) {
             (void)msg;
             (void)onMessageReply;
         });
@@ -231,7 +231,7 @@ static const CrossDeviceCommManagerImplFuzzFunction g_fuzzFuncs[] = {
     FuzzSubscribeDeviceStatus,
     FuzzGetLocalDeviceKeyByConnectionName,
     FuzzSubscribeConnectionStatus,
-    FuzzSubscribeIncomingConnection,
+    FuzzSubscribeIncomingMessage,
     FuzzSendMessage,
     FuzzSubscribeMessage,
     FuzzHostGetSecureProtocolId,
@@ -249,7 +249,7 @@ void FuzzCrossDeviceCommManagerImpl(FuzzedDataProvider &fuzzData)
 
     auto manager = CrossDeviceCommManagerImpl::Create(
         { .hostSupportedBusinessIds = { BusinessId::DEFAULT },
-            .hostLocalCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
+            .hostCapabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN } },
         channels, false);
     if (!manager) {
         return;

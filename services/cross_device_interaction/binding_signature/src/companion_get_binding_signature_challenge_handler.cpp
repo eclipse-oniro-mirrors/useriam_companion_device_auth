@@ -92,7 +92,7 @@ void CompanionGetBindingSignatureChallengeHandler::HandleRequest(const Attribute
 ResultCode CompanionGetBindingSignatureChallengeHandler::ResolveChallengeIdentity(
     const GetBindingSignatureChallengeRequest &challengeRequest, UserKey &companionUserKey)
 {
-    UserKey activeUserKey = GetUserKeyManager().GetUnlockedActiveUserkey();
+    UserKey activeUserKey = GetUserKeyManager().GetUnlockedActiveUserKey();
     if (activeUserKey.userId == INVALID_USER_ID) {
         return ResultCode::TARGET_USER_MISMATCH;
     }
@@ -142,7 +142,7 @@ ResultCode CompanionGetBindingSignatureChallengeHandler::IssueChallenge(const st
 
     auto subscription = GetCrossDeviceCommManager().SubscribeConnectionStatus(connectionName,
         [weakHandler = weak_from_this()](const std::string &connName, ConnectionStatus status,
-            const std::string &reason) {
+            const ConnReason &reason) {
             auto baseHandler = weakHandler.lock();
             ENSURE_OR_RETURN(baseHandler != nullptr);
             auto handler = std::static_pointer_cast<CompanionGetBindingSignatureChallengeHandler>(baseHandler);
@@ -156,7 +156,7 @@ ResultCode CompanionGetBindingSignatureChallengeHandler::IssueChallenge(const st
 }
 
 void CompanionGetBindingSignatureChallengeHandler::HandleConnectionStatus(const std::string &connName,
-    ConnectionStatus status, const std::string &reason)
+    ConnectionStatus status, const ConnReason &reason)
 {
     auto it = std::find_if(connections_.begin(), connections_.end(),
         [&connName](const ConnectionEntry &entry) { return entry.connectionName == connName; });
@@ -164,7 +164,7 @@ void CompanionGetBindingSignatureChallengeHandler::HandleConnectionStatus(const 
         return;
     }
     IAM_LOGI("connection %{public}s disconnected, purge binding signature challenge, reason:%{public}s",
-        connName.c_str(), reason.c_str());
+        connName.c_str(), reason.ToString().c_str());
     std::vector<uint8_t> staleChallenge = std::move(it->challenge);
     connections_.erase(it);
     PurgeChallenge(staleChallenge);
@@ -175,7 +175,9 @@ void CompanionGetBindingSignatureChallengeHandler::PurgeChallenge(const std::vec
     if (challenge.empty()) {
         return;
     }
-    ResultCode ret = GetSecurityAgent().CompanionPurgeBindingSignatureChallenge(challenge);
+    CompanionPurgeBindingSignatureChallengeInput input;
+    input.challenge = challenge;
+    ResultCode ret = GetSecurityAgent().CompanionPurgeBindingSignatureChallenge(input);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("CompanionPurgeBindingSignatureChallenge failed ret:%{public}d", static_cast<int32_t>(ret));
     }

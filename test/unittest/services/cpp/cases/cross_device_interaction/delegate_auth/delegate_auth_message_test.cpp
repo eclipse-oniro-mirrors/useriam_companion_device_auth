@@ -36,7 +36,7 @@ protected:
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
     int32_t companionUserId_ = 200;
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4, 5 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4, 5 };
 };
 
 HWTEST_F(DelegateAuthMessageTest, EncodeDecodeStartDelegateAuthRequest_001, TestSize.Level0)
@@ -45,7 +45,7 @@ HWTEST_F(DelegateAuthMessageTest, EncodeDecodeStartDelegateAuthRequest_001, Test
 
     StartDelegateAuthRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeStartDelegateAuthRequest(request, attributes);
@@ -60,7 +60,7 @@ HWTEST_F(DelegateAuthMessageTest, EncodeDecodeStartDelegateAuthRequest_001, Test
     EXPECT_EQ(decodedRequest->hostDeviceKey.deviceId, request.hostDeviceKey.deviceId);
     EXPECT_EQ(decodedRequest->hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
     EXPECT_EQ(decodedRequest->companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decodedRequest->extraInfo, request.extraInfo);
+    EXPECT_EQ(decodedRequest->secMessage, request.secMessage);
     EXPECT_EQ(decodedRequest->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -107,7 +107,7 @@ HWTEST_F(DelegateAuthMessageTest, EncodeDecodeStartDelegateAuthRequest_WithBindi
 
     StartDelegateAuthRequest request = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeStartDelegateAuthRequest(request, attributes);
@@ -154,7 +154,7 @@ HWTEST_F(DelegateAuthMessageTest, EncodeDecodeSendDelegateAuthResultRequest_001,
 {
     MockGuard guard;
 
-    SendDelegateAuthResultRequest request = { .result = ResultCode::SUCCESS, .extraInfo = extraInfo_ };
+    SendDelegateAuthResultRequest request = { .result = ResultCode::SUCCESS, .secMessage = secMessage_ };
 
     Attributes attributes;
     EncodeSendDelegateAuthResultRequest(request, attributes);
@@ -162,7 +162,7 @@ HWTEST_F(DelegateAuthMessageTest, EncodeDecodeSendDelegateAuthResultRequest_001,
     auto decodedRequest = DecodeSendDelegateAuthResultRequest(attributes);
     EXPECT_TRUE(decodedRequest.has_value());
     EXPECT_EQ(decodedRequest->result, request.result);
-    EXPECT_EQ(decodedRequest->extraInfo, request.extraInfo);
+    EXPECT_EQ(decodedRequest->secMessage, request.secMessage);
 }
 
 HWTEST_F(DelegateAuthMessageTest, EncodeDecodeSendDelegateAuthResultRequest_002, TestSize.Level0)

@@ -63,8 +63,8 @@ HWTEST_F(ServiceInitModuleTest, ServiceInitSucceedsE2E_001, TestSize.Level0)
     EXPECT_TRUE(companions.empty());
 
     // HostBindingManager: registered — querying a nonexistent binding returns nullopt
-    auto binding = GetHostBindingManager().GetHostBindingStatus(9999);
-    EXPECT_FALSE(binding.has_value());
+    auto hostBindingStatus = GetHostBindingManager().GetHostBindingStatus(9999);
+    EXPECT_FALSE(hostBindingStatus.has_value());
 }
 
 // ============================================================================
@@ -80,7 +80,7 @@ HWTEST_F(ServiceInitModuleTest, ServiceInitSucceedsE2E_001, TestSize.Level0)
 //     → HostBindingManagerImpl::OnActiveUserKeyChanged(100)   [production]
 //       → SecurityAgent.CompanionGetPersistedHostBindingStatus [Mock → returns 1 binding]
 //       → HostBinding::Create × N                            [production]
-//       → HostBindingManagerImpl.AddBindingInternal          [production]
+//       → HostBindingManagerImpl.AddHostBindingInternal          [production]
 //
 //   Then verify via production interfaces:
 //     GetCompanionManager().GetCompanionStatus(templateId)           → data matches
@@ -98,7 +98,7 @@ struct PersistedSwitchData {
     TemplateId templateId { 10001 };
     BindingId bindingId { 5001 };
     PersistedCompanionStatus persistedCompanion;
-    PersistedHostBindingStatus persistedBinding;
+    PersistedHostBindingStatus persistedHostBindingStatus;
 };
 
 // Sets up SecurityAgent mocks + IDM templates so the user-switch pipeline
@@ -129,16 +129,16 @@ PersistedSwitchData SetupPersistedUserSwitchMocks(ModuleTestGuard &guard)
         .Times(testing::AnyNumber())
         .WillRepeatedly(DoAll(SetArgReferee<1>(companionOutput), Return(ResultCode::SUCCESS)));
 
-    data.persistedBinding.bindingId = data.bindingId;
-    data.persistedBinding.companionUserKey.userId = data.companionUser;
-    data.persistedBinding.hostDeviceKey = MakeDeviceKey("host-001", data.hostUser);
-    data.persistedBinding.isTokenValid = true;
+    data.persistedHostBindingStatus.bindingId = data.bindingId;
+    data.persistedHostBindingStatus.companionUserKey.userId = data.companionUser;
+    data.persistedHostBindingStatus.hostDeviceKey = MakeDeviceKey("host-001", data.hostUser);
+    data.persistedHostBindingStatus.isTokenValid = true;
 
-    CompanionGetPersistedHostBindingStatusOutput bindingOutput;
-    bindingOutput.hostBindingStatusList = { data.persistedBinding };
+    CompanionGetPersistedHostBindingStatusOutput hostBindingOutput;
+    hostBindingOutput.hostBindingStatusList = { data.persistedHostBindingStatus };
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionGetPersistedHostBindingStatus(_, _))
         .Times(testing::AnyNumber())
-        .WillRepeatedly(DoAll(SetArgReferee<1>(bindingOutput), Return(ResultCode::SUCCESS)));
+        .WillRepeatedly(DoAll(SetArgReferee<1>(hostBindingOutput), Return(ResultCode::SUCCESS)));
 
     return data;
 }
@@ -165,13 +165,13 @@ HWTEST_F(ServiceInitModuleTest, LoadPersistedDataAfterUserSwitchE2E_001, TestSiz
                     .has_value());
     EXPECT_EQ(GetCompanionManager().GetAllCompanionStatus().size(), 1u);
 
-    auto binding = GetHostBindingManager().GetHostBindingStatus(data.bindingId);
-    ASSERT_TRUE(binding.has_value());
-    EXPECT_EQ(binding->bindingId, data.bindingId);
-    auto bindingByDevice = GetHostBindingManager().GetHostBindingStatus(
-        UserKey { data.companionUser, INVALID_SUB_PROFILE_ID }, data.persistedBinding.hostDeviceKey);
-    ASSERT_TRUE(bindingByDevice.has_value());
-    EXPECT_EQ(bindingByDevice->bindingId, data.bindingId);
+    auto hostBindingStatus = GetHostBindingManager().GetHostBindingStatus(data.bindingId);
+    ASSERT_TRUE(hostBindingStatus.has_value());
+    EXPECT_EQ(hostBindingStatus->bindingId, data.bindingId);
+    auto hostBindingStatusByDevice = GetHostBindingManager().GetHostBindingStatus(
+        UserKey { data.companionUser, INVALID_SUB_PROFILE_ID }, data.persistedHostBindingStatus.hostDeviceKey);
+    ASSERT_TRUE(hostBindingStatusByDevice.has_value());
+    EXPECT_EQ(hostBindingStatusByDevice->bindingId, data.bindingId);
 }
 
 } // namespace

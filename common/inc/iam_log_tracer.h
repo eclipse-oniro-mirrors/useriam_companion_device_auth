@@ -18,7 +18,6 @@
 
 #include <array>
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -84,6 +83,7 @@ enum LogTraceFileId : uint16_t {
     LOG_FILE_DEVICE_RESYNC_SCHEDULER = 0x0167,
     LOG_FILE_SYNCED_PEER_REGISTRY = 0x0168,
     LOG_FILE_SOFT_BUS_COORDINATOR_ADAPTER_IMPL = 0x0169,
+    LOG_FILE_SOFT_BUS_CHANNEL_COMMON = 0x016A,
 
     // services/utils (0x017x)
     LOG_FILE_SA_STATUS_LISTENER = 0x0170,
@@ -153,7 +153,7 @@ enum LogTraceFileId : uint16_t {
     LOG_FILE_HOST_REVOKE_TOKEN_HANDLER = 0x01C5,
     LOG_FILE_KEEP_ALIVE_HANDLER = 0x01C6,
     LOG_FILE_INTERACTION_EVENT_COLLECTOR = 0x01C7,
-    LOG_FILE_RESYNC_DEVICE_STATUS_MESSAGE = 0x01C8,
+    LOG_FILE_REQUEST_RESYNC_MESSAGE = 0x01C8,
     LOG_FILE_HOST_REQUEST_RESYNC_HANDLER = 0x01C9,
     LOG_FILE_COMPANION_REQUEST_RESYNC_REQUEST = 0x01CA,
     LOG_FILE_BINDING_SIGNATURE_MESSAGE = 0x01CB,
@@ -183,6 +183,7 @@ enum LogTraceFileId : uint16_t {
 
     // common (0x030x)
     LOG_FILE_IAM_PARA2STR = 0x0300,
+    LOG_FILE_CDA_FWK_COMMON = 0x0301,
 
     // frameworks/ets/ani (0x031x)
     LOG_FILE_ANI_CONSTRUCTOR = 0x0310,
@@ -216,6 +217,7 @@ enum LogTraceFileId : uint16_t {
     LOG_FILE_IPC_DEVICE_SELECT_CALLBACK_SERVICE = 0x0339,
     LOG_FILE_IPC_PASSCODE_PROMPT_CALLBACK_SERVICE = 0x033A,
     LOG_FILE_IPC_TEMPLATE_STATUS_CB_SERVICE = 0x033B,
+    LOG_FILE_IPC_CLIENT_CONVERSION = 0x033C,
 };
 
 struct LogEntry {
@@ -243,11 +245,13 @@ private:
     LogTracer() = default;
     ~LogTracer() = default;
 
+    void EnterScope();
+    void ExitScope();
     void WriteEntry(const LogEntry &entry);
     std::vector<LogEntry> Export() const;
 
     uint32_t activeGuardCount_ = 0;
-    std::unique_ptr<std::array<LogEntry, MAX_LOG_TRACE_COUNT>> entries_;
+    std::array<LogEntry, MAX_LOG_TRACE_COUNT> entries_ {};
     uint32_t recordCount_ = 0;
     uint32_t writeIndex_ = 0;
 

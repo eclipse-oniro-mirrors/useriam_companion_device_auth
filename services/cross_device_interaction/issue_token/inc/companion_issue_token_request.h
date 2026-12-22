@@ -37,7 +37,7 @@ public:
     ~CompanionIssueTokenRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -48,23 +48,22 @@ protected:
 
 private:
     void HandleIssueTokenMessage(const Attributes &request, OnMessageReply &onMessageReply);
-    ResultCode SecurityAgentCompanionIssueToken(const BindingSignatureProof &bindingSignatureProof,
-        const std::vector<uint8_t> &issueTokenRequest, std::vector<uint8_t> &issueTokenReply);
-    bool CompanionPreIssueToken(std::vector<uint8_t> &preIssueTokenReply);
-    void SendPreIssueTokenReply(ResultCode result, const std::vector<uint8_t> &preIssueTokenReply);
-    void SendErrorReply(ResultCode result);
+    ResultCode CallCompanionProcessIssueToken(const BindingSignatureProof &bindingSignatureProof,
+        const std::vector<uint8_t> &issueTokenRequestSecMessage, std::vector<uint8_t> &issueTokenReplySecMessage);
+    bool CompanionPreIssueToken(std::vector<uint8_t> &preIssueTokenReplySecMessage);
+    void SendPreIssueTokenReply(ResultCode result, const std::vector<uint8_t> &preIssueTokenReplySecMessage);
     void HandleAuthMaintainActiveChanged(bool isActive);
 
     CompanionPreIssueTokenInput BuildCompanionPreIssueTokenInput(
         const BindingSignatureProof &bindingSignatureProof) const;
     SecureProtocolId QuerySecureProtocolId();
     std::optional<BindingId> QueryBindingIdFromHostBinding();
-    bool SecurityAgentPreIssueToken(const BindingSignatureProof &bindingSignatureProof,
-        std::vector<uint8_t> &preIssueTokenReply);
+    bool CallCompanionPreIssueToken(const BindingSignatureProof &bindingSignatureProof,
+        std::vector<uint8_t> &preIssueTokenReplySecMessage);
 
     Attributes request_;
     UserKey companionUserKey_;
-    std::vector<uint8_t> preIssueTokenRequest_;
+    std::vector<uint8_t> preIssueTokenRequestSecMessage_;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::INVALID;
     BindingId bindingId_ = 0;
     bool needCancelIssueToken_ = false;

@@ -43,7 +43,7 @@ protected:
     DeviceKey hostDeviceKey_ = { .idType = DeviceIdType::UNIFIED_DEVICE_ID,
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4 };
     HostBindingStatus hostBindingStatus_;
 };
 
@@ -58,7 +58,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_001, TestSize.Level0)
     Attributes request;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(tokenAuthRequest.hostDeviceKey.idType));
@@ -78,7 +78,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_001, TestSize.Level0)
         .WillOnce(Invoke(
             [&capturedInput](const CompanionProcessTokenAuthInput &input, CompanionProcessTokenAuthOutput &output) {
                 capturedInput = input;
-                output.tokenAuthReply = { 1 };
+                output.secMessage = { 1 };
                 return ResultCode::SUCCESS;
             }));
 
@@ -105,7 +105,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_LocalCapabilityNotSupporte
     Attributes request;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
 
     // Local gate fires before the binding lookup.
@@ -145,7 +145,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_003, TestSize.Level0)
     Attributes request;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(tokenAuthRequest.hostDeviceKey.idType));
@@ -173,7 +173,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_004, TestSize.Level0)
     Attributes request;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(tokenAuthRequest.hostDeviceKey.idType));
@@ -206,7 +206,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_005, TestSize.Level0)
     int32_t mismatchCompanionUserId = companionUserId_ + 1;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { mismatchCompanionUserId },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(tokenAuthRequest.hostDeviceKey.idType));
@@ -235,7 +235,7 @@ HWTEST_F(CompanionTokenAuthHandlerTest, HandleRequest_006, TestSize.Level0)
     Attributes request;
     TokenAuthRequest tokenAuthRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     EncodeTokenAuthRequest(tokenAuthRequest, request);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
         static_cast<int32_t>(tokenAuthRequest.hostDeviceKey.idType));

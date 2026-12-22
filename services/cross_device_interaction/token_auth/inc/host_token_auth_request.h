@@ -36,7 +36,7 @@ public:
 
     uint32_t GetMaxConcurrency() const override;
     bool CanStart(const std::vector<std::shared_ptr<IRequest>> &prevRequests) const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -44,26 +44,24 @@ protected:
     void CompleteWithError(ResultCode result) override;
 
     std::weak_ptr<OutboundRequest> GetWeakPtr() override;
-    void Destroy() override;
 
 private:
-    void HostBeginTokenAuth();
-    bool SendTokenAuthRequest(const std::vector<uint8_t> &tokenAuthRequest);
-    ResultCode SecurityAgentEndTokenAuth(const std::vector<uint8_t> &tokenAuthReply, std::vector<uint8_t> &outFwkMsg);
+    void SendTokenAuth();
+    bool SendTokenAuthRequest(const std::vector<uint8_t> &tokenAuthRequestSecMessage);
+    ResultCode CallHostEndTokenAuth(const std::vector<uint8_t> &tokenAuthReplySecMessage,
+        std::vector<uint8_t> &outFwkResultMessage);
     void HandleTokenAuthReply(const Attributes &reply);
-    void CompleteWithSuccess(const std::vector<uint8_t> &extraInfo);
-    bool EnsureCompanionAuthMaintainActive(const DeviceKey &deviceKey, ErrorGuard &errorGuard);
+    void CompleteWithSuccess(const std::vector<uint8_t> &fwkResultMessage);
     void HandlePeerDeviceStatusChanged(const std::vector<DeviceStatus> &deviceStatusList);
 
-    std::vector<uint8_t> fwkMsg_;
+    std::vector<uint8_t> fwkMessage_;
     UserKey hostUserKey_;
     FwkResultCallback requestCallback_;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::DEFAULT;
     bool needEndTokenAuth_ = false;
     bool isDeviceSelected_ = false;
-    std::unique_ptr<Subscription> deviceStatusSubscription_;
 
-    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

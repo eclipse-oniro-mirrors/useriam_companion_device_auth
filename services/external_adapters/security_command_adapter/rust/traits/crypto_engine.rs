@@ -91,8 +91,7 @@ pub trait CryptoEngine {
     fn p256_ecdsa_sign(&self, pri_key: &[u8], data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
     fn p256_ecdsa_verify(&self, pub_key: &[u8], data: &[u8], sign: &[u8]) -> Result<(), ErrorCode>;
     fn hmac_sha256(&self, hmac_key: &[u8], data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
-    fn sha256(&self, data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
-    fn secure_random(&self, out_buffer: &mut [u8]) -> Result<(), ErrorCode>;
+    fn secure_random(&self, buffer: &mut [u8]) -> Result<(), ErrorCode>;
     fn aes_gcm_encrypt(&self, plaintext: &[u8], aes_gcm_param: &AesGcmParam) -> Result<AesGcmResult, ErrorCode>;
     fn aes_gcm_decrypt(
         &self,
@@ -101,7 +100,7 @@ pub trait CryptoEngine {
         tag: &[u8; AES_GCM_TAG_SIZE],
     ) -> Result<SecretVec, ErrorCode>;
     fn hkdf(&self, salt: &[u8], key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
-    fn x25519_ecdh(&self, key_pair: &KeyPair, pub_key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
+    fn x25519_ecdh(&self, key_pair: &KeyPair, pub_key: &[u8]) -> Result<SecretVec, ErrorCode>;
     fn generate_x25519_key_pair(&self) -> Result<KeyPair, ErrorCode>;
 }
 
@@ -148,11 +147,6 @@ impl CryptoEngine for DummyCryptoEngine {
         Err(ErrorCode::GeneralError)
     }
 
-    fn sha256(&self, _data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
-        log_e!("not implemented");
-        Err(ErrorCode::GeneralError)
-    }
-
     fn secure_random(&self, _buffer: &mut [u8]) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
@@ -178,7 +172,7 @@ impl CryptoEngine for DummyCryptoEngine {
         Err(ErrorCode::GeneralError)
     }
 
-    fn x25519_ecdh(&self, _key_pair: &KeyPair, _pub_key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
+    fn x25519_ecdh(&self, _key_pair: &KeyPair, _pub_key: &[u8]) -> Result<SecretVec, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }

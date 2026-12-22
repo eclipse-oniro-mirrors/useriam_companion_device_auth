@@ -67,14 +67,16 @@ std::shared_ptr<Subscription> EventBusImpl::Subscribe(EventType type, EventDataH
     ENSURE_OR_RETURN_VAL(handler != nullptr, nullptr);
 
     SubscribeId id = ++nextSubscribeId_;
-    subscribers_[type][id] = std::move(handler);
-
     auto weakSelf = weak_from_this();
-    return std::make_shared<Subscription>([weakSelf, type, id]() {
+    auto subscription = std::make_shared<Subscription>([weakSelf, type, id]() {
         auto self = weakSelf.lock();
         ENSURE_OR_RETURN(self != nullptr);
         self->Unsubscribe(type, id);
     });
+    ENSURE_OR_RETURN_VAL(subscription != nullptr, nullptr);
+
+    subscribers_[type][id] = std::move(handler);
+    return subscription;
 }
 
 void EventBusImpl::PersistSubscribe(EventType type, EventDataHandler &&handler)

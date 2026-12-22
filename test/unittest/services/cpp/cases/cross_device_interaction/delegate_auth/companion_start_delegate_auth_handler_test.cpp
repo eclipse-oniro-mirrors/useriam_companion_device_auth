@@ -41,7 +41,7 @@ protected:
     DeviceKey hostDeviceKey_ = { .idType = DeviceIdType::UNIFIED_DEVICE_ID,
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4 };
+    std::vector<uint8_t> secMessage_ = { 1, 2, 3, 4 };
 };
 
 HWTEST_F(CompanionStartDelegateAuthHandlerTest, HandleRequest_001, TestSize.Level0)
@@ -52,7 +52,7 @@ HWTEST_F(CompanionStartDelegateAuthHandlerTest, HandleRequest_001, TestSize.Leve
 
     StartDelegateAuthRequest startRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     Attributes request;
     EncodeStartDelegateAuthRequest(startRequest, request);
     request.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName_);
@@ -106,7 +106,7 @@ HWTEST_F(CompanionStartDelegateAuthHandlerTest, HandleRequest_003, TestSize.Leve
 
     StartDelegateAuthRequest startRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     Attributes request;
     EncodeStartDelegateAuthRequest(startRequest, request);
     request.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName_);
@@ -132,7 +132,7 @@ HWTEST_F(CompanionStartDelegateAuthHandlerTest, HandleRequest_004, TestSize.Leve
 
     StartDelegateAuthRequest startRequest = { .hostDeviceKey = hostDeviceKey_,
         .companionUserKey = UserKey { companionUserId_ },
-        .extraInfo = extraInfo_ };
+        .secMessage = secMessage_ };
     Attributes request;
     EncodeStartDelegateAuthRequest(startRequest, request);
     request.SetStringValue(Attributes::ATTR_CDA_SA_CONNECTION_NAME, connectionName_);

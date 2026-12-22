@@ -14,8 +14,7 @@
  */
 
 use crate::common::identifiers::{BindingId, TemplateId};
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::BindingSignatureCryptoTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 // any byte length within the DER upper bound passes the length checks under test
 const DER_SIGNATURE_FIXTURE_LEN: usize = 70;
@@ -53,7 +52,7 @@ fn mock_set_crypto_engine() {
 
 fn mock_set_companion_device_db(alg_id: u16) {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_binding_signature_key().returning(move || {
+    mock_companion_device_db_manager.expect_read_binding_signature_key().returning(move || {
         Ok(CompanionDeviceSignPriKey {
             alg_id,
             pri_key: SecretVec::from(vec![0x08u8; BINDING_SIGNATURE_PRI_KEY_LEN]),
@@ -62,7 +61,7 @@ fn mock_set_companion_device_db(alg_id: u16) {
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
-fn create_mock_binding(binding_id: BindingId, enrolled_protocol_id: u16) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId, enrolled_protocol_id: u16) -> HostBinding {
     HostBinding {
         device_key: DeviceKey {
             device_id: String::from("host_device"),
@@ -72,7 +71,7 @@ fn create_mock_binding(binding_id: BindingId, enrolled_protocol_id: u16) -> Host
         },
         binding_id,
         user_info: UserInfo { user_key: UserKey { user_id: 100, sub_profile_id: 0 }, user_type: 0 },
-        binding_time: 123456,
+        added_time: 123456,
         last_used_time: 123456,
         enrolled_protocol_id,
         secure_protocol_id: 1,
@@ -82,8 +81,8 @@ fn create_mock_binding(binding_id: BindingId, enrolled_protocol_id: u16) -> Host
 fn mock_set_gate_db(enrolled_protocol_id: u16, key_result: Option<HostBindingSignaturePubKey>) {
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(move || Ok(create_mock_binding(BindingId(1), enrolled_protocol_id)));
+        .expect_get_by_binding_id()
+        .returning(move || Ok(create_mock_host_binding(BindingId(1), enrolled_protocol_id)));
     match key_result {
         Some(key) => {
             mock_host_binding_db_manager.expect_read_binding_signature_key().returning(move || Ok(key.clone()))

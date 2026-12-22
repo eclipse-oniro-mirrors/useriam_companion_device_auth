@@ -56,7 +56,7 @@ public:
         guard_ = std::make_unique<MockGuard>();
         mockCmdAdapter_ = std::make_shared<MockSecurityCommandAdapter>();
         AdapterManager::GetInstance().SetSecurityCommandAdapter(mockCmdAdapter_);
-        // SecurityAgentImpl::Create issues SET_ACTIVE_USER_ID through this adapter. A catch-all
+        // SecurityAgentImpl::Create issues SYNC_USER_KEYS through this adapter. A catch-all
         // EXPECT_CALL absorbs it; per-test expectations are declared later and match first.
         EXPECT_CALL(*mockCmdAdapter_, InvokeCommand(_, _, _, _, _)).WillRepeatedly(Return(ResultCode::SUCCESS));
     }
@@ -168,7 +168,9 @@ HWTEST_F(SecurityAgentImplTest, CompanionPurgeBindingSignatureChallenge_EncodesC
     auto agent = SecurityAgentImpl::Create();
     ASSERT_NE(agent, nullptr);
 
-    EXPECT_EQ(agent->CompanionPurgeBindingSignatureChallenge(challenge), ResultCode::SUCCESS);
+    CompanionPurgeBindingSignatureChallengeInput input;
+    input.challenge = challenge;
+    EXPECT_EQ(agent->CompanionPurgeBindingSignatureChallenge(input), ResultCode::SUCCESS);
     EXPECT_EQ(capturedChallenge, challenge);
 }
 
@@ -176,7 +178,7 @@ HWTEST_F(SecurityAgentImplTest, CompanionPurgeBindingSignatureChallenge_EncodesC
 HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_HandsAuthTokenToIntactAndDecodesReply, TestSize.Level0)
 {
     const std::vector<uint8_t> authToken = { 1, 2, 3, 4, 5, 6, 7, 8 };
-    const std::vector<uint8_t> delegateAuthResult = { 0xAA, 0xBB, 0xCC };
+    const std::vector<uint8_t> delegateAuthResultExtraInfo = { 0xAA, 0xBB, 0xCC };
     constexpr int32_t testAuthType = 1;
     constexpr int32_t testAtl = 2;
     EXPECT_CALL(*mockCmdAdapter_, InvokeCommand(CommandId::COMPANION_END_DELEGATE_AUTH, _, _, _, _))
@@ -190,9 +192,9 @@ HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_HandsAuthTokenToIntactA
             auto *ffiOutput = reinterpret_cast<CompanionEndDelegateAuthOutputFfi *>(outputData);
             ffiOutput->authType = testAuthType;
             ffiOutput->atl = testAtl;
-            ffiOutput->secMessage.len = static_cast<uint32_t>(delegateAuthResult.size());
+            ffiOutput->secMessage.len = static_cast<uint32_t>(delegateAuthResultExtraInfo.size());
             EXPECT_EQ(memcpy_s(ffiOutput->secMessage.data, sizeof(ffiOutput->secMessage.data),
-                          delegateAuthResult.data(), delegateAuthResult.size()),
+                          delegateAuthResultExtraInfo.data(), delegateAuthResultExtraInfo.size()),
                 EOK);
             return ResultCode::SUCCESS;
         }));
@@ -200,15 +202,15 @@ HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_HandsAuthTokenToIntactA
     auto agent = SecurityAgentImpl::Create();
     ASSERT_NE(agent, nullptr);
 
-    CompanionDelegateAuthEndInput input = {};
+    CompanionEndDelegateAuthInput input = {};
     input.requestId = 1;
     input.resultCode = ResultCode::SUCCESS;
     input.authToken = authToken;
-    CompanionDelegateAuthEndOutput output = {};
+    CompanionEndDelegateAuthOutput output = {};
     EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::SUCCESS);
     EXPECT_EQ(output.authType, testAuthType);
     EXPECT_EQ(output.atl, testAtl);
-    EXPECT_EQ(output.delegateAuthResult, delegateAuthResult);
+    EXPECT_EQ(output.secMessage, delegateAuthResultExtraInfo);
 }
 
 HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_OversizedTokenIsRejectedBeforeInvoke, TestSize.Level0)
@@ -218,11 +220,11 @@ HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_OversizedTokenIsRejecte
     auto agent = SecurityAgentImpl::Create();
     ASSERT_NE(agent, nullptr);
 
-    CompanionDelegateAuthEndInput input = {};
+    CompanionEndDelegateAuthInput input = {};
     input.requestId = 1;
     input.resultCode = ResultCode::SUCCESS;
     input.authToken.assign(MAX_DATA_LEN_1024 + 1, 0x41);
-    CompanionDelegateAuthEndOutput output = {};
+    CompanionEndDelegateAuthOutput output = {};
     EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::INVALID_PARAMETERS);
 }
 
@@ -234,11 +236,11 @@ HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_PropagatesInvokeFailure
     auto agent = SecurityAgentImpl::Create();
     ASSERT_NE(agent, nullptr);
 
-    CompanionDelegateAuthEndInput input = {};
+    CompanionEndDelegateAuthInput input = {};
     input.requestId = 1;
     input.resultCode = ResultCode::SUCCESS;
     input.authToken = { 1, 2, 3 };
-    CompanionDelegateAuthEndOutput output = {};
+    CompanionEndDelegateAuthOutput output = {};
     EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::GENERAL_ERROR);
 }
 

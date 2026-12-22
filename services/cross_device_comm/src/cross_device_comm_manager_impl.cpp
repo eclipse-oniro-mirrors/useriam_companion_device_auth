@@ -47,15 +47,15 @@ std::shared_ptr<CrossDeviceCommManagerImpl> CrossDeviceCommManagerImpl::Create(
         LocalDeviceStatusManager::Create(channelMgr, deviceCapabilityInfo, hostBindingRevokeTokenOnInactive);
     ENSURE_OR_RETURN_VAL(localDeviceStatusMgr != nullptr, nullptr);
 
-    auto connectionMgr = ConnectionManager::Create(channelMgr, localDeviceStatusMgr);
+    auto connectionMgr = ConnectionManager::Create(channelMgr);
     ENSURE_OR_RETURN_VAL(connectionMgr != nullptr, nullptr);
 
     auto messageRouter = MessageRouter::Create(connectionMgr, channelMgr);
     ENSURE_OR_RETURN_VAL(messageRouter != nullptr, nullptr);
     connectionMgr->SetMessageRouter(messageRouter);
 
-    auto deviceStatusMgr = DeviceStatusManager::Create(deviceCapabilityInfo.hostSupportedBusinessIds, connectionMgr,
-        channelMgr, localDeviceStatusMgr);
+    auto deviceStatusMgr =
+        DeviceStatusManager::Create(deviceCapabilityInfo.hostSupportedBusinessIds, connectionMgr, channelMgr);
     ENSURE_OR_RETURN_VAL(deviceStatusMgr != nullptr, nullptr);
 
     auto manager = std::shared_ptr<CrossDeviceCommManagerImpl>(new (std::nothrow) CrossDeviceCommManagerImpl(channelMgr,
@@ -221,7 +221,7 @@ bool CrossDeviceCommManagerImpl::OpenConnection(const DeviceKey &deviceKey, Conn
     return connectionMgr_->OpenConnection(physicalDeviceKey, channelId.value(), connectionMode, outConnectionName);
 }
 
-void CrossDeviceCommManagerImpl::CloseConnection(const std::string &connectionName, const std::string &reason)
+void CrossDeviceCommManagerImpl::CloseConnection(const std::string &connectionName, const ConnReason &reason)
 {
     ENSURE_OR_RETURN(connectionMgr_ != nullptr);
     connectionMgr_->CloseConnection(connectionName, reason);
@@ -266,16 +266,18 @@ std::unique_ptr<Subscription> CrossDeviceCommManagerImpl::SubscribeConnectionSta
     return connectionMgr_->SubscribeConnectionStatus(connectionName, std::move(onConnectionStatusChange));
 }
 
-std::unique_ptr<Subscription> CrossDeviceCommManagerImpl::SubscribeIncomingConnection(MessageType msgType,
+std::unique_ptr<Subscription> CrossDeviceCommManagerImpl::SubscribeIncomingMessage(MessageType msgType,
     OnMessage &&onMessage)
 {
+    ENSURE_OR_RETURN_VAL(onMessage != nullptr, nullptr);
     ENSURE_OR_RETURN_VAL(messageRouter_ != nullptr, nullptr);
-    return messageRouter_->SubscribeIncomingConnection(msgType, std::move(onMessage));
+    return messageRouter_->SubscribeIncomingMessage(msgType, std::move(onMessage));
 }
 
 bool CrossDeviceCommManagerImpl::SendMessage(const std::string &connectionName, MessageType msgType,
     Attributes &request, OnMessageReply &&onMessageReply)
 {
+    ENSURE_OR_RETURN_VAL(onMessageReply != nullptr, false);
     ENSURE_OR_RETURN_VAL(messageRouter_ != nullptr, false);
     return messageRouter_->SendMessage(connectionName, msgType, request, std::move(onMessageReply));
 }
@@ -283,6 +285,7 @@ bool CrossDeviceCommManagerImpl::SendMessage(const std::string &connectionName, 
 std::unique_ptr<Subscription> CrossDeviceCommManagerImpl::SubscribeMessage(const std::string &connectionName,
     MessageType msgType, OnMessage &&onMessage)
 {
+    ENSURE_OR_RETURN_VAL(onMessage != nullptr, nullptr);
     ENSURE_OR_RETURN_VAL(messageRouter_ != nullptr, nullptr);
     return messageRouter_->SubscribeMessage(connectionName, msgType, std::move(onMessage));
 }

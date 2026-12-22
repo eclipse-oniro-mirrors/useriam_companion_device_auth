@@ -23,10 +23,10 @@
 #include "task_runner_manager.h"
 
 #include "adapter_manager.h"
-#include "attributes.h"
 #include "base_service_core.h"
+#include "cda_attributes.h"
+#include "companion_device_auth_ffi_util.h"
 #include "companion_manager.h"
-#include "enum_converter.h"
 #include "host_binding_manager.h"
 #include "request_factory.h"
 #include "request_manager.h"
@@ -183,20 +183,20 @@ bool TestServiceInitializer::InitializeSecurityAgent()
 
 void TestServiceInitializer::SetupSecurityAgentDefaults()
 {
-    ON_CALL(*securityAgent_, SetActiveUser(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostGetExecutorInfo(_)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostOnRegisterFinish(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, SyncUserKeys(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, GetExecutorInfo(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, OnRegisterFinish(_)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostGetPersistedCompanionStatus(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, CompanionGetPersistedHostBindingStatus(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostBeginCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostEndCompanionCheck(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
-    ON_CALL(*securityAgent_, HostCancelCompanionCheck(_)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, CancelRequest(_)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, CompanionProcessCheck(_, _))
         .WillByDefault(Invoke([](const CompanionProcessCheckInput &, CompanionProcessCheckOutput &output) {
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
-    ON_CALL(*securityAgent_, HostGetInitKeyNegotiationRequest(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
+    ON_CALL(*securityAgent_, HostGetInitKeyNegotiation(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostBeginAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostEndAddCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
     ON_CALL(*securityAgent_, HostRemoveCompanion(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
@@ -315,8 +315,8 @@ ModuleTestGuard::ModuleTestGuard()
     // is incompatible with test-constructed CompanionDeviceAuthService (multiple inheritance
     // with SystemAbility + CompanionDeviceAuthStub). Module tests don't use any service IPC
     // APIs, so we skip the full service creation and only create the core.
-    core_ = BaseServiceCore::Create(initializer_->GetSubscriptionManager(), initializer_->GetHostSupportedBusinessIds(),
-        initializer_->GetCompanionSupportedBusinessIds());
+    core_ =
+        BaseServiceCore::Create(initializer_->GetSubscriptionManager(), initializer_->GetHostSupportedBusinessIds());
 
     // 3. Set function-ready param (mimics OnStart's delayed PostTask)
     RelativeTimer::GetInstance().PostTask(
@@ -465,29 +465,29 @@ std::shared_ptr<FwkIAuthExecutorHdi> ModuleTestGuard::GetExecutor()
 // Executor-like helper implementations
 // ============================================================================
 
-bool ModuleTestGuard::Enroll(ScheduleId scheduleId, const std::vector<uint8_t> &extraInfo, TemplateId tokenId,
+bool ModuleTestGuard::Enroll(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage, TemplateId tokenId,
     const std::string &additionalInfo, FwkResultCallback &&callback)
 {
     // Register device selection callback before starting the request
-    // This is required by HostAddCompanionRequest::OnStart which calls GetDeviceDeviceSelectResult
+    // This is required by HostAddCompanionRequest::OnStart which calls GetDeviceSelectResult
     if (!RegisterDeviceSelectCallback(tokenId)) {
         IAM_LOGE("RegisterDeviceSelectCallback failed for tokenId %{public}llu",
             static_cast<unsigned long long>(tokenId));
         return false;
     }
 
-    // Build fwkMsg with additionalInfo as attribute (mimics Executor.Enroll() lines 159-165)
-    std::vector<uint8_t> fwkMsg = extraInfo;
+    // Build enroll framework message with additionalInfo as attribute (mimics Executor.Enroll() lines 159-165)
+    std::vector<uint8_t> fwkEnrollMessage = fwkMessage;
     if (!additionalInfo.empty()) {
         Attributes fwkAttributes;
         fwkAttributes.SetUint8ArrayValue(Attributes::AttributeKey::ATTR_CDA_SA_EXTRA_INFO,
             std::vector<uint8_t>(additionalInfo.begin(), additionalInfo.end()));
-        fwkMsg = fwkAttributes.Serialize();
+        fwkEnrollMessage = fwkAttributes.Serialize();
     }
 
     // Create HostAddCompanionRequest (mimics Executor.Enroll() lines 167-168)
-    auto request = GetRequestFactory().CreateHostAddCompanionRequest(scheduleId, fwkMsg, tokenId, additionalInfo,
-        std::move(callback));
+    auto request = GetRequestFactory().CreateHostAddCompanionRequest(scheduleId, fwkEnrollMessage, tokenId,
+        additionalInfo, std::move(callback));
     if (request == nullptr) {
         IAM_LOGE("CreateHostAddCompanionRequest failed");
         UnregisterDeviceSelectCallback(tokenId);
@@ -498,11 +498,11 @@ bool ModuleTestGuard::Enroll(ScheduleId scheduleId, const std::vector<uint8_t> &
     return GetRequestManager().Start(request);
 }
 
-bool ModuleTestGuard::AuthenticateTokenAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, UserId userId,
-    TemplateId templateId, uint32_t lockStateAuthType, FwkResultCallback &&callback)
+bool ModuleTestGuard::AuthenticateTokenAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage,
+    UserId userId, TemplateId templateId, uint32_t lockStateAuthType, FwkResultCallback &&callback)
 {
     // Create HostTokenAuthRequest (mimics Executor.Authenticate() for TokenAuth)
-    AuthRequestParams params = { scheduleId, fwkMsg, UserKey { userId, INVALID_SUB_PROFILE_ID }, templateId,
+    AuthRequestParams params = { scheduleId, fwkMessage, UserKey { userId, INVALID_SUB_PROFILE_ID }, templateId,
         static_cast<int32_t>(lockStateAuthType), UserAuth::AUTH_SCENE_DEFAULT };
     auto request = GetRequestFactory().CreateHostTokenAuthRequest(params, std::move(callback));
     if (request == nullptr) {
@@ -513,11 +513,11 @@ bool ModuleTestGuard::AuthenticateTokenAuth(ScheduleId scheduleId, const std::ve
     return GetRequestManager().Start(request);
 }
 
-bool ModuleTestGuard::AuthenticateDelegateAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMsg, UserId userId,
-    TemplateId templateId, uint32_t authIntent, FwkResultCallback &&callback)
+bool ModuleTestGuard::AuthenticateDelegateAuth(ScheduleId scheduleId, const std::vector<uint8_t> &fwkMessage,
+    UserId userId, TemplateId templateId, uint32_t authIntent, FwkResultCallback &&callback)
 {
     // Create HostDelegateAuthRequest (mimics Executor.Authenticate() for DelegateAuth)
-    AuthRequestParams params = { scheduleId, fwkMsg, UserKey { userId, INVALID_SUB_PROFILE_ID }, templateId,
+    AuthRequestParams params = { scheduleId, fwkMessage, UserKey { userId, INVALID_SUB_PROFILE_ID }, templateId,
         static_cast<int32_t>(authIntent), UserAuth::AUTH_SCENE_DEFAULT };
     auto request = GetRequestFactory().CreateHostDelegateAuthRequest(params, std::move(callback));
     if (request == nullptr) {
@@ -529,11 +529,11 @@ bool ModuleTestGuard::AuthenticateDelegateAuth(ScheduleId scheduleId, const std:
 }
 
 void ModuleTestGuard::StartIssueTokenRequests(const std::vector<TemplateId> &templateIds, uint32_t lockStateAuthType,
-    const std::vector<uint8_t> &fwkUnlockMsg, FwkResultCallback &&callback)
+    const std::vector<uint8_t> &fwkUnlockMessage, FwkResultCallback &&callback)
 {
     // Use CompanionManager.StartIssueTokenRequests() (production path)
     // Note: This starts async requests; callback will be invoked when complete
-    GetCompanionManager().StartIssueTokenRequests(templateIds, lockStateAuthType, fwkUnlockMsg);
+    GetCompanionManager().StartIssueTokenRequests(templateIds, lockStateAuthType, fwkUnlockMessage);
     // The callback is handled internally by the manager; tests should verify via other means
     (void)callback; // Callback not directly supported by manager API - tests verify via side effects
 }
@@ -554,25 +554,25 @@ void ModuleTestGuard::SetupEnrollSecurityAgentMocks(TemplateId templateId)
     static constexpr Atl FLOW_ATL = 2;
     static constexpr int32_t FLOW_ESL = 1;
     static constexpr int64_t FLOW_ADDED_TIME = 1000;
-    static const std::vector<uint8_t> MOCK_FWK_MSG = { 0x07, 0x08 };
+    static const std::vector<uint8_t> MOCK_FWK_MESSAGE = { 0x07, 0x08 };
     static const std::vector<uint8_t> MOCK_TOKEN_DATA = { 0x09, 0x0A };
 
-    HostGetInitKeyNegotiationRequestOutput initReqOutput;
-    initReqOutput.initKeyNegotiationRequest = { 0x01, 0x02, 0x03 };
-    EXPECT_CALL(GetSecurityAgent(), HostGetInitKeyNegotiationRequest(_, _))
+    HostGetInitKeyNegotiationOutput initReqOutput;
+    initReqOutput.secMessage = { 0x01, 0x02, 0x03 };
+    EXPECT_CALL(GetSecurityAgent(), HostGetInitKeyNegotiation(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(initReqOutput), Return(ResultCode::SUCCESS)));
 
     HostBeginAddCompanionOutput beginCompOutput;
-    beginCompOutput.addHostBindingRequest = { 0x04, 0x05, 0x06 };
+    beginCompOutput.secMessage = { 0x04, 0x05, 0x06 };
     beginCompOutput.selectedAlgorithmsList.push_back(SelectedAlgorithms { .kaAlgorithm = 1 });
     EXPECT_CALL(GetSecurityAgent(), HostBeginAddCompanion(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(beginCompOutput), Return(ResultCode::SUCCESS)));
 
     HostEndAddCompanionOutput endCompOutput;
-    endCompOutput.fwkMsg = MOCK_FWK_MSG;
+    endCompOutput.fwkResultMessage = MOCK_FWK_MESSAGE;
     endCompOutput.templateId = templateId;
-    endCompOutput.tokenData = MOCK_TOKEN_DATA;
-    endCompOutput.tokenAtl = FLOW_ATL;
+    endCompOutput.secMessage = MOCK_TOKEN_DATA;
+    endCompOutput.tokenAuthAtl = FLOW_ATL;
     endCompOutput.maxAtl = FLOW_ATL;
     endCompOutput.esl = FLOW_ESL;
     endCompOutput.addedTime = FLOW_ADDED_TIME;
@@ -584,7 +584,7 @@ bool ModuleTestGuard::PerformRegistrationHandshake(const std::string &connName)
 {
     InitKeyNegotiationReply initReply;
     initReply.result = ResultCode::SUCCESS;
-    initReply.extraInfo = { 0xCC, 0xDD };
+    initReply.secMessage = { 0xCC, 0xDD };
     Attributes initReplyPayload;
     EncodeInitKeyNegotiationReply(initReply, initReplyPayload);
     if (!CaptureAndReply(GetChannel(), connName, MessageType::INIT_KEY_NEGOTIATION, initReplyPayload)) {
@@ -594,7 +594,7 @@ bool ModuleTestGuard::PerformRegistrationHandshake(const std::string &connName)
 
     BeginAddHostBindingReply beginReply;
     beginReply.result = ResultCode::SUCCESS;
-    beginReply.extraInfo = { 0xEE, 0xFF };
+    beginReply.secMessage = { 0xEE, 0xFF };
     Attributes beginReplyPayload;
     EncodeBeginAddHostBindingReply(beginReply, beginReplyPayload);
     if (!CaptureAndReply(GetChannel(), connName, MessageType::BEGIN_ADD_HOST_BINDING, beginReplyPayload)) {
@@ -695,8 +695,8 @@ bool ModuleTestGuard::RegisterDeviceSelectCallback(uint32_t tokenId)
 {
     // Register directly via FakeMiscManager (bypasses IPC stub creation).
     // FakeMiscManager stores the callback pointer but only uses it for
-    // GetDeviceDeviceSelectResult → TestSimulateDeviceSelectResult flow.
-    // Passing nullptr is fine because FakeMiscManager's GetDeviceDeviceSelectResult
+    // GetDeviceSelectResult → TestSimulateDeviceSelectResult flow.
+    // Passing nullptr is fine because FakeMiscManager's GetDeviceSelectResult
     // doesn't invoke the IIpcDeviceSelectCallback; it only stores a DeviceSelectResultHandler.
     return GetMiscManager().SetDeviceSelectCallback(tokenId, nullptr);
 }
@@ -722,14 +722,14 @@ void ModuleTestGuard::SetupEndAddCompanionMock(TemplateId templateId)
     static constexpr Atl DEFAULT_ATL = 2;
     static constexpr int32_t DEFAULT_ESL = 1;
     static constexpr int64_t DEFAULT_ADDED_TIME = 1000;
-    static const std::vector<uint8_t> MOCK_FWK_MSG = { 0xAA, 0xBB };
+    static const std::vector<uint8_t> MOCK_FWK_MESSAGE = { 0xAA, 0xBB };
     static const std::vector<uint8_t> MOCK_TOKEN_DATA = { 0x01, 0x02 };
 
     HostEndAddCompanionOutput secOutput;
-    secOutput.fwkMsg = MOCK_FWK_MSG;
+    secOutput.fwkResultMessage = MOCK_FWK_MESSAGE;
     secOutput.templateId = templateId;
-    secOutput.tokenData = MOCK_TOKEN_DATA;
-    secOutput.tokenAtl = DEFAULT_ATL;
+    secOutput.secMessage = MOCK_TOKEN_DATA;
+    secOutput.tokenAuthAtl = DEFAULT_ATL;
     secOutput.maxAtl = DEFAULT_ATL;
     secOutput.esl = DEFAULT_ESL;
     secOutput.addedTime = DEFAULT_ADDED_TIME;
@@ -757,7 +757,7 @@ void ModuleTestGuard::InjectDefaultSyncReply(const DeviceKey &companionDeviceKey
     syncReply.deviceUserName = "test-user";
     // The fixture has to carry a proof, or the host rejects the round as an
     // unauthenticated success (PEER_SYNC_FAILED) instead of caching the device status.
-    syncReply.companionCheckResponse = { 0x01 };
+    syncReply.secMessage = { 0x01 };
     InjectSyncDeviceStatusReply(GetChannel(), syncReply, companionDeviceKey);
     DrainPendingTasks();
 }
@@ -778,18 +778,19 @@ bool ModuleTestGuard::RegisterCompanionDirect(UserId hostUserId, const DeviceKey
     companionStatus.deviceType = DeviceType::UNKNOWN;
     // Mirrors the capability set the injected sync reply advertises: enrolled scope gates every
     // business capability, so a device that syncs OBTAIN_TOKEN must also have enrolled it.
-    companionStatus.capabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN };
+    companionStatus.enrolledCapabilityList = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH,
+        Capability::OBTAIN_TOKEN };
 
     SetupEndAddCompanionMock(templateId);
 
-    EndAddCompanionInput endInput;
+    HostEndAddCompanionInput endInput;
     endInput.requestId = 0;
     endInput.companionStatus = companionStatus;
     endInput.secureProtocolId = SecureProtocolId::DEFAULT;
     endInput.supportedBusinessIds = {};
-    endInput.addHostBindingReply = {};
+    endInput.secMessage = {};
 
-    EndAddCompanionOutput endOutput;
+    HostEndAddCompanionOutput endOutput;
     ResultCode ret = GetCompanionManager().EndAddCompanion(endInput, endOutput);
     if (ret != ResultCode::SUCCESS) {
         IAM_LOGE("EndAddCompanion failed: %d", static_cast<int>(ret));
@@ -836,7 +837,7 @@ bool ModuleTestGuard::RegisterHostBindingDirect(UserId companionUserId, const De
 
     // Setup mock: CompanionBeginAddHostBinding returns our persistedStatus
     CompanionBeginAddHostBindingOutput secOutput;
-    secOutput.addHostBindingReply = { 0x01, 0x02, 0x03 };
+    secOutput.secMessage = { 0x01, 0x02, 0x03 };
     secOutput.hostBindingStatus = persistedStatus;
     EXPECT_CALL(GetSecurityAgent(), CompanionBeginAddHostBinding(_, _))
         .WillOnce(DoAll(SetArgReferee<1>(secOutput), Return(ResultCode::SUCCESS)));
@@ -846,7 +847,7 @@ bool ModuleTestGuard::RegisterHostBindingDirect(UserId companionUserId, const De
     input.requestId = 0;
     input.companionUserKey = UserKey { companionUserId, INVALID_SUB_PROFILE_ID };
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.addHostBindingRequest = { 0xAA, 0xBB };
+    input.secMessage = { 0xAA, 0xBB };
 
     BeginAddHostBindingOutput output;
     ResultCode ret = GetHostBindingManager().BeginAddHostBinding(input, output);
@@ -946,7 +947,7 @@ void ModuleTestGuard::SetupHostSideSync(const std::string &companionDeviceId, Us
     syncReply.companionDeviceKey = MakeDeviceKey(companionDeviceId, hostUserId);
     syncReply.deviceUserName = "TestCompanion";
     // See InjectDefaultSyncReply: a proof-bearing reply is what a bound companion produces.
-    syncReply.companionCheckResponse = { 0x01 };
+    syncReply.secMessage = { 0x01 };
     InjectSyncDeviceStatusReply(GetChannel(), syncReply, MakeDeviceKey(companionDeviceId, hostUserId));
     DrainPendingTasks();
 }
@@ -965,7 +966,7 @@ void ModuleTestGuard::SettlePairingSyncRound(const DeviceKey &companionDeviceKey
     syncReply.companionDeviceKey = companionDeviceKey;
     syncReply.deviceUserName = "TestCompanion";
     // A proof-bearing reply is what a bound companion produces.
-    syncReply.companionCheckResponse = { 0x01 };
+    syncReply.secMessage = { 0x01 };
     InjectSyncDeviceStatusReply(GetChannel(), syncReply, companionDeviceKey);
     DrainPendingTasks();
 }

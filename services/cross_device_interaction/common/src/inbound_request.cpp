@@ -50,7 +50,7 @@ void InboundRequest::Start()
 
     ENSURE_OR_RETURN_DESC(GetDescription(), !connectionName_.empty());
     connectionStatusSubscription_ = GetCrossDeviceCommManager().SubscribeConnectionStatus(connectionName_,
-        [weakSelf = GetWeakPtr()](const std::string &connName, ConnectionStatus status, const std::string &reason) {
+        [weakSelf = GetWeakPtr()](const std::string &connName, ConnectionStatus status, const ConnReason &reason) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
             ENSURE_OR_RETURN(self->connectionName_ == connName);
@@ -104,11 +104,11 @@ const std::string &InboundRequest::GetConnectionName() const
 }
 
 void InboundRequest::HandleConnectionStatus(const std::string &connName, ConnectionStatus status,
-    const std::string &reason)
+    const ConnReason &reason)
 {
     LogTraceGuard guard;
     IAM_LOGI("%{public}s connection status changed: %{public}s, status: %{public}d, reason: %{public}s",
-        GetDescription(), connName.c_str(), status, reason.c_str());
+        GetDescription(), connName.c_str(), status, reason.ToString().c_str());
 
     switch (status) {
         case ConnectionStatus::ESTABLISHING:
@@ -117,7 +117,7 @@ void InboundRequest::HandleConnectionStatus(const std::string &connName, Connect
             break;
         case ConnectionStatus::DISCONNECTED:
             IAM_LOGI("%{public}s disconnected", GetDescription());
-            eventCollector_.SetDisconnectReason(reason);
+            eventCollector_.SetDisconnectReason(reason.ToString());
             CompleteWithError(ResultCode::COMMUNICATION_ERROR);
             break;
         default:
@@ -146,14 +146,34 @@ void InboundRequest::SendRequestAborted(ResultCode result, const std::string &re
         });
 }
 
-void InboundRequest::CompleteWithError(ResultCode result)
+void InboundRequest::SendErrorReply(ResultCode result, OnMessageReply &currentReply)
 {
-    if (!AcquireCompletion()) {
+    if (currentReply == nullptr) {
+        IAM_LOGI("%{public}s reply already sent", GetDescription());
         return;
     }
-    IAM_LOGE("%{public}s completing with error result=%{public}d", GetDescription(), result);
-    eventCollector_.Report(result);
-    Destroy();
+    Attributes reply;
+    reply.SetInt32Value(Attributes::ATTR_CDA_SA_RESULT, result);
+    currentReply(reply);
+    currentReply = nullptr;
+}
+
+void InboundRequest::NotifyFailure(ResultCode result, OnMessageReply &currentReply, const std::string &reason)
+{
+    if (currentReply != nullptr) {
+        SendErrorReply(result, currentReply);
+        resultSent_ = true;
+        return;
+    }
+    NotifyFailure(result, reason);
+}
+
+void InboundRequest::NotifyFailure(ResultCode result, const std::string &reason)
+{
+    if (resultSent_) {
+        return;
+    }
+    SendRequestAborted(result, reason);
 }
 
 void InboundRequest::Destroy()

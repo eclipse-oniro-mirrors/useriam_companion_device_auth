@@ -30,39 +30,59 @@ use crate::entry::companion_device_auth_ffi::{
     HostEndDelegateAuthOutputFfi, HostEndIssueTokenInputFfi, HostEndIssueTokenOutputFfi, HostEndTokenAuthInputFfi,
     HostEndTokenAuthOutputFfi, HostGetInitKeyNegotiationInputFfi, HostGetInitKeyNegotiationOutputFfi,
     HostPreIssueTokenInputFfi, HostPreIssueTokenOutputFfi, HostProcessObtainTokenInputFfi,
-    HostProcessObtainTokenOutputFfi, HostProcessPreObtainTokenInputFfi, HostProcessPreObtainTokenOutputFfi,
+    HostProcessObtainTokenOutputFfi, HostPreObtainTokenInputFfi, HostPreObtainTokenOutputFfi,
 };
 use crate::traits::log_trace::RustFileId;
 use crate::{log_e, singleton_registry, Box};
 pub(crate) const FILE_ID: u16 = RustFileId::RequestManager as u16;
 
 pub enum RequestParam<'a> {
-    CompanionSyncStatus(&'a CompanionProcessCheckInputFfi, &'a mut CompanionProcessCheckOutputFfi),
-    CompanionKeyNego(&'a CompanionInitKeyNegotiationInputFfi, &'a mut CompanionInitKeyNegotiationOutputFfi),
-    CompanionEnrollBegin(&'a CompanionBeginAddHostBindingInputFfi, &'a mut CompanionBeginAddHostBindingOutputFfi),
-    CompanionEnrollEnd(&'a CompanionEndAddHostBindingInputFfi, &'a mut CompanionEndAddHostBindingOutputFfi),
-    CompanionTokenAuthBegin(&'a CompanionProcessTokenAuthInputFfi, &'a mut CompanionProcessTokenAuthOutputFfi),
-    CompanionTokenAuthEnd(&'a CompanionProcessTokenAuthInputFfi, &'a mut CompanionProcessTokenAuthOutputFfi),
-    CompanionDelegateAuthBegin(&'a CompanionBeginDelegateAuthInputFfi, &'a mut CompanionBeginDelegateAuthOutputFfi),
-    CompanionDelegateAuthEnd(&'a CompanionEndDelegateAuthInputFfi, &'a mut CompanionEndDelegateAuthOutputFfi),
-    CompanionIssueTokenBegin(&'a CompanionPreIssueTokenInputFfi, &'a mut CompanionPreIssueTokenOutputFfi),
-    CompanionIssueTokenEnd(&'a CompanionProcessIssueTokenInputFfi, &'a mut CompanionProcessIssueTokenOutputFfi),
-    CompanionObtainTokenBegin(&'a CompanionBeginObtainTokenInputFfi, &'a mut CompanionBeginObtainTokenOutputFfi),
-    CompanionObtainTokenEnd(&'a CompanionEndObtainTokenInputFfi, &'a mut CompanionEndObtainTokenOutputFfi),
-    HostSyncStatusBegin(&'a HostBeginCompanionCheckInputFfi, &'a mut HostBeginCompanionCheckOutputFfi),
-    HostSyncStatusEnd(&'a HostEndCompanionCheckInputFfi, &'a mut HostEndCompanionCheckOutputFfi),
-    HostKeyNego(&'a HostGetInitKeyNegotiationInputFfi, &'a mut HostGetInitKeyNegotiationOutputFfi),
-    HostEnrollBegin(&'a HostBeginAddCompanionInputFfi, &'a mut HostBeginAddCompanionOutputFfi),
-    HostEnrollEnd(&'a HostEndAddCompanionInputFfi, &'a mut HostEndAddCompanionOutputFfi),
-    HostTokenAuthBegin(&'a HostBeginTokenAuthInputFfi, &'a mut HostBeginTokenAuthOutputFfi),
-    HostTokenAuthEnd(&'a HostEndTokenAuthInputFfi, &'a mut HostEndTokenAuthOutputFfi),
-    HostDelegateAuthBegin(&'a HostBeginDelegateAuthInputFfi, &'a mut HostBeginDelegateAuthOutputFfi),
-    HostDelegateAuthEnd(&'a HostEndDelegateAuthInputFfi, &'a mut HostEndDelegateAuthOutputFfi),
-    HostIssueTokenPrepare(&'a HostPreIssueTokenInputFfi, &'a mut HostPreIssueTokenOutputFfi),
-    HostIssueTokenBegin(&'a HostBeginIssueTokenInputFfi, &'a mut HostBeginIssueTokenOutputFfi),
-    HostIssueTokenEnd(&'a HostEndIssueTokenInputFfi, &'a mut HostEndIssueTokenOutputFfi),
-    HostObtainTokenBegin(&'a HostProcessPreObtainTokenInputFfi, &'a mut HostProcessPreObtainTokenOutputFfi),
-    HostObtainTokenEnd(&'a HostProcessObtainTokenInputFfi, &'a mut HostProcessObtainTokenOutputFfi),
+    CompanionProcessCheck(&'a CompanionProcessCheckInputFfi, &'a mut CompanionProcessCheckOutputFfi),
+    CompanionInitKeyNegotiation(
+        &'a CompanionInitKeyNegotiationInputFfi,
+        &'a mut CompanionInitKeyNegotiationOutputFfi,
+    ),
+    CompanionBeginAddHostBinding(
+        &'a CompanionBeginAddHostBindingInputFfi,
+        &'a mut CompanionBeginAddHostBindingOutputFfi,
+    ),
+    CompanionEndAddHostBinding(
+        &'a CompanionEndAddHostBindingInputFfi,
+        &'a mut CompanionEndAddHostBindingOutputFfi,
+    ),
+    CompanionProcessTokenAuth(
+        &'a CompanionProcessTokenAuthInputFfi,
+        &'a mut CompanionProcessTokenAuthOutputFfi,
+    ),
+    CompanionBeginDelegateAuth(
+        &'a CompanionBeginDelegateAuthInputFfi,
+        &'a mut CompanionBeginDelegateAuthOutputFfi,
+    ),
+    CompanionEndDelegateAuth(&'a CompanionEndDelegateAuthInputFfi, &'a mut CompanionEndDelegateAuthOutputFfi),
+    CompanionPreIssueToken(&'a CompanionPreIssueTokenInputFfi, &'a mut CompanionPreIssueTokenOutputFfi),
+    CompanionProcessIssueToken(
+        &'a CompanionProcessIssueTokenInputFfi,
+        &'a mut CompanionProcessIssueTokenOutputFfi,
+    ),
+    CompanionBeginObtainToken(&'a CompanionBeginObtainTokenInputFfi, &'a mut CompanionBeginObtainTokenOutputFfi),
+    CompanionEndObtainToken(&'a CompanionEndObtainTokenInputFfi, &'a mut CompanionEndObtainTokenOutputFfi),
+    HostBeginCompanionCheck(&'a HostBeginCompanionCheckInputFfi, &'a mut HostBeginCompanionCheckOutputFfi),
+    HostEndCompanionCheck(&'a HostEndCompanionCheckInputFfi, &'a mut HostEndCompanionCheckOutputFfi),
+    HostGetInitKeyNegotiation(
+        &'a HostGetInitKeyNegotiationInputFfi,
+        &'a mut HostGetInitKeyNegotiationOutputFfi,
+    ),
+    HostBeginAddCompanion(&'a HostBeginAddCompanionInputFfi, &'a mut HostBeginAddCompanionOutputFfi),
+    HostEndAddCompanion(&'a HostEndAddCompanionInputFfi, &'a mut HostEndAddCompanionOutputFfi),
+    HostBeginTokenAuth(&'a HostBeginTokenAuthInputFfi, &'a mut HostBeginTokenAuthOutputFfi),
+    HostEndTokenAuth(&'a HostEndTokenAuthInputFfi, &'a mut HostEndTokenAuthOutputFfi),
+    HostBeginDelegateAuth(&'a HostBeginDelegateAuthInputFfi, &'a mut HostBeginDelegateAuthOutputFfi),
+    HostEndDelegateAuth(&'a HostEndDelegateAuthInputFfi, &'a mut HostEndDelegateAuthOutputFfi),
+    HostPreIssueToken(&'a HostPreIssueTokenInputFfi, &'a mut HostPreIssueTokenOutputFfi),
+    HostBeginIssueToken(&'a HostBeginIssueTokenInputFfi, &'a mut HostBeginIssueTokenOutputFfi),
+    HostEndIssueToken(&'a HostEndIssueTokenInputFfi, &'a mut HostEndIssueTokenOutputFfi),
+    HostPreObtainToken(&'a HostPreObtainTokenInputFfi, &'a mut HostPreObtainTokenOutputFfi),
+    HostProcessObtainToken(&'a HostProcessObtainTokenInputFfi, &'a mut HostProcessObtainTokenOutputFfi),
 }
 
 pub trait Request {

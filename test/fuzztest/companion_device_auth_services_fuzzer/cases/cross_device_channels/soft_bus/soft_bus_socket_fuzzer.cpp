@@ -31,30 +31,30 @@ namespace CompanionDeviceAuth {
 namespace {
 }
 
-using SoftbusConnectionFuzzFunction = void (*)(std::unique_ptr<SoftbusConnection> &, FuzzedDataProvider &);
+using SoftBusConnectionFuzzFunction = void (*)(std::unique_ptr<SoftBusConnection> &, FuzzedDataProvider &);
 
-static void FuzzOp0(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp0(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test GetSocketId
     (void)socket->GetSocketId();
 }
 
-static void FuzzOp1(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp1(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test IsConnected
     (void)socket->IsConnected();
 }
 
-static void FuzzOp2(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp2(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test IsInbound
     (void)socket->IsInbound();
 }
 
-static void FuzzOp3(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp3(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test SetConnectionName
@@ -62,22 +62,22 @@ static void FuzzOp3(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvid
     socket->SetConnectionName(connectionName);
 }
 
-static void FuzzOp4(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp4(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    // Test SetCloseReason
+    // Test SetReason
     std::string reason = GenerateFuzzString(fuzzData, 128);
-    socket->SetCloseReason(reason);
+    socket->SetReason(ConnReason(ConnReasonCodeFromString(reason), reason));
 }
 
-static void FuzzOp5(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp5(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test HandleOutboundConnected
     socket->HandleOutboundConnected();
 }
 
-static void FuzzOp6(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp6(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test HandleInboundConnected
@@ -85,14 +85,14 @@ static void FuzzOp6(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvid
     socket->HandleInboundConnected(connectionName);
 }
 
-static void FuzzOp7(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp7(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test MarkShutdownByPeer
     socket->MarkShutdownByPeer();
 }
 
-static void FuzzOp8(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvider &fuzzData)
+static void FuzzOp8(std::unique_ptr<SoftBusConnection> &socket, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
     // Test GetConnectionName and GetPhysicalDeviceKey
@@ -100,11 +100,11 @@ static void FuzzOp8(std::unique_ptr<SoftbusConnection> &socket, FuzzedDataProvid
     (void)socket->GetPhysicalDeviceKey();
 }
 
-static const SoftbusConnectionFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5,
+static const SoftBusConnectionFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5,
     FuzzOp6, FuzzOp7, FuzzOp8 };
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SoftbusConnectionFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(SoftBusConnectionFuzzFunction);
 
-void FuzzSoftbusConnection(FuzzedDataProvider &fuzzData)
+void FuzzSoftBusConnection(FuzzedDataProvider &fuzzData)
 {
     // Create a connection manager for the socket
     auto manager = SoftBusConnectionManager::Create();
@@ -112,21 +112,21 @@ void FuzzSoftbusConnection(FuzzedDataProvider &fuzzData)
         return;
     }
 
-    // Create SoftbusConnection instance (outbound connection)
+    // Create SoftBusConnection instance (outbound connection)
     int32_t socketId = fuzzData.ConsumeIntegral<int32_t>();
     PhysicalDeviceKey physicalKey;
     physicalKey.idType = GenerateFuzzDeviceIdType(fuzzData);
     physicalKey.deviceId = GenerateFuzzString(fuzzData, TEST_VAL64);
 
     std::string networkId = GenerateFuzzString(fuzzData, TEST_VAL64);
-    auto socket = std::make_unique<SoftbusConnection>(socketId, physicalKey, networkId,
+    auto socket = std::make_unique<SoftBusConnection>(socketId, physicalKey, networkId,
         std::weak_ptr<SoftBusConnectionManager>(manager));
 
     for (size_t i = 0; i < NUM_FUZZ_OPERATIONS; ++i) {
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](socket, fuzzData);
+        FUZZ_FUNCS[i](socket, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -137,12 +137,12 @@ void FuzzSoftbusConnection(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](socket, fuzzData);
+        FUZZ_FUNCS[operation](socket, fuzzData);
         EnsureAllTaskExecuted();
     }
 }
 
-FUZZ_REGISTER(FuzzSoftbusConnection)
+FUZZ_REGISTER(FuzzSoftBusConnection)
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

@@ -197,7 +197,7 @@ HWTEST_F(FfiUtilTest, PersistedCompanionStatusCapabilityListRoundTrip, TestSize.
     MockGuard guard;
     PersistedCompanionStatus status;
     status.templateId = INT32_123;
-    status.capabilities = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN };
+    status.enrolledCapabilityList = { Capability::DELEGATE_AUTH, Capability::TOKEN_AUTH, Capability::OBTAIN_TOKEN };
 
     PersistedCompanionStatusFfi ffi = {};
     EXPECT_TRUE(EncodePersistedCompanionStatus(status, ffi));
@@ -208,16 +208,16 @@ HWTEST_F(FfiUtilTest, PersistedCompanionStatusCapabilityListRoundTrip, TestSize.
 
     PersistedCompanionStatus decoded;
     EXPECT_TRUE(DecodePersistedCompanionStatus(ffi, decoded));
-    EXPECT_EQ(decoded.capabilities, status.capabilities);
+    EXPECT_EQ(decoded.enrolledCapabilityList, status.enrolledCapabilityList);
 
     // Empty capability list must survive the round trip unchanged (no fail-open).
     PersistedCompanionStatus empty;
-    empty.capabilities = {};
+    empty.enrolledCapabilityList = {};
     PersistedCompanionStatusFfi emptyFfi = {};
     EXPECT_TRUE(EncodePersistedCompanionStatus(empty, emptyFfi));
     PersistedCompanionStatus decodedEmpty;
     EXPECT_TRUE(DecodePersistedCompanionStatus(emptyFfi, decodedEmpty));
-    EXPECT_TRUE(decodedEmpty.capabilities.empty());
+    EXPECT_TRUE(decodedEmpty.enrolledCapabilityList.empty());
 }
 
 // The persisted max auth trust level round-trips through the FFI boundary; a legacy row
@@ -392,10 +392,10 @@ HWTEST_F(FfiUtilTest, DecodePersistedHostBindingStatusValid, TestSize.Level1)
 }
 
 // ============================================================================
-// Test DecodeExecutorInfo - Length Validation
+// Test DecodeGetExecutorInfoOutput - Length Validation
 // ============================================================================
 
-HWTEST_F(FfiUtilTest, DecodeExecutorInfoLenValidation, TestSize.Level1)
+HWTEST_F(FfiUtilTest, DecodeGetExecutorInfoOutputLenValidation, TestSize.Level1)
 {
     MockGuard guard;
     // Valid case
@@ -404,14 +404,14 @@ HWTEST_F(FfiUtilTest, DecodeExecutorInfoLenValidation, TestSize.Level1)
 
         ffi.esl = 5;
         ffi.maxTemplateAcl = 100;
-        ffi.publicKey.len = MAX_DATA_LEN_1024;
-        for (uint32_t i = 0; i < ffi.publicKey.len; ++i) {
-            ffi.publicKey.data[i] = static_cast<uint8_t>(i % INT32_256);
+        ffi.fwkPublicKey.len = MAX_DATA_LEN_1024;
+        for (uint32_t i = 0; i < ffi.fwkPublicKey.len; ++i) {
+            ffi.fwkPublicKey.data[i] = static_cast<uint8_t>(i % INT32_256);
         }
 
         SecureExecutorInfo info;
-        EXPECT_TRUE(DecodeExecutorInfo(ffi, info));
-        EXPECT_EQ(info.publicKey.size(), MAX_DATA_LEN_1024);
+        EXPECT_TRUE(DecodeGetExecutorInfoOutput(ffi, info));
+        EXPECT_EQ(info.fwkPublicKey.size(), MAX_DATA_LEN_1024);
     }
 
     // Invalid: Public key len exceeds max
@@ -420,10 +420,10 @@ HWTEST_F(FfiUtilTest, DecodeExecutorInfoLenValidation, TestSize.Level1)
 
         ffi.esl = 5;
         ffi.maxTemplateAcl = 100;
-        ffi.publicKey.len = MAX_DATA_LEN_1024 + 1;
+        ffi.fwkPublicKey.len = MAX_DATA_LEN_1024 + 1;
 
         SecureExecutorInfo info;
-        EXPECT_FALSE(DecodeExecutorInfo(ffi, info));
+        EXPECT_FALSE(DecodeGetExecutorInfoOutput(ffi, info));
     }
 }
 
@@ -632,7 +632,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionEndDelegateAuthInputAuthTokenSizeValidation
     MockGuard guard;
     // Valid: Empty token is allowed
     {
-        CompanionDelegateAuthEndInput input;
+        CompanionEndDelegateAuthInput input;
         input.requestId = 1;
         input.resultCode = static_cast<ResultCode>(0);
         input.authToken.clear();
@@ -643,7 +643,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionEndDelegateAuthInputAuthTokenSizeValidation
 
     // Invalid: Token too large
     {
-        CompanionDelegateAuthEndInput input;
+        CompanionEndDelegateAuthInput input;
         input.requestId = 1;
         input.resultCode = static_cast<ResultCode>(0);
         input.authToken.resize(SIZE_1025, UINT8_0XBB);
@@ -655,7 +655,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionEndDelegateAuthInputAuthTokenSizeValidation
 
     // Valid: Token size correct
     {
-        CompanionDelegateAuthEndInput input;
+        CompanionEndDelegateAuthInput input;
         input.requestId = 1;
         input.resultCode = static_cast<ResultCode>(0);
         input.authToken.resize(SIZE_280, UINT8_0XDD);
@@ -716,8 +716,7 @@ HWTEST_F(FfiUtilTest, RoundTripCompanionStatus, TestSize.Level1)
 
     PersistedCompanionStatusFfi ffi = {};
     EncodePersistedCompanionStatus(originalStatus, ffi);
-    EXPECT_EQ(
-        std::string(reinterpret_cast<const char *>(ffi.deviceSubProfileIdName.data), ffi.deviceSubProfileIdName.len),
+    EXPECT_EQ(std::string(reinterpret_cast<const char *>(ffi.deviceSubProfileName.data), ffi.deviceSubProfileName.len),
         originalStatus.deviceSubProfileName);
 
     PersistedCompanionStatus decodedStatus;
@@ -732,29 +731,29 @@ HWTEST_F(FfiUtilTest, RoundTripCompanionStatus, TestSize.Level1)
     EXPECT_EQ(decodedStatus.companionDeviceKey.deviceSubProfileId, key.deviceSubProfileId);
 }
 
-HWTEST_F(FfiUtilTest, EncodeHostRegisterFinishInput_001, TestSize.Level0)
+HWTEST_F(FfiUtilTest, EncodeOnRegisterFinishInput_001, TestSize.Level0)
 {
     MockGuard guard;
-    RegisterFinishInput input;
+    OnRegisterFinishInput input;
     input.templateIdList = { 1, 2, 3 };
     input.fwkPublicKey = { UINT8_0XAA, UINT8_0XBB, UINT8_0XCC };
-    input.fwkMsg = { UINT8_0X11, UINT8_0X22, UINT8_0X33 };
+    input.fwkMessage = { UINT8_0X11, UINT8_0X22, UINT8_0X33 };
 
-    HostRegisterFinishInputFfi ffi = {};
-    EncodeHostRegisterFinishInput(input, ffi);
+    OnRegisterFinishInputFfi ffi = {};
+    EncodeOnRegisterFinishInput(input, ffi);
     EXPECT_EQ(ffi.templateIds.len, 3U);
 }
 
-HWTEST_F(FfiUtilTest, EncodeHostRegisterFinishInput_002, TestSize.Level0)
+HWTEST_F(FfiUtilTest, EncodeOnRegisterFinishInput_002, TestSize.Level0)
 {
     MockGuard guard;
-    RegisterFinishInput input;
+    OnRegisterFinishInput input;
     for (int i = 0; i < 100; ++i) {
         input.templateIdList.push_back(i);
     }
 
-    HostRegisterFinishInputFfi ffi = {};
-    ASSERT_NO_THROW(EncodeHostRegisterFinishInput(input, ffi));
+    OnRegisterFinishInputFfi ffi = {};
+    ASSERT_NO_THROW(EncodeOnRegisterFinishInput(input, ffi));
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostEndCompanionCheckInput_001, TestSize.Level0)
@@ -764,7 +763,7 @@ HWTEST_F(FfiUtilTest, EncodeHostEndCompanionCheckInput_001, TestSize.Level0)
     input.requestId = INT32_123;
     input.templateId = INT32_456;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.companionCheckResponse = { UINT8_0XAA, UINT8_0XBB };
+    input.secMessage = { UINT8_0XAA, UINT8_0XBB };
 
     HostEndCompanionCheckInputFfi ffi = {};
     EncodeHostEndCompanionCheckInput(input, ffi);
@@ -798,7 +797,7 @@ HWTEST_F(FfiUtilTest, DecodeHostEndCompanionCheckOutput_001, TestSize.Level0)
 HWTEST_F(FfiUtilTest, EncodeHostGetInitKeyNegotiationInput_001, TestSize.Level0)
 {
     MockGuard guard;
-    HostGetInitKeyNegotiationRequestInput input;
+    HostGetInitKeyNegotiationInput input;
     input.requestId = 111;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
     input.selectedProtocolId = ProtocolId::VERSION_2;
@@ -809,7 +808,7 @@ HWTEST_F(FfiUtilTest, EncodeHostGetInitKeyNegotiationInput_001, TestSize.Level0)
     EXPECT_EQ(ffi.selectedProtocolId, 2U);
 }
 
-HWTEST_F(FfiUtilTest, DecodeHostInitKeyNegotiationOutput_001, TestSize.Level0)
+HWTEST_F(FfiUtilTest, DecodeHostGetInitKeyNegotiationOutput_001, TestSize.Level0)
 {
     MockGuard guard;
     HostGetInitKeyNegotiationOutputFfi ffi = {};
@@ -818,9 +817,9 @@ HWTEST_F(FfiUtilTest, DecodeHostInitKeyNegotiationOutput_001, TestSize.Level0)
     ffi.secMessage.data[1] = UINT8_0XBB;
     ffi.secMessage.data[2] = UINT8_0XCC;
 
-    HostGetInitKeyNegotiationRequestOutput output;
-    EXPECT_TRUE(DecodeHostInitKeyNegotiationOutput(ffi, output));
-    EXPECT_EQ(output.initKeyNegotiationRequest.size(), 3U);
+    HostGetInitKeyNegotiationOutput output;
+    EXPECT_TRUE(DecodeHostGetInitKeyNegotiationOutput(ffi, output));
+    EXPECT_EQ(output.secMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostBeginAddCompanionInput_001, TestSize.Level0)
@@ -836,8 +835,8 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginAddCompanionInput_001, TestSize.Level0)
     input.companionDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     input.companionDeviceKey.deviceUserId = INT32_200;
     input.companionDeviceKey.deviceId = "companion-device";
-    input.fwkMsg = { UINT8_0X11, UINT8_0X22 };
-    input.initKeyNegotiationReply = { UINT8_0X33, UINT8_0X44 };
+    input.fwkMessage = { UINT8_0X11, UINT8_0X22 };
+    input.secMessage = { UINT8_0X33, UINT8_0X44 };
 
     HostBeginAddCompanionInputFfi ffi = {};
     EncodeHostBeginAddCompanionInput(input, ffi);
@@ -860,7 +859,7 @@ HWTEST_F(FfiUtilTest, DecodeHostBeginAddCompanionOutput_001, TestSize.Level0)
 
     HostBeginAddCompanionOutput output;
     EXPECT_TRUE(DecodeHostBeginAddCompanionOutput(ffi, output));
-    EXPECT_EQ(output.addHostBindingRequest.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
     ASSERT_EQ(output.selectedAlgorithmsList.size(), 1U);
     EXPECT_EQ(output.selectedAlgorithmsList[0].kaAlgorithm, 1U);
     EXPECT_EQ(output.selectedAlgorithmsList[0].kdfAlgorithm, 2U);
@@ -888,7 +887,7 @@ HWTEST_F(FfiUtilTest, EncodeHostEndAddCompanionInput_001, TestSize.Level0)
     input.companionStatus.templateId = INT32_555;
     input.companionStatus.hostUserKey.userId = INT32_666;
     input.supportedBusinessIds = { static_cast<BusinessId>(1), static_cast<BusinessId>(2) };
-    input.addHostBindingReply = { UINT8_0X55, UINT8_0X66 };
+    input.secMessage = { UINT8_0X55, UINT8_0X66 };
 
     HostEndAddCompanionInputFfi ffi = {};
     EncodeHostEndAddCompanionInput(input, ffi);
@@ -902,11 +901,11 @@ HWTEST_F(FfiUtilTest, DecodeHostEndAddCompanionOutput_001, TestSize.Level0)
     MockGuard guard;
     HostEndAddCompanionOutputFfi ffi = {};
     ffi.templateId = 777;
-    ffi.tokenAtl = ATL1;
+    ffi.tokenAuthAtl = ATL1;
     ffi.maxAtl = ATL4;
-    ffi.fwkMessage.len = 2;
-    ffi.fwkMessage.data[0] = UINT8_0X77;
-    ffi.fwkMessage.data[1] = UINT8_0X88;
+    ffi.fwkResultMessage.len = 2;
+    ffi.fwkResultMessage.data[0] = UINT8_0X77;
+    ffi.fwkResultMessage.data[1] = UINT8_0X88;
     ffi.enrolledCapabilityList.len = 2;
     ffi.enrolledCapabilityList.data[0] = 1;
     ffi.enrolledCapabilityList.data[1] = 2;
@@ -914,9 +913,9 @@ HWTEST_F(FfiUtilTest, DecodeHostEndAddCompanionOutput_001, TestSize.Level0)
     HostEndAddCompanionOutput output;
     EXPECT_TRUE(DecodeHostEndAddCompanionOutput(ffi, output));
     EXPECT_EQ(output.templateId, 777U);
-    EXPECT_EQ(output.tokenAtl, ATL1);
+    EXPECT_EQ(output.tokenAuthAtl, ATL1);
     EXPECT_EQ(output.maxAtl, ATL4);
-    EXPECT_EQ(output.fwkMsg.size(), 2U);
+    EXPECT_EQ(output.fwkResultMessage.size(), 2U);
     EXPECT_EQ(output.enrolledCapabilityList, (std::vector<uint16_t> { 1, 2 }));
 }
 
@@ -926,7 +925,7 @@ HWTEST_F(FfiUtilTest, EncodeHostPreIssueTokenInput_001, TestSize.Level0)
     HostPreIssueTokenInput input;
     input.requestId = 888;
     input.templateId = 999;
-    input.fwkUnlockMsg = { UINT8_0X99, UINT8_0XAA };
+    input.fwkUnlockMessage = { UINT8_0X99, UINT8_0XAA };
 
     HostPreIssueTokenInputFfi ffi = {};
     EncodeHostPreIssueTokenInput(input, ffi);
@@ -945,7 +944,7 @@ HWTEST_F(FfiUtilTest, DecodeHostPreIssueTokenOutput_001, TestSize.Level0)
 
     HostPreIssueTokenOutput output;
     EXPECT_TRUE(DecodeHostPreIssueTokenOutput(ffi, output));
-    EXPECT_EQ(output.preIssueTokenRequest.size(), 3U);
+    EXPECT_EQ(output.secMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostBeginIssueTokenInput_001, TestSize.Level0)
@@ -954,7 +953,7 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginIssueTokenInput_001, TestSize.Level0)
     HostBeginIssueTokenInput input;
     input.requestId = 1000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.preIssueTokenReply = { UINT8_0XEE, UINT8_0XFF };
+    input.secMessage = { UINT8_0XEE, UINT8_0XFF };
 
     HostBeginIssueTokenInputFfi ffi = {};
     EncodeHostBeginIssueTokenInput(input, ffi);
@@ -972,7 +971,7 @@ HWTEST_F(FfiUtilTest, DecodeHostBeginIssueTokenOutput_001, TestSize.Level0)
 
     HostBeginIssueTokenOutput output;
     EXPECT_TRUE(DecodeHostBeginIssueTokenOutput(ffi, output));
-    EXPECT_EQ(output.issueTokenRequest.size(), 4U);
+    EXPECT_EQ(output.secMessage.size(), 4U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostEndIssueTokenInput_001, TestSize.Level0)
@@ -981,7 +980,7 @@ HWTEST_F(FfiUtilTest, EncodeHostEndIssueTokenInput_001, TestSize.Level0)
     HostEndIssueTokenInput input;
     input.requestId = 1111;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.issueTokenReply = { UINT8_0X12, UINT8_0X34 };
+    input.secMessage = { UINT8_0X12, UINT8_0X34 };
 
     HostEndIssueTokenInputFfi ffi = {};
     EncodeHostEndIssueTokenInput(input, ffi);
@@ -1007,7 +1006,7 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginTokenAuthInput_001, TestSize.Level0)
     input.scheduleId = INT32_3333;
     input.templateId = INT32_4444;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.fwkMsg = { UINT8_0X56, UINT8_0X78 };
+    input.fwkMessage = { UINT8_0X56, UINT8_0X78 };
     input.isDeviceSelected = true;
 
     HostBeginTokenAuthInputFfi ffi = {};
@@ -1029,7 +1028,7 @@ HWTEST_F(FfiUtilTest, DecodeHostBeginTokenAuthOutput_001, TestSize.Level0)
 
     HostBeginTokenAuthOutput output;
     EXPECT_TRUE(DecodeHostBeginTokenAuthOutput(ffi, output));
-    EXPECT_EQ(output.tokenAuthRequest.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostEndTokenAuthInput_001, TestSize.Level0)
@@ -1039,7 +1038,7 @@ HWTEST_F(FfiUtilTest, EncodeHostEndTokenAuthInput_001, TestSize.Level0)
     input.requestId = INT32_5555;
     input.templateId = INT32_6666;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.tokenAuthReply = { UINT8_0XDE, UINT8_0XF0 };
+    input.secMessage = { UINT8_0XDE, UINT8_0XF0 };
 
     HostEndTokenAuthInputFfi ffi = {};
     EncodeHostEndTokenAuthInput(input, ffi);
@@ -1051,14 +1050,14 @@ HWTEST_F(FfiUtilTest, DecodeHostEndTokenAuthOutput_001, TestSize.Level0)
 {
     MockGuard guard;
     HostEndTokenAuthOutputFfi ffi = {};
-    ffi.fwkMessage.len = 3;
-    ffi.fwkMessage.data[0] = UINT8_0X12;
-    ffi.fwkMessage.data[1] = UINT8_0X34;
-    ffi.fwkMessage.data[2] = UINT8_0X56;
+    ffi.fwkResultMessage.len = 3;
+    ffi.fwkResultMessage.data[0] = UINT8_0X12;
+    ffi.fwkResultMessage.data[1] = UINT8_0X34;
+    ffi.fwkResultMessage.data[2] = UINT8_0X56;
 
     HostEndTokenAuthOutput output;
     EXPECT_TRUE(DecodeHostEndTokenAuthOutput(ffi, output));
-    EXPECT_EQ(output.fwkMsg.size(), 3U);
+    EXPECT_EQ(output.fwkResultMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostUpdateCompanionStatusInput_001, TestSize.Level0)
@@ -1076,8 +1075,7 @@ HWTEST_F(FfiUtilTest, EncodeHostUpdateCompanionStatusInput_001, TestSize.Level0)
     EncodeHostUpdateCompanionStatusInput(input, ffi);
     EXPECT_EQ(ffi.templateId, 7777U);
     EXPECT_EQ(ffi.supportedBusinessIds.len, 3U);
-    EXPECT_EQ(
-        std::string(reinterpret_cast<const char *>(ffi.deviceSubProfileIdName.data), ffi.deviceSubProfileIdName.len),
+    EXPECT_EQ(std::string(reinterpret_cast<const char *>(ffi.deviceSubProfileName.data), ffi.deviceSubProfileName.len),
         input.companionDeviceSubProfileName);
 }
 
@@ -1103,7 +1101,7 @@ HWTEST_F(FfiUtilTest, EncodeHostUpdateCompanionEnabledBusinessIdsInput_001, Test
     HostUpdateCompanionEnabledBusinessIdsInputFfi ffi = {};
     EncodeHostUpdateCompanionEnabledBusinessIdsInput(input, ffi);
     EXPECT_EQ(ffi.templateId, 8888U);
-    EXPECT_EQ(ffi.businessIds.len, 4U);
+    EXPECT_EQ(ffi.enabledBusinessIds.len, 4U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostBeginDelegateAuthInput_001, TestSize.Level0)
@@ -1113,7 +1111,7 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginDelegateAuthInput_001, TestSize.Level0)
     input.requestId = INT32_9999;
     input.scheduleId = 10000;
     input.templateId = 11000;
-    input.fwkMsg = { UINT8_0X78, UINT8_0X9A };
+    input.fwkMessage = { UINT8_0X78, UINT8_0X9A };
 
     HostBeginDelegateAuthInputFfi ffi = {};
     EncodeHostBeginDelegateAuthInput(input, ffi);
@@ -1132,7 +1130,7 @@ HWTEST_F(FfiUtilTest, DecodeHostBeginDelegateAuthOutput_001, TestSize.Level0)
 
     HostBeginDelegateAuthOutput output;
     EXPECT_TRUE(DecodeHostBeginDelegateAuthOutput(ffi, output));
-    EXPECT_EQ(output.startDelegateAuthRequest.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeHostEndDelegateAuthInput_001, TestSize.Level0)
@@ -1141,7 +1139,7 @@ HWTEST_F(FfiUtilTest, EncodeHostEndDelegateAuthInput_001, TestSize.Level0)
     HostEndDelegateAuthInput input;
     input.requestId = 12000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.delegateAuthResult = { UINT8_0XF0, UINT8_0X12 };
+    input.secMessage = { UINT8_0XF0, UINT8_0X12 };
 
     HostEndDelegateAuthInputFfi ffi = {};
     EncodeHostEndDelegateAuthInput(input, ffi);
@@ -1154,35 +1152,35 @@ HWTEST_F(FfiUtilTest, DecodeHostEndDelegateAuthOutput_001, TestSize.Level0)
     HostEndDelegateAuthOutputFfi ffi = {};
     ffi.authType = 2;
     ffi.atl = INT32_54321;
-    ffi.fwkMessage.len = 3;
-    ffi.fwkMessage.data[0] = UINT8_0X34;
-    ffi.fwkMessage.data[1] = UINT8_0X56;
-    ffi.fwkMessage.data[2] = UINT8_0X78;
+    ffi.fwkResultMessage.len = 3;
+    ffi.fwkResultMessage.data[0] = UINT8_0X34;
+    ffi.fwkResultMessage.data[1] = UINT8_0X56;
+    ffi.fwkResultMessage.data[2] = UINT8_0X78;
 
     HostEndDelegateAuthOutput output;
     EXPECT_TRUE(DecodeHostEndDelegateAuthOutput(ffi, output));
     EXPECT_EQ(output.atl, INT32_54321);
-    EXPECT_EQ(output.fwkMsg.size(), 3U);
+    EXPECT_EQ(output.fwkResultMessage.size(), 3U);
 }
 
-HWTEST_F(FfiUtilTest, EncodeHostProcessPreObtainTokenInput_001, TestSize.Level0)
+HWTEST_F(FfiUtilTest, EncodeHostPreObtainTokenInput_001, TestSize.Level0)
 {
     MockGuard guard;
-    HostProcessPreObtainTokenInput input;
+    HostPreObtainTokenInput input;
     input.requestId = 13000;
     input.templateId = 14000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
 
-    HostProcessPreObtainTokenInputFfi ffi = {};
-    EncodeHostProcessPreObtainTokenInput(input, ffi);
+    HostPreObtainTokenInputFfi ffi = {};
+    EncodeHostPreObtainTokenInput(input, ffi);
     EXPECT_EQ(ffi.requestId, 13000U);
     EXPECT_EQ(ffi.templateId, 14000U);
 }
 
-HWTEST_F(FfiUtilTest, DecodeHostProcessPreObtainTokenOutput_001, TestSize.Level0)
+HWTEST_F(FfiUtilTest, DecodeHostPreObtainTokenOutput_001, TestSize.Level0)
 {
     MockGuard guard;
-    HostProcessPreObtainTokenOutputFfi ffi = {};
+    HostPreObtainTokenOutputFfi ffi = {};
     ffi.secMessage.len = 4;
     ffi.secMessage.data[0] = UINT8_0X9A;
     ffi.secMessage.data[1] = UINT8_0XBC;
@@ -1190,7 +1188,7 @@ HWTEST_F(FfiUtilTest, DecodeHostProcessPreObtainTokenOutput_001, TestSize.Level0
     ffi.secMessage.data[3] = UINT8_0XF0;
 
     std::vector<uint8_t> reply;
-    EXPECT_TRUE(DecodeHostProcessPreObtainTokenOutput(ffi, reply));
+    EXPECT_TRUE(DecodeHostPreObtainTokenOutput(ffi, reply));
     EXPECT_EQ(reply.size(), 4U);
 }
 
@@ -1201,7 +1199,7 @@ HWTEST_F(FfiUtilTest, EncodeHostProcessObtainTokenInput_001, TestSize.Level0)
     input.requestId = 15000;
     input.templateId = 16000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.obtainTokenRequest = { UINT8_0X12, UINT8_0X34, UINT8_0X56 };
+    input.secMessage = { UINT8_0X12, UINT8_0X34, UINT8_0X56 };
     input.atl = INT32_999;
 
     HostProcessObtainTokenInputFfi ffi = {};
@@ -1238,7 +1236,7 @@ HWTEST_F(FfiUtilTest, DecodeCompanionProcessCheckOutput_001, TestSize.Level0)
 
     CompanionProcessCheckOutput output;
     EXPECT_TRUE(DecodeCompanionProcessCheckOutput(ffi, output));
-    EXPECT_EQ(output.companionCheckResponse.size(), 3U);
+    EXPECT_EQ(output.secMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeCompanionInitKeyNegotiationInput_001, TestSize.Level0)
@@ -1247,7 +1245,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionInitKeyNegotiationInput_001, TestSize.Level
     CompanionInitKeyNegotiationInput input;
     input.requestId = 17000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.companionSupportedProtocolList = { 1 };
+    input.companionSupportedProtocolIdList = { 1 };
     input.companionCapabilityList = { 1, 2, 3 };
     input.hostDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     input.hostDeviceKey.deviceUserId = 100;
@@ -1255,12 +1253,12 @@ HWTEST_F(FfiUtilTest, EncodeCompanionInitKeyNegotiationInput_001, TestSize.Level
     input.companionDeviceKey.idType = DeviceIdType::UNIFIED_DEVICE_ID;
     input.companionDeviceKey.deviceUserId = INT32_200;
     input.companionDeviceKey.deviceId = "companion";
-    input.initKeyNegotiationRequest = { UINT8_0XDD, UINT8_0XEE };
+    input.secMessage = { UINT8_0XDD, UINT8_0XEE };
 
     CompanionInitKeyNegotiationInputFfi ffi = {};
     EncodeCompanionInitKeyNegotiationInput(input, ffi);
     EXPECT_EQ(ffi.requestId, 17000U);
-    EXPECT_EQ(ffi.companionSupportedProtocolList.len, 1U);
+    EXPECT_EQ(ffi.companionSupportedProtocolIdList.len, 1U);
     EXPECT_EQ(ffi.companionCapabilityList.len, 3U);
 }
 
@@ -1278,7 +1276,7 @@ HWTEST_F(FfiUtilTest, DecodeCompanionInitKeyNegotiationOutput_001, TestSize.Leve
 
     CompanionInitKeyNegotiationOutput output;
     EXPECT_TRUE(DecodeCompanionInitKeyNegotiationOutput(ffi, output));
-    EXPECT_EQ(output.initKeyNegotiationReply.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
     EXPECT_EQ(output.selectedAlgorithms.kaAlgorithm, 1U);
     EXPECT_EQ(output.selectedAlgorithms.kdfAlgorithm, 2U);
     EXPECT_EQ(output.selectedAlgorithms.aeadAlgorithm, 3U);
@@ -1291,7 +1289,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionBeginAddHostBindingInput_001, TestSize.Leve
     CompanionBeginAddHostBindingInput input;
     input.requestId = 18000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.addHostBindingRequest = { UINT8_0X11, UINT8_0X22 };
+    input.secMessage = { UINT8_0X11, UINT8_0X22 };
 
     CompanionBeginAddHostBindingInputFfi ffi = {};
     EncodeCompanionBeginAddHostBindingInput(input, ffi);
@@ -1303,20 +1301,20 @@ HWTEST_F(FfiUtilTest, DecodeCompanionBeginAddHostBindingOutput_001, TestSize.Lev
     MockGuard guard;
     CompanionBeginAddHostBindingOutputFfi ffi = {};
     ffi.replacedBindingId = INT32_123;
-    ffi.bindingStatus.bindingId = INT32_123;
-    ffi.bindingStatus.companionUserKey.userId = INT32_456;
-    ffi.bindingStatus.isTokenValid = 1;
-    ffi.bindingStatus.hostDeviceKey.deviceIdType = 1;
-    ffi.bindingStatus.hostDeviceKey.userId = INT32_999;
-    ffi.bindingStatus.hostDeviceKey.deviceId.len = 0;
-    ffi.bindingStatus.companionUserKey.subProfileId = -1;
+    ffi.hostBindingStatus.bindingId = INT32_123;
+    ffi.hostBindingStatus.companionUserKey.userId = INT32_456;
+    ffi.hostBindingStatus.isTokenValid = 1;
+    ffi.hostBindingStatus.hostDeviceKey.deviceIdType = 1;
+    ffi.hostBindingStatus.hostDeviceKey.userId = INT32_999;
+    ffi.hostBindingStatus.hostDeviceKey.deviceId.len = 0;
+    ffi.hostBindingStatus.companionUserKey.subProfileId = -1;
     ffi.secMessage.len = 2;
     ffi.secMessage.data[0] = UINT8_0X33;
     ffi.secMessage.data[1] = UINT8_0X44;
 
     CompanionBeginAddHostBindingOutput output;
     EXPECT_TRUE(DecodeCompanionBeginAddHostBindingOutput(ffi, output));
-    EXPECT_EQ(output.addHostBindingReply.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
     EXPECT_TRUE(output.replacedBindingId.has_value());
     EXPECT_EQ(output.replacedBindingId.value(), 123U);
 }
@@ -1326,13 +1324,13 @@ HWTEST_F(FfiUtilTest, DecodeCompanionBeginAddHostBindingOutput_002, TestSize.Lev
     MockGuard guard;
     CompanionBeginAddHostBindingOutputFfi ffi = {};
     ffi.replacedBindingId = 0;
-    ffi.bindingStatus.bindingId = INT32_555;
-    ffi.bindingStatus.companionUserKey.userId = INT32_666;
-    ffi.bindingStatus.isTokenValid = 0;
-    ffi.bindingStatus.hostDeviceKey.deviceIdType = 1;
-    ffi.bindingStatus.hostDeviceKey.userId = 777;
-    ffi.bindingStatus.hostDeviceKey.deviceId.len = 0;
-    ffi.bindingStatus.companionUserKey.subProfileId = -1;
+    ffi.hostBindingStatus.bindingId = INT32_555;
+    ffi.hostBindingStatus.companionUserKey.userId = INT32_666;
+    ffi.hostBindingStatus.isTokenValid = 0;
+    ffi.hostBindingStatus.hostDeviceKey.deviceIdType = 1;
+    ffi.hostBindingStatus.hostDeviceKey.userId = 777;
+    ffi.hostBindingStatus.hostDeviceKey.deviceId.len = 0;
+    ffi.hostBindingStatus.companionUserKey.subProfileId = -1;
     ffi.secMessage.len = 0;
 
     CompanionBeginAddHostBindingOutput output;
@@ -1370,7 +1368,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionPreIssueTokenInput_001, TestSize.Level0)
     input.requestId = INT32_20000;
     input.bindingId = INT32_21000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.preIssueTokenRequest = { UINT8_0X55, UINT8_0X66 };
+    input.secMessage = { UINT8_0X55, UINT8_0X66 };
     input.bindingSignatureProof.challenge = { UINT8_0X11, UINT8_0X12 };
     input.bindingSignatureProof.signature = { UINT8_0X22 };
 
@@ -1395,7 +1393,7 @@ HWTEST_F(FfiUtilTest, DecodeCompanionPreIssueTokenOutput_001, TestSize.Level0)
 
     CompanionPreIssueTokenOutput output;
     EXPECT_TRUE(DecodeCompanionPreIssueTokenOutput(ffi, output));
-    EXPECT_EQ(output.preIssueTokenReply.size(), 3U);
+    EXPECT_EQ(output.secMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeCompanionProcessIssueTokenInput_001, TestSize.Level0)
@@ -1405,7 +1403,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionProcessIssueTokenInput_001, TestSize.Level0
     input.requestId = INT32_22000;
     input.bindingId = INT32_26000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.issueTokenRequest = { UINT8_0XAA, UINT8_0XBB };
+    input.secMessage = { UINT8_0XAA, UINT8_0XBB };
 
     CompanionProcessIssueTokenInputFfi ffi = {};
     EncodeCompanionProcessIssueTokenInput(input, ffi);
@@ -1424,7 +1422,7 @@ HWTEST_F(FfiUtilTest, DecodeCompanionProcessIssueTokenOutput_001, TestSize.Level
 
     CompanionProcessIssueTokenOutput output;
     EXPECT_TRUE(DecodeCompanionProcessIssueTokenOutput(ffi, output));
-    EXPECT_EQ(output.issueTokenReply.size(), 2U);
+    EXPECT_EQ(output.secMessage.size(), 2U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeCompanionProcessTokenAuthInput_001, TestSize.Level0)
@@ -1433,7 +1431,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionProcessTokenAuthInput_001, TestSize.Level0)
     CompanionProcessTokenAuthInput input;
     input.bindingId = INT32_23000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.tokenAuthRequest = { UINT8_0XEE, UINT8_0XFF };
+    input.secMessage = { UINT8_0XEE, UINT8_0XFF };
 
     CompanionProcessTokenAuthInputFfi ffi = {};
     EncodeCompanionProcessTokenAuthInput(input, ffi);
@@ -1451,17 +1449,17 @@ HWTEST_F(FfiUtilTest, DecodeCompanionProcessTokenAuthOutput_001, TestSize.Level0
 
     CompanionProcessTokenAuthOutput output;
     EXPECT_TRUE(DecodeCompanionProcessTokenAuthOutput(ffi, output));
-    EXPECT_EQ(output.tokenAuthReply.size(), 4U);
+    EXPECT_EQ(output.secMessage.size(), 4U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeCompanionBeginDelegateAuthInput_001, TestSize.Level0)
 {
     MockGuard guard;
-    CompanionDelegateAuthBeginInput input;
+    CompanionBeginDelegateAuthInput input;
     input.requestId = INT32_24000;
     input.bindingId = INT32_25000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.startDelegateAuthRequest = { UINT8_0X00, UINT8_0X11 };
+    input.secMessage = { UINT8_0X00, UINT8_0X11 };
 
     CompanionBeginDelegateAuthInputFfi ffi = {};
     EncodeCompanionBeginDelegateAuthInput(input, ffi);
@@ -1476,7 +1474,7 @@ HWTEST_F(FfiUtilTest, DecodeCompanionBeginDelegateAuthOutput_001, TestSize.Level
     ffi.challenge = 88888;
     ffi.atl = 77777;
 
-    CompanionDelegateAuthBeginOutput output;
+    CompanionBeginDelegateAuthOutput output;
     EXPECT_TRUE(DecodeCompanionBeginDelegateAuthOutput(ffi, output));
     EXPECT_EQ(output.challenge, 88888U);
     EXPECT_EQ(output.atl, 77777);
@@ -1493,9 +1491,9 @@ HWTEST_F(FfiUtilTest, DecodeCompanionEndDelegateAuthOutput_001, TestSize.Level0)
     ffi.secMessage.data[1] = UINT8_0X33;
     ffi.secMessage.data[2] = UINT8_0X44;
 
-    CompanionDelegateAuthEndOutput output;
+    CompanionEndDelegateAuthOutput output;
     EXPECT_TRUE(DecodeCompanionEndDelegateAuthOutput(ffi, output));
-    EXPECT_EQ(output.delegateAuthResult.size(), 3U);
+    EXPECT_EQ(output.secMessage.size(), 3U);
 }
 
 HWTEST_F(FfiUtilTest, EncodeCompanionBeginObtainTokenInput_001, TestSize.Level0)
@@ -1505,8 +1503,8 @@ HWTEST_F(FfiUtilTest, EncodeCompanionBeginObtainTokenInput_001, TestSize.Level0)
     input.requestId = INT32_26000;
     input.bindingId = INT32_27000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.fwkUnlockMsg = { UINT8_0X55, UINT8_0X66 };
-    input.preObtainTokenReply = { UINT8_0X77, UINT8_0X88 };
+    input.fwkUnlockMessage = { UINT8_0X55, UINT8_0X66 };
+    input.secMessage = { UINT8_0X77, UINT8_0X88 };
 
     CompanionBeginObtainTokenInputFfi ffi = {};
     EncodeCompanionBeginObtainTokenInput(input, ffi);
@@ -1536,7 +1534,7 @@ HWTEST_F(FfiUtilTest, EncodeCompanionEndObtainTokenInput_001, TestSize.Level0)
     CompanionEndObtainTokenInput input;
     input.requestId = INT32_28000;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
-    input.obtainTokenReply = { UINT8_0X99, UINT8_0XAA, UINT8_0XBB };
+    input.secMessage = { UINT8_0X99, UINT8_0XAA, UINT8_0XBB };
 
     CompanionEndObtainTokenInputFfi ffi = {};
     EncodeCompanionEndObtainTokenInput(input, ffi);

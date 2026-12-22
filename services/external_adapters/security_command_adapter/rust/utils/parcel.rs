@@ -79,10 +79,6 @@ impl Parcel {
         self.write_bytes(&value.to_ne_bytes());
     }
 
-    pub fn write_u16_le(&mut self, value: u16) {
-        self.write_bytes(&value.to_le_bytes());
-    }
-
     pub fn write_u32(&mut self, value: u32) {
         self.write_bytes(&value.to_ne_bytes());
     }
@@ -112,6 +108,14 @@ impl Parcel {
     }
 
     pub fn write_bytes(&mut self, value: &[u8]) {
+        if value.len() > self.data.capacity() - self.data.len() {
+            let mut grown = Vec::with_capacity(
+                self.data.len().saturating_add(value.len()).max(self.data.capacity().saturating_mul(2)),
+            );
+            grown.extend_from_slice(&self.data);
+            zeroize_vec(&mut self.data);
+            self.data = grown;
+        }
         self.data.extend_from_slice(value);
     }
 
@@ -131,12 +135,6 @@ impl Parcel {
         let mut buf = [0u8; size_of::<u16>()];
         self.read_bytes(&mut buf).map_err(|e| p!(e))?;
         Ok(u16::from_ne_bytes(buf))
-    }
-
-    pub fn read_u16_le(&mut self) -> Result<u16, ErrorCode> {
-        let mut buf = [0u8; size_of::<u16>()];
-        self.read_bytes(&mut buf).map_err(|e| p!(e))?;
-        Ok(u16::from_le_bytes(buf))
     }
 
     pub fn read_u32(&mut self) -> Result<u32, ErrorCode> {

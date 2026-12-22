@@ -49,9 +49,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<CompanionAddCompanionRe
     if (fuzzData.ConsumeBool()) {
         newPeerDevice = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t subsequentSameTypeCount = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newRequestType, newPeerDevice);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, subsequentSameTypeCount);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzStart(std::shared_ptr<CompanionAddCompanionRequest> &request, FuzzedDataProvider &fuzzData)
@@ -122,18 +121,18 @@ static void FuzzCompanionInitKeyNegotiation(std::shared_ptr<CompanionAddCompanio
     // Simplified implementation - just create a default request
     LocalDeviceProfile profile = {};
     InitKeyNegotiationRequest keyNegotiationRequest = {};
-    std::vector<uint8_t> initKeyNegotiationReply =
+    std::vector<uint8_t> initKeyNegotiationReplySecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)request->CompanionInitKeyNegotiation(profile, keyNegotiationRequest, initKeyNegotiationReply);
+    (void)request->CompanionInitKeyNegotiation(profile, keyNegotiationRequest, initKeyNegotiationReplySecMessage);
 }
 
 static void FuzzSendInitKeyNegotiationReply(std::shared_ptr<CompanionAddCompanionRequest> &request,
     FuzzedDataProvider &fuzzData)
 {
     ResultCode result = GenerateFuzzResultCode(fuzzData);
-    std::vector<uint8_t> initKeyNegotiationReply =
+    std::vector<uint8_t> initKeyNegotiationReplySecMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    (void)request->SendInitKeyNegotiationReply(result, initKeyNegotiationReply);
+    (void)request->SendInitKeyNegotiationReply(result, initKeyNegotiationReplySecMessage);
 }
 
 static void FuzzHandleBeginAddHostBinding(std::shared_ptr<CompanionAddCompanionRequest> &request,

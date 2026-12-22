@@ -54,10 +54,11 @@ std::shared_ptr<RequestFactoryImpl> RequestFactoryImpl::Create()
 }
 
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostAddCompanionRequest(ScheduleId scheduleId,
-    const std::vector<uint8_t> &fwkMsg, uint32_t tokenId, const std::string &additionalInfo,
+    const std::vector<uint8_t> &fwkMessage, uint32_t tokenId, const std::string &additionalInfo,
     FwkResultCallback &&requestCallback)
 {
-    auto request = std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMsg, tokenId, additionalInfo,
+    ENSURE_OR_RETURN_VAL(requestCallback != nullptr, nullptr);
+    auto request = std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMessage, tokenId, additionalInfo,
         std::move(requestCallback));
     ENSURE_OR_RETURN_VAL(request != nullptr, nullptr);
     return request;
@@ -66,6 +67,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostAddCompanionRequest(Sche
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostTokenAuthRequest(const AuthRequestParams &params,
     FwkResultCallback &&requestCallback)
 {
+    ENSURE_OR_RETURN_VAL(requestCallback != nullptr, nullptr);
     auto companionStatus = GetCompanionManager().GetCompanionStatus(params.templateId);
     if (!companionStatus.has_value()) {
         IAM_LOGE("GetCompanionStatus failed for templateId %{public}s", GET_MASKED_NUM_CSTR(params.templateId));
@@ -98,7 +100,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostSyncDeviceStatusRequest(
 }
 
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostIssueTokenRequest(const UserKey &hostUserKey,
-    TemplateId templateId, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg)
+    TemplateId templateId, uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage)
 {
     auto companionStatus = GetCompanionManager().GetCompanionStatus(templateId);
     if (!companionStatus.has_value()) {
@@ -108,7 +110,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostIssueTokenRequest(const 
     const DeviceKey &companionDeviceKey = companionStatus->companionDeviceStatus.deviceKey;
 
     auto request = std::make_shared<HostIssueTokenRequest>(hostUserKey, templateId, lockStateAuthTypeValue,
-        fwkUnlockMsg, companionDeviceKey);
+        fwkUnlockMessage, companionDeviceKey);
     ENSURE_OR_RETURN_VAL(request != nullptr, nullptr);
     return request;
 }
@@ -116,6 +118,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostIssueTokenRequest(const 
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostDelegateAuthRequest(const AuthRequestParams &params,
     FwkResultCallback &&requestCallback)
 {
+    ENSURE_OR_RETURN_VAL(requestCallback != nullptr, nullptr);
     auto companionStatus = GetCompanionManager().GetCompanionStatus(params.templateId);
     if (!companionStatus.has_value()) {
         IAM_LOGE("GetCompanionStatus failed for templateId %{public}s", GET_MASKED_NUM_CSTR(params.templateId));
@@ -156,9 +159,10 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostObtainTokenRequest(const
 }
 
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateCompanionObtainTokenRequest(const DeviceKey &hostDeviceKey,
-    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMsg)
+    uint32_t lockStateAuthTypeValue, const std::vector<uint8_t> &fwkUnlockMessage)
 {
-    auto request = std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMsg);
+    auto request =
+        std::make_shared<CompanionObtainTokenRequest>(hostDeviceKey, lockStateAuthTypeValue, fwkUnlockMessage);
     ENSURE_OR_RETURN_VAL(request != nullptr, nullptr);
     return request;
 }
@@ -195,6 +199,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateCompanionRequestResyncReques
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostMixAuthRequest(const HostMixAuthParams &params,
     FwkResultCallback &&requestCallback)
 {
+    ENSURE_OR_RETURN_VAL(requestCallback != nullptr, nullptr);
     auto request = std::make_shared<HostMixAuthRequest>(params, std::move(requestCallback));
     ENSURE_OR_RETURN_VAL(request != nullptr, nullptr);
     return request;
@@ -203,6 +208,7 @@ std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostMixAuthRequest(const Hos
 std::shared_ptr<IRequest> RequestFactoryImpl::CreateHostSingleMixAuthRequest(const AuthRequestParams &params,
     const DeviceKey &companionDeviceKey, FwkResultCallback &&requestCallback)
 {
+    ENSURE_OR_RETURN_VAL(requestCallback != nullptr, nullptr);
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, companionDeviceKey, std::move(requestCallback));
     ENSURE_OR_RETURN_VAL(request != nullptr, nullptr);
     return request;

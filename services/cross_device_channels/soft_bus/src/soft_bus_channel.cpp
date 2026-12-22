@@ -20,10 +20,10 @@
 #include "device_manager_adapter_impl.h"
 #include "service_common.h"
 #include "singleton_manager.h"
-#include "soft_bus_adapter_impl.h"
 #include "soft_bus_adapter_manager.h"
 #include "soft_bus_channel_common.h"
 #include "soft_bus_coordinator_adapter_impl.h"
+#include "soft_bus_socket_adapter_impl.h"
 #include "subscription.h"
 
 #define LOG_TAG "CDA_SA"
@@ -56,11 +56,11 @@ bool SoftBusChannel::Initialize()
     ENSURE_OR_RETURN_VAL(deviceManagerAdapter != nullptr, false);
     SoftBusAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceManagerAdapter);
 
-    auto softBusAdapter = SoftBusAdapterImpl::Create();
+    auto softBusAdapter = SoftBusSocketAdapterImpl::Create();
     ENSURE_OR_RETURN_VAL(softBusAdapter != nullptr, false);
     SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
-    if (!InitializeSoftbusCoordinatorAdapter()) {
+    if (!InitializeSoftBusCoordinatorAdapter()) {
         IAM_LOGE("Failed to initialize SoftBus coordinator adapter");
         return false;
     }
@@ -78,7 +78,7 @@ bool SoftBusChannel::Initialize()
     return true;
 }
 
-bool SoftBusChannel::InitializeSoftbusCoordinatorAdapter()
+bool SoftBusChannel::InitializeSoftBusCoordinatorAdapter()
 {
     auto softBusCoordinatorAdapter = SoftBusCoordinatorAdapterImpl::Create();
     ENSURE_OR_RETURN_VAL(softBusCoordinatorAdapter != nullptr, false);
@@ -139,7 +139,7 @@ bool SoftBusChannel::OpenConnection(const std::string &connectionName, Connectio
     return connectionManager_->OpenConnection(connectionName, connectionMode, physicalDeviceKey, status->networkId);
 }
 
-void SoftBusChannel::CloseConnection(const std::string &connectionName, const std::string &reason)
+void SoftBusChannel::CloseConnection(const std::string &connectionName, const ConnReason &reason)
 {
     ENSURE_OR_RETURN(connectionManager_ != nullptr);
     connectionManager_->CloseConnection(connectionName, reason);
@@ -207,7 +207,7 @@ bool SoftBusChannel::CheckOperationIntent(const DeviceKey &deviceKey, uint32_t t
         return false;
     }
 
-    bool requestStarted = GetMiscManager().GetDeviceDeviceSelectResult(tokenId, SelectPurpose::CHECK_OPERATION_INTENT,
+    bool requestStarted = GetMiscManager().GetDeviceSelectResult(tokenId, SelectPurpose::CHECK_OPERATION_INTENT,
         [deviceKey, callback = std::move(resultCallback)](const std::vector<DeviceKey> &selectedDevices,
             const std::optional<std::vector<uint8_t>> &_) mutable {
             bool confirmed = false;
@@ -215,12 +215,7 @@ bool SoftBusChannel::CheckOperationIntent(const DeviceKey &deviceKey, uint32_t t
                 IAM_LOGE("no device selected by user");
             } else {
                 confirmed = std::any_of(selectedDevices.begin(), selectedDevices.end(),
-                    [&deviceKey](const DeviceKey &selectedDevice) {
-                        return deviceKey.idType == selectedDevice.idType &&
-                            deviceKey.deviceId == selectedDevice.deviceId &&
-                            deviceKey.deviceUserId == selectedDevice.deviceUserId &&
-                            deviceKey.deviceSubProfileId == selectedDevice.deviceSubProfileId;
-                    });
+                    [&deviceKey](const DeviceKey &selectedDevice) { return selectedDevice == deviceKey; });
                 if (confirmed) {
                     IAM_LOGI("user confirmed operation for device: %{public}s", deviceKey.GetDesc().c_str());
                 } else {
@@ -250,12 +245,13 @@ bool SoftBusChannel::RequiresDisconnectNotification() const
 void SoftBusChannel::RefreshPhysicalDeviceStatus()
 {
     ENSURE_OR_RETURN(deviceStatusManager_ != nullptr);
-    deviceStatusManager_->RefreshDeviceStatus();
+    deviceStatusManager_->RefreshPhysicalDeviceStatus();
 }
 
-void SoftBusChannel::OnRemoteDisconnect(const std::string &connectionName, const std::string &reason)
+void SoftBusChannel::OnRemoteDisconnect(const std::string &connectionName, const ConnReason &reason)
 {
-    IAM_LOGI("OnRemoteDisconnect: conn=%{public}s, reason=%{public}s", connectionName.c_str(), reason.c_str());
+    IAM_LOGI("OnRemoteDisconnect: conn=%{public}s, reason=%{public}s", connectionName.c_str(),
+        reason.ToString().c_str());
 
     if (connectionManager_ != nullptr) {
         connectionManager_->CloseConnection(connectionName, reason);

@@ -303,7 +303,7 @@ HWTEST_F(CompanionTest, HandleDeviceStatusUpdate_003, TestSize.Level0)
 HWTEST_F(CompanionTest, HandleDeviceStatusUpdate_KeepsEnrolledCapabilities, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
-    persistedStatus.capabilities = { Capability::TOKEN_AUTH };
+    persistedStatus.enrolledCapabilityList = { Capability::TOKEN_AUTH };
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
@@ -470,8 +470,9 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_002, TestSize.Level0)
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
-    // HostRevokeToken is called twice: once in SetCompanionTokenAuthAtl, once in destructor
-    EXPECT_CALL(mockSecurityAgent_, HostRevokeToken(_)).WillRepeatedly(Return(ResultCode::SUCCESS));
+    // The disable path revokes once; the destructor fallback revokes again — the security-agent
+    // revoke is idempotent, so the duplicate is accepted.
+    EXPECT_CALL(mockSecurityAgent_, HostRevokeToken(_)).Times(2).WillRepeatedly(Return(ResultCode::SUCCESS));
 
     companion->status_.tokenAuthAtl = ATL1;
     companion->SetCompanionTokenAuthAtl(std::nullopt);
@@ -905,9 +906,9 @@ HWTEST_F(CompanionTest, HandleDeviceOffline_WithAtl_RevokesToken, TestSize.Level
     EXPECT_FALSE(companion->GetStatus().tokenAuthAtl.has_value());
 }
 
-// --- SetCompanionTokenAuthAtl with forEnrollment coverage ---
+// --- SetCompanionTokenAuthAtl with forAddCompanion coverage ---
 
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentWorn_NoNotWornTimer, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionWorn_NoNotWornTimer, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -923,7 +924,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentWorn_NoNotWornTimer, 
     ASSERT_NE(nullptr, companion);
     EXPECT_TRUE(companion->GetStatus().companionDeviceStatus.isAuthMaintainActive.value_or(true));
 
-    // Set ATL with forEnrollment=true: not-worn timer should NOT be started because device IS worn
+    // Set ATL with forAddCompanion=true: not-worn timer should NOT be started because device IS worn
     companion->SetCompanionTokenAuthAtl(ATL3, true);
 
     auto status = companion->GetStatus();
@@ -931,12 +932,12 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentWorn_NoNotWornTimer, 
     EXPECT_EQ(ATL3, status.tokenAuthAtl.value());
 }
 
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_NotForEnrollment_NoNotWornTimer, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_NotForAddCompanion_NoNotWornTimer, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
 
     // Device status defaults to offline/not-worn, but not-worn timer
-    // should NOT be started because forEnrollment is false
+    // should NOT be started because forAddCompanion is false
     auto companion = Companion::Create(persistedStatus, true, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
@@ -947,8 +948,8 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_NotForEnrollment_NoNotWornTimer
     EXPECT_EQ(ATL3, status.tokenAuthAtl.value());
 }
 
-// Core positive scenario: forEnrollment=true + device not worn -> timer starts
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_StartsNotWornTimer, TestSize.Level0)
+// Core positive scenario: forAddCompanion=true + device not worn -> timer starts
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionNotWorn_StartsNotWornTimer, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -964,7 +965,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_StartsNotWorn
     ASSERT_NE(nullptr, companion);
     EXPECT_FALSE(companion->GetStatus().companionDeviceStatus.isAuthMaintainActive.value_or(true));
 
-    // Set ATL with forEnrollment=true + device not worn -> not-worn timer SHOULD be started
+    // Set ATL with forAddCompanion=true + device not worn -> not-worn timer SHOULD be started
     companion->SetCompanionTokenAuthAtl(ATL3, true);
 
     auto status = companion->GetStatus();
@@ -976,7 +977,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_StartsNotWorn
 }
 
 // Timer fires -> token revoked + HostRevokeToken called
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerFiresAndRevokesToken, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionNotWorn_TimerFiresAndRevokesToken, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -991,7 +992,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerFiresAnd
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
-    // Set ATL with forEnrollment=true + device not worn -> not-worn timer started
+    // Set ATL with forAddCompanion=true + device not worn -> not-worn timer started
     companion->SetCompanionTokenAuthAtl(ATL3, true);
     ASSERT_TRUE(companion->GetStatus().tokenAuthAtl.has_value());
 
@@ -1003,7 +1004,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerFiresAnd
 }
 
 // Device worn recovery cancels enrollment timer
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerCancelledOnRecovery, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionNotWorn_TimerCancelledOnRecovery, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -1018,7 +1019,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerCancelle
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
-    // Set ATL with forEnrollment=true + device not worn -> not-worn timer started
+    // Set ATL with forAddCompanion=true + device not worn -> not-worn timer started
     companion->SetCompanionTokenAuthAtl(ATL3, true);
     ASSERT_TRUE(companion->GetStatus().tokenAuthAtl.has_value());
 
@@ -1031,7 +1032,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_TimerCancelle
 }
 
 // Active token revocation (nullopt) cleans enrollment timer
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_RevokedManually_CleansTimer, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionNotWorn_RevokedManually_CleansTimer, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -1046,7 +1047,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_RevokedManual
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
-    // Set ATL with forEnrollment=true + device not worn -> not-worn timer started
+    // Set ATL with forAddCompanion=true + device not worn -> not-worn timer started
     companion->SetCompanionTokenAuthAtl(ATL3, true);
     ASSERT_TRUE(companion->GetStatus().tokenAuthAtl.has_value());
 
@@ -1061,7 +1062,7 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_RevokedManual
 }
 
 // Repeated SetCompanionTokenAuthAtl refreshes token, old enrollment timer still runs
-HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_RefreshAtl_OldTimerStillRuns, TestSize.Level0)
+HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_ForAddCompanionNotWorn_RefreshAtl_OldTimerStillRuns, TestSize.Level0)
 {
     auto persistedStatus = MakePersistedStatus(TEMPLATE_ID_12345, USER_ID_100, "test_device_id", USER_ID_200);
     DeviceKey deviceKey = persistedStatus.companionDeviceKey;
@@ -1076,11 +1077,11 @@ HWTEST_F(CompanionTest, SetCompanionTokenAuthAtl_EnrollmentNotWorn_RefreshAtl_Ol
     auto companion = Companion::Create(persistedStatus, false, mockCompanionManager_);
     ASSERT_NE(nullptr, companion);
 
-    // Set ATL with forEnrollment=true + device not worn -> not-worn timer started
+    // Set ATL with forAddCompanion=true + device not worn -> not-worn timer started
     companion->SetCompanionTokenAuthAtl(ATL3, true);
     ASSERT_TRUE(companion->GetStatus().tokenAuthAtl.has_value());
 
-    // Token refreshed with forEnrollment=false (e.g. obtain_token path)
+    // Token refreshed with forAddCompanion=false (e.g. obtain_token path)
     companion->SetCompanionTokenAuthAtl(ATL1, false);
     ASSERT_TRUE(companion->GetStatus().tokenAuthAtl.has_value());
     EXPECT_EQ(ATL1, companion->GetStatus().tokenAuthAtl.value());

@@ -15,7 +15,7 @@
 
 #include <gtest/gtest.h>
 
-#include "attributes.h"
+#include "cda_attributes.h"
 #include "common_message.h"
 #include "remove_host_binding_message.h"
 
@@ -34,14 +34,12 @@ protected:
         .deviceId = "host_device_id",
         .deviceUserId = 100 };
     int32_t companionUserId_ = 200;
-    std::vector<uint8_t> extraInfo_ = { 1, 2, 3, 4, 5 };
 };
 
 HWTEST_F(RemoveHostBindingMessageTest, EncodeDecodeRemoveHostBindingRequest_001, TestSize.Level0)
 {
     RemoveHostBindingRequest request = { .hostDeviceKey = hostDeviceKey_,
-        .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = extraInfo_ };
+        .companionUserKey = UserKey { companionUserId_, 42 } };
 
     Attributes attributes;
     EncodeRemoveHostBindingRequest(request, attributes);
@@ -56,26 +54,6 @@ HWTEST_F(RemoveHostBindingMessageTest, EncodeDecodeRemoveHostBindingRequest_001,
     EXPECT_EQ(decoded->hostDeviceKey.deviceId, request.hostDeviceKey.deviceId);
     EXPECT_EQ(decoded->hostDeviceKey.deviceUserId, request.hostDeviceKey.deviceUserId);
     EXPECT_EQ(decoded->companionUserKey.userId, request.companionUserKey.userId);
-    EXPECT_EQ(decoded->extraInfo, request.extraInfo);
-    EXPECT_EQ(decoded->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
-}
-
-HWTEST_F(RemoveHostBindingMessageTest, EncodeDecodeRemoveHostBindingRequest_002, TestSize.Level0)
-{
-    RemoveHostBindingRequest request = { .hostDeviceKey = hostDeviceKey_,
-        .companionUserKey = UserKey { companionUserId_, 42 },
-        .extraInfo = {} };
-
-    Attributes attributes;
-    EncodeRemoveHostBindingRequest(request, attributes);
-
-    attributes.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
-        static_cast<int32_t>(request.hostDeviceKey.idType));
-    attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, request.hostDeviceKey.deviceId);
-
-    auto decoded = DecodeRemoveHostBindingRequest(attributes);
-    EXPECT_TRUE(decoded.has_value());
-    EXPECT_TRUE(decoded->extraInfo.empty());
     EXPECT_EQ(decoded->companionUserKey.subProfileId, request.companionUserKey.subProfileId);
 }
 
@@ -98,16 +76,35 @@ HWTEST_F(RemoveHostBindingMessageTest, DecodeRemoveHostBindingRequest_002, TestS
     EXPECT_FALSE(decoded.has_value());
 }
 
-HWTEST_F(RemoveHostBindingMessageTest, DecodeRemoveHostBindingRequest_003, TestSize.Level0)
+// Peers may still send the legacy always-empty extraInfo placeholder; it carries no secMessage
+// anymore and must be ignored by the decode, not parsed or rejected.
+HWTEST_F(RemoveHostBindingMessageTest, DecodeRemoveHostBindingRequest_ExtraInfoIgnored, TestSize.Level0)
 {
     Attributes attributes;
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_HOST_USER_ID, hostDeviceKey_.deviceUserId);
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE, static_cast<int32_t>(hostDeviceKey_.idType));
     attributes.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, hostDeviceKey_.deviceId);
     attributes.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, companionUserId_);
+    attributes.SetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, { 0x01, 0x02 });
 
     auto decoded = DecodeRemoveHostBindingRequest(attributes);
-    EXPECT_FALSE(decoded.has_value());
+    EXPECT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->companionUserKey.userId, companionUserId_);
+}
+
+// Companions built before the placeholder stopped carrying a secMessage still require the field:
+// without it they reject the unbind and keep their binding.
+HWTEST_F(RemoveHostBindingMessageTest, EncodeRemoveHostBindingRequest_KeepsExtraInfoPlaceholder, TestSize.Level0)
+{
+    RemoveHostBindingRequest request = { .hostDeviceKey = hostDeviceKey_,
+        .companionUserKey = UserKey { companionUserId_, 42 } };
+
+    Attributes attributes;
+    EncodeRemoveHostBindingRequest(request, attributes);
+
+    std::vector<uint8_t> extraInfo;
+    EXPECT_TRUE(attributes.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, extraInfo));
+    EXPECT_TRUE(extraInfo.empty());
 }
 
 HWTEST_F(RemoveHostBindingMessageTest, EncodeDecodeRemoveHostBindingReply_001, TestSize.Level0)

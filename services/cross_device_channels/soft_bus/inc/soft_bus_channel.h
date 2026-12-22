@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef SOFT_BUS_CHANNEL_H
-#define SOFT_BUS_CHANNEL_H
+#ifndef COMPANION_DEVICE_AUTH_SOFT_BUS_CHANNEL_H
+#define COMPANION_DEVICE_AUTH_SOFT_BUS_CHANNEL_H
 
 #include <memory>
 #include <string>
@@ -24,9 +24,7 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class SoftBusChannel : public ICrossDeviceChannel,
-                       public std::enable_shared_from_this<SoftBusChannel>,
-                       public NoCopyable {
+class SoftBusChannel : public ICrossDeviceChannel, public NoCopyable {
 public:
     static std::shared_ptr<SoftBusChannel> Create();
 
@@ -41,8 +39,8 @@ public:
 
     bool OpenConnection(const std::string &connectionName, ConnectionMode connectionMode,
         const PhysicalDeviceKey &physicalDeviceKey) override;
-    void CloseConnection(const std::string &connectionName, const std::string &reason) override;
-    void OnRemoteDisconnect(const std::string &connectionName, const std::string &reason) override;
+    void CloseConnection(const std::string &connectionName, const ConnReason &reason) override;
+    void OnRemoteDisconnect(const std::string &connectionName, const ConnReason &reason) override;
     bool SendMessage(const std::string &connectionName, const std::vector<uint8_t> &rawMsg) override;
 
     std::unique_ptr<Subscription> SubscribePhysicalDeviceStatus(OnPhysicalDeviceStatusChange &&callback) override;
@@ -62,7 +60,7 @@ public:
 protected:
     SoftBusChannel();
     bool Initialize();
-    virtual bool InitializeSoftbusCoordinatorAdapter();
+    virtual bool InitializeSoftBusCoordinatorAdapter();
 
     std::shared_ptr<SoftBusConnectionManager> connectionManager_;
     std::shared_ptr<SoftBusDeviceStatusManager> deviceStatusManager_;
@@ -76,4 +74,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFT_BUS_CHANNEL_H
+#endif // COMPANION_DEVICE_AUTH_SOFT_BUS_CHANNEL_H

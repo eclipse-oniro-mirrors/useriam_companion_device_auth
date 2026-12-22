@@ -13,6 +13,6 @@
  * limitations under the License.
  */
 
-pub mod companion_token_auth;
-pub mod host_token_auth;
+pub mod companion_token_auth_request;
+pub mod host_token_auth_request;
 pub mod token_auth_message;

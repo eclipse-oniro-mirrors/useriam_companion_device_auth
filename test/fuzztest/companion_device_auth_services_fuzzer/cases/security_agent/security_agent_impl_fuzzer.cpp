@@ -38,24 +38,24 @@ constexpr uint32_t SIZE_64 = 64;
 
 using SecurityAgentFuzzFunction = void (*)(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData);
 
-static void FuzzSetActiveUser(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzSyncUserKeys(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    SetActiveUserInput input;
+    SyncUserKeysInput input;
     input.userKey.userId = fuzzData.ConsumeIntegral<int32_t>();
     input.userKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
-    agent->SetActiveUser(input);
+    agent->SyncUserKeys(input);
 }
 
-static void FuzzHostGetExecutorInfo(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzGetExecutorInfo(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    HostGetExecutorInfoOutput output;
-    agent->HostGetExecutorInfo(output);
+    GetExecutorInfoOutput output;
+    agent->GetExecutorInfo(output);
 }
 
-static void FuzzHostOnRegisterFinish(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzOnRegisterFinish(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    RegisterFinishInput input;
+    OnRegisterFinishInput input;
     uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_10);
     for (uint8_t i = 0; i < count; ++i) {
         input.templateIdList.push_back(fuzzData.ConsumeIntegral<TemplateId>());
@@ -63,8 +63,8 @@ static void FuzzHostOnRegisterFinish(std::shared_ptr<ISecurityAgent> &agent, Fuz
     size_t leftRange = 0;
     size_t rightRange = INT32_32;
     input.fwkPublicKey = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(leftRange, rightRange));
-    input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
-    agent->HostOnRegisterFinish(input);
+    input.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    agent->OnRegisterFinish(input);
 }
 
 static void FuzzHostGetPersistedCompanionStatus(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -100,17 +100,9 @@ static void FuzzHostEndCompanionCheck(std::shared_ptr<ISecurityAgent> &agent, Fu
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.companionCheckResponse =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostEndCompanionCheckOutput output;
     agent->HostEndCompanionCheck(input, output);
-}
-
-static void FuzzHostCancelCompanionCheck(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostCancelCompanionCheckInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->HostCancelCompanionCheck(input);
 }
 
 static BindingSignatureProof GenerateFuzzBindingSignatureProof(FuzzedDataProvider &fuzzData)
@@ -126,21 +118,21 @@ static void FuzzCompanionProcessCheck(std::shared_ptr<ISecurityAgent> &agent, Fu
     CompanionProcessCheckInput input;
     uint8_t protocolCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_10);
     for (uint8_t i = 0; i < protocolCount; ++i) {
-        input.companionProofProtocolList.push_back(fuzzData.ConsumeIntegral<uint16_t>());
+        input.companionProofProtocolIdList.push_back(fuzzData.ConsumeIntegral<uint16_t>());
     }
     input.bindingSignatureProof = GenerateFuzzBindingSignatureProof(fuzzData);
     CompanionProcessCheckOutput output;
     agent->CompanionProcessCheck(input, output);
 }
 
-static void FuzzHostGetInitKeyNegotiationRequest(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzHostGetInitKeyNegotiation(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    HostGetInitKeyNegotiationRequestInput input;
+    HostGetInitKeyNegotiationInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
     input.selectedProtocolId = static_cast<ProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    HostGetInitKeyNegotiationRequestOutput output;
-    agent->HostGetInitKeyNegotiationRequest(input, output);
+    HostGetInitKeyNegotiationOutput output;
+    agent->HostGetInitKeyNegotiation(input, output);
 }
 
 static void FuzzHostBeginAddCompanion(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -151,9 +143,8 @@ static void FuzzHostBeginAddCompanion(std::shared_ptr<ISecurityAgent> &agent, Fu
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
     input.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     input.companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
-    input.initKeyNegotiationReply =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostBeginAddCompanionOutput output;
     agent->HostBeginAddCompanion(input, output);
 }
@@ -170,16 +161,9 @@ static void FuzzHostEndAddCompanion(std::shared_ptr<ISecurityAgent> &agent, Fuzz
     for (uint32_t i = 0; i < supportedBusinessIdsSize; ++i) {
         input.supportedBusinessIds.push_back(static_cast<BusinessId>(fuzzData.ConsumeIntegral<int32_t>()));
     }
-    input.addHostBindingReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostEndAddCompanionOutput output;
     agent->HostEndAddCompanion(input, output);
-}
-
-static void FuzzHostCancelAddCompanion(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostCancelAddCompanionInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->HostCancelAddCompanion(input);
 }
 
 static void FuzzCompanionInitKeyNegotiation(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -189,7 +173,7 @@ static void FuzzCompanionInitKeyNegotiation(std::shared_ptr<ISecurityAgent> &age
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
     uint8_t protocolCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_10);
     for (uint8_t i = 0; i < protocolCount; ++i) {
-        input.companionSupportedProtocolList.push_back(fuzzData.ConsumeIntegral<uint16_t>());
+        input.companionSupportedProtocolIdList.push_back(fuzzData.ConsumeIntegral<uint16_t>());
     }
     uint8_t capCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_10);
     for (uint8_t i = 0; i < capCount; ++i) {
@@ -197,8 +181,7 @@ static void FuzzCompanionInitKeyNegotiation(std::shared_ptr<ISecurityAgent> &age
     }
     input.companionDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     input.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
-    input.initKeyNegotiationRequest =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     CompanionInitKeyNegotiationOutput output;
     agent->CompanionInitKeyNegotiation(input, output);
 }
@@ -208,8 +191,7 @@ static void FuzzCompanionBeginAddHostBinding(std::shared_ptr<ISecurityAgent> &ag
     CompanionBeginAddHostBindingInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.addHostBindingRequest =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     CompanionBeginAddHostBindingOutput output;
     agent->CompanionBeginAddHostBinding(input, output);
 }
@@ -219,7 +201,7 @@ static void FuzzCompanionEndAddHostBinding(std::shared_ptr<ISecurityAgent> &agen
     CompanionEndAddHostBindingInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.resultCode = static_cast<ResultCode>(fuzzData.ConsumeIntegral<int32_t>());
-    input.tokenData = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     CompanionEndAddHostBindingOutput output;
     agent->CompanionEndAddHostBinding(input, output);
 }
@@ -245,7 +227,7 @@ static void FuzzHostBeginDelegateAuth(std::shared_ptr<ISecurityAgent> &agent, Fu
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
-    input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostBeginDelegateAuthOutput output;
     agent->HostBeginDelegateAuth(input, output);
 }
@@ -255,38 +237,30 @@ static void FuzzHostEndDelegateAuth(std::shared_ptr<ISecurityAgent> &agent, Fuzz
     HostEndDelegateAuthInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.delegateAuthResult = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostEndDelegateAuthOutput output;
     agent->HostEndDelegateAuth(input, output);
 }
 
-static void FuzzHostCancelDelegateAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostCancelDelegateAuthInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->HostCancelDelegateAuth(input);
-}
-
 static void FuzzCompanionBeginDelegateAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    CompanionDelegateAuthBeginInput input;
+    CompanionBeginDelegateAuthInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.bindingId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.startDelegateAuthRequest =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     input.bindingSignatureProof = GenerateFuzzBindingSignatureProof(fuzzData);
-    CompanionDelegateAuthBeginOutput output;
+    CompanionBeginDelegateAuthOutput output;
     agent->CompanionBeginDelegateAuth(input, output);
 }
 
 static void FuzzCompanionEndDelegateAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    CompanionDelegateAuthEndInput input;
+    CompanionEndDelegateAuthInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.resultCode = static_cast<ResultCode>(fuzzData.ConsumeIntegral<int32_t>());
     input.authToken = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
-    CompanionDelegateAuthEndOutput output;
+    CompanionEndDelegateAuthOutput output;
     agent->CompanionEndDelegateAuth(input, output);
 }
 
@@ -295,7 +269,7 @@ static void FuzzHostPreIssueToken(std::shared_ptr<ISecurityAgent> &agent, Fuzzed
     HostPreIssueTokenInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
-    input.fwkUnlockMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkUnlockMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostPreIssueTokenOutput output;
     agent->HostPreIssueToken(input, output);
 }
@@ -305,7 +279,7 @@ static void FuzzHostBeginIssueToken(std::shared_ptr<ISecurityAgent> &agent, Fuzz
     HostBeginIssueTokenInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.preIssueTokenReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostBeginIssueTokenOutput output;
     agent->HostBeginIssueToken(input, output);
 }
@@ -315,16 +289,9 @@ static void FuzzHostEndIssueToken(std::shared_ptr<ISecurityAgent> &agent, Fuzzed
     HostEndIssueTokenInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.issueTokenReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostEndIssueTokenOutput output;
     agent->HostEndIssueToken(input, output);
-}
-
-static void FuzzHostCancelIssueToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostCancelIssueTokenInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->HostCancelIssueToken(input);
 }
 
 static void FuzzCompanionPreIssueToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -333,8 +300,7 @@ static void FuzzCompanionPreIssueToken(std::shared_ptr<ISecurityAgent> &agent, F
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.bindingId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.preIssueTokenRequest =
-        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     input.bindingSignatureProof = GenerateFuzzBindingSignatureProof(fuzzData);
     CompanionPreIssueTokenOutput output;
     agent->CompanionPreIssueToken(input, output);
@@ -346,27 +312,20 @@ static void FuzzCompanionProcessIssueToken(std::shared_ptr<ISecurityAgent> &agen
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.bindingId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.issueTokenRequest = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     input.bindingSignatureProof = GenerateFuzzBindingSignatureProof(fuzzData);
     CompanionProcessIssueTokenOutput output;
     agent->CompanionProcessIssueToken(input, output);
 }
 
-static void FuzzCompanionCancelIssueToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzHostPreObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    CompanionCancelIssueTokenInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->CompanionCancelIssueToken(input);
-}
-
-static void FuzzHostProcessPreObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostProcessPreObtainTokenInput input;
+    HostPreObtainTokenInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    HostProcessPreObtainTokenOutput output;
-    agent->HostProcessPreObtainToken(input, output);
+    HostPreObtainTokenOutput output;
+    agent->HostPreObtainToken(input, output);
 }
 
 static void FuzzHostProcessObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -375,16 +334,9 @@ static void FuzzHostProcessObtainToken(std::shared_ptr<ISecurityAgent> &agent, F
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.obtainTokenRequest = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostProcessObtainTokenOutput output;
     agent->HostProcessObtainToken(input, output);
-}
-
-static void FuzzHostCancelObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
-{
-    HostCancelObtainTokenInput input;
-    input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->HostCancelObtainToken(input);
 }
 
 static void FuzzCompanionBeginObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -393,8 +345,8 @@ static void FuzzCompanionBeginObtainToken(std::shared_ptr<ISecurityAgent> &agent
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.bindingId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.fwkUnlockMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
-    input.preObtainTokenReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkUnlockMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     CompanionBeginObtainTokenOutput output;
     agent->CompanionBeginObtainToken(input, output);
 }
@@ -404,15 +356,15 @@ static void FuzzCompanionEndObtainToken(std::shared_ptr<ISecurityAgent> &agent, 
     CompanionEndObtainTokenInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.obtainTokenReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     agent->CompanionEndObtainToken(input);
 }
 
-static void FuzzCompanionCancelObtainToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzCancelRequest(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    CompanionCancelObtainTokenInput input;
+    CancelRequestInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
-    agent->CompanionCancelObtainToken(input);
+    agent->CancelRequest(input);
 }
 
 static void FuzzHostBeginTokenAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
@@ -420,7 +372,7 @@ static void FuzzHostBeginTokenAuth(std::shared_ptr<ISecurityAgent> &agent, Fuzze
     HostBeginTokenAuthInput input;
     input.scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
-    input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     input.isDeviceSelected = fuzzData.ConsumeBool();
     HostBeginTokenAuthOutput output;
     agent->HostBeginTokenAuth(input, output);
@@ -431,7 +383,7 @@ static void FuzzHostEndTokenAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedD
     HostEndTokenAuthInput input;
     input.requestId = fuzzData.ConsumeIntegral<uint32_t>();
     input.secureProtocolId = static_cast<SecureProtocolId>(fuzzData.ConsumeIntegral<uint16_t>());
-    input.tokenAuthReply = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostEndTokenAuthOutput output;
     agent->HostEndTokenAuth(input, output);
 }
@@ -439,7 +391,7 @@ static void FuzzHostEndTokenAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedD
 static void FuzzCompanionProcessTokenAuth(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
     CompanionProcessTokenAuthInput input;
-    input.tokenAuthRequest = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.secMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     input.bindingSignatureProof = GenerateFuzzBindingSignatureProof(fuzzData);
     CompanionProcessTokenAuthOutput output;
     agent->CompanionProcessTokenAuth(input, output);
@@ -499,18 +451,18 @@ static void FuzzHostRefreshToken(std::shared_ptr<ISecurityAgent> &agent, FuzzedD
 {
     HostRefreshTokenInput input;
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
-    input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.fwkUnlockMessage = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
     HostRefreshTokenOutput output;
     agent->HostRefreshToken(input, output);
 }
 
-static void FuzzHostBindingSign(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
+static void FuzzHostGetBindingSignature(std::shared_ptr<ISecurityAgent> &agent, FuzzedDataProvider &fuzzData)
 {
-    HostBindingSignInput input;
+    HostGetBindingSignatureInput input;
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
     input.challenge = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_128));
-    HostBindingSignOutput output;
-    agent->HostBindingSign(input, output);
+    HostGetBindingSignatureOutput output;
+    agent->HostGetBindingSignature(input, output);
 }
 
 static void FuzzCompanionGenerateBindingSignatureChallenge(std::shared_ptr<ISecurityAgent> &agent,
@@ -524,23 +476,23 @@ static void FuzzCompanionPurgeBindingSignatureChallenge(std::shared_ptr<ISecurit
     FuzzedDataProvider &fuzzData)
 {
     auto challengeBytes = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_128));
-    agent->CompanionPurgeBindingSignatureChallenge(challengeBytes);
+    CompanionPurgeBindingSignatureChallengeInput input;
+    input.challenge = challengeBytes;
+    agent->CompanionPurgeBindingSignatureChallenge(input);
 }
 
 static const SecurityAgentFuzzFunction FUZZ_FUNCS[] = {
-    FuzzSetActiveUser,
-    FuzzHostGetExecutorInfo,
-    FuzzHostOnRegisterFinish,
+    FuzzSyncUserKeys,
+    FuzzGetExecutorInfo,
+    FuzzOnRegisterFinish,
     FuzzHostGetPersistedCompanionStatus,
     FuzzCompanionGetPersistedHostBindingStatus,
     FuzzHostBeginCompanionCheck,
     FuzzHostEndCompanionCheck,
-    FuzzHostCancelCompanionCheck,
     FuzzCompanionProcessCheck,
-    FuzzHostGetInitKeyNegotiationRequest,
+    FuzzHostGetInitKeyNegotiation,
     FuzzHostBeginAddCompanion,
     FuzzHostEndAddCompanion,
-    FuzzHostCancelAddCompanion,
     FuzzCompanionInitKeyNegotiation,
     FuzzCompanionBeginAddHostBinding,
     FuzzCompanionEndAddHostBinding,
@@ -548,22 +500,18 @@ static const SecurityAgentFuzzFunction FUZZ_FUNCS[] = {
     FuzzCompanionRemoveHostBinding,
     FuzzHostBeginDelegateAuth,
     FuzzHostEndDelegateAuth,
-    FuzzHostCancelDelegateAuth,
     FuzzCompanionBeginDelegateAuth,
     FuzzCompanionEndDelegateAuth,
     FuzzHostPreIssueToken,
     FuzzHostBeginIssueToken,
     FuzzHostEndIssueToken,
-    FuzzHostCancelIssueToken,
     FuzzCompanionPreIssueToken,
     FuzzCompanionProcessIssueToken,
-    FuzzCompanionCancelIssueToken,
-    FuzzHostProcessPreObtainToken,
+    FuzzHostPreObtainToken,
     FuzzHostProcessObtainToken,
-    FuzzHostCancelObtainToken,
     FuzzCompanionBeginObtainToken,
     FuzzCompanionEndObtainToken,
-    FuzzCompanionCancelObtainToken,
+    FuzzCancelRequest,
     FuzzHostBeginTokenAuth,
     FuzzHostEndTokenAuth,
     FuzzCompanionProcessTokenAuth,
@@ -573,7 +521,7 @@ static const SecurityAgentFuzzFunction FUZZ_FUNCS[] = {
     FuzzHostUpdateCompanionEnabledBusinessIds,
     FuzzHostCheckTemplateEnrolled,
     FuzzHostRefreshToken,
-    FuzzHostBindingSign,
+    FuzzHostGetBindingSignature,
     FuzzCompanionGenerateBindingSignatureChallenge,
     FuzzCompanionPurgeBindingSignatureChallenge,
 };

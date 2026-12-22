@@ -20,11 +20,10 @@
 #include "cda_scope_guard.h"
 #include "iam_check.h"
 #include "iam_logger.h"
-#include "iam_para2str.h"
 
+#include "binding_helper.h"
 #include "common_defines.h"
 #include "companion_device_auth_ani_helper.h"
-#include "framework_defines.h"
 
 #define LOG_TAG "CDA_ANI"
 #define LOG_FILE_ID LOG_FILE_ANI_DEVICE_SELECT_CALLBACK
@@ -47,7 +46,7 @@ void AniDeviceSelectCallback::OnDeviceSelect(int32_t selectPurpose,
     ENSURE_OR_RETURN(callback != nullptr);
     ClientDeviceSelectResult result;
     ClientDeviceSelectResult emptyResult;
-    ScopeGuard scopeGuard([&callback, &emptyResult]() { callback->OnSetDeviceSelectResult(emptyResult); });
+    ScopeGuard scopeGuard([&callback, &emptyResult]() { ReportDeviceSelectResult(callback, emptyResult); });
 
     auto deviceSelectCallback = GetCallback();
     if (deviceSelectCallback == nullptr || !deviceSelectCallback->has_value()) {
@@ -61,10 +60,16 @@ void AniDeviceSelectCallback::OnDeviceSelect(int32_t selectPurpose,
 
         companionDeviceAuth::DeviceSelectResult deviceSelectResult = (**deviceSelectCallback)(selectPurpose);
         taihe::array<companionDeviceAuth::DeviceKey> deviceKeys = deviceSelectResult.deviceKeys;
+        ENSURE_OR_RETURN(deviceKeys.size() <= MAX_ARRAY_LENGTH);
         result.deviceKeys = {};
         for (auto &deviceKey : deviceKeys) {
-            ClientDeviceKey clientDeviceKey = CompanionDeviceAuthAniHelper::ConvertAniDeviceKey(deviceKey);
-            result.deviceKeys.push_back(clientDeviceKey);
+            std::optional<ClientDeviceKey> clientDeviceKey =
+                CompanionDeviceAuthAniHelper::ConvertAniDeviceKey(deviceKey);
+            if (!clientDeviceKey.has_value()) {
+                IAM_LOGE("fail to convert device key");
+                return;
+            }
+            result.deviceKeys.push_back(*clientDeviceKey);
         }
 
         if (deviceSelectResult.selectionContext.has_value()) {
@@ -75,7 +80,7 @@ void AniDeviceSelectCallback::OnDeviceSelect(int32_t selectPurpose,
     }
 
     scopeGuard.Cancel();
-    callback->OnSetDeviceSelectResult(result);
+    ReportDeviceSelectResult(callback, result);
 }
 
 void AniDeviceSelectCallback::SetCallback(taihe::optional<DeviceSelectCallback> callback)

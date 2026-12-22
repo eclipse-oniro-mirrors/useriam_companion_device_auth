@@ -72,7 +72,7 @@ HWTEST_F(DeviceStatusEntryTest, BuildDeviceKey_001, TestSize.Level0)
 {
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
-    entry.deviceUserKey = UserKey { INT32_100, 100001 };
+    entry.companionUserKey = UserKey { INT32_100, 100001 };
     DeviceKey deviceKey = entry.BuildDeviceKey();
 
     EXPECT_EQ(deviceKey.idType, DeviceIdType::UNIFIED_DEVICE_ID);
@@ -100,17 +100,17 @@ HWTEST_F(DeviceStatusEntryTest, DestructorSettlesLeftoverSyncWaiters, TestSize.L
 
 HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_001, TestSize.Level0)
 {
-    std::vector<BusinessId> hostBusinessIds = { static_cast<BusinessId>(1), static_cast<BusinessId>(2),
+    std::vector<BusinessId> hostSupportedBusinessIds = { static_cast<BusinessId>(1), static_cast<BusinessId>(2),
         static_cast<BusinessId>(3) };
-    DeviceStatusEntry entry(physicalStatus_, []() {}, hostBusinessIds);
+    DeviceStatusEntry entry(physicalStatus_, []() {}, hostSupportedBusinessIds);
 
     entry.selectedProtocolId = ProtocolId::VERSION_1;
     entry.secureProtocolId = SecureProtocolId::DEFAULT;
     entry.capabilities = { Capability::TOKEN_AUTH, Capability::DELEGATE_AUTH };
-    entry.SetSyncCompanionBusinessIds(hostBusinessIds);
+    entry.SetSyncCompanionBusinessIds(hostSupportedBusinessIds);
     entry.isSynced = true;
 
-    entry.deviceUserKey = UserKey { INT32_100, 7 };
+    entry.companionUserKey = UserKey { INT32_100, 7 };
     entry.deviceSubProfileName = "SubProfile";
     DeviceStatus status = entry.BuildDeviceStatus();
 
@@ -169,60 +169,60 @@ HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_PrefersPhysicalWhenSyncNameDis
 
 HWTEST_F(DeviceStatusEntryTest, Constructor_PropagatesRefreshToken_True, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = true;
+    physicalStatus_.isTokenRefreshEnabled = true;
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
-    EXPECT_TRUE(entry.refreshToken);
+    EXPECT_TRUE(entry.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, Constructor_PropagatesRefreshToken_False, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = false;
+    physicalStatus_.isTokenRefreshEnabled = false;
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
-    EXPECT_FALSE(entry.refreshToken);
+    EXPECT_FALSE(entry.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, MoveConstructor_PreservesRefreshToken_True, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = true;
+    physicalStatus_.isTokenRefreshEnabled = true;
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
     DeviceStatusEntry movedEntry(std::move(entry));
 
-    EXPECT_TRUE(movedEntry.refreshToken);
+    EXPECT_TRUE(movedEntry.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, MoveConstructor_PreservesRefreshToken_False, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = false;
+    physicalStatus_.isTokenRefreshEnabled = false;
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
     DeviceStatusEntry movedEntry(std::move(entry));
 
-    EXPECT_FALSE(movedEntry.refreshToken);
+    EXPECT_FALSE(movedEntry.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_IncludesRefreshToken, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = true;
+    physicalStatus_.isTokenRefreshEnabled = true;
     DeviceStatusEntry entry(physicalStatus_, []() {});
     entry.isSynced = true;
 
     DeviceStatus status = entry.BuildDeviceStatus();
 
-    EXPECT_TRUE(status.refreshToken);
+    EXPECT_TRUE(status.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_RefreshTokenFalse, TestSize.Level0)
 {
-    physicalStatus_.refreshToken = false;
+    physicalStatus_.isTokenRefreshEnabled = false;
     DeviceStatusEntry entry(physicalStatus_, []() {});
     entry.isSynced = true;
 
     DeviceStatus status = entry.BuildDeviceStatus();
 
-    EXPECT_FALSE(status.refreshToken);
+    EXPECT_FALSE(status.isTokenRefreshEnabled);
 }
 
 HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_IncludesLastSyncTimeMs, TestSize.Level0)
@@ -238,54 +238,59 @@ HWTEST_F(DeviceStatusEntryTest, BuildDeviceStatus_IncludesLastSyncTimeMs, TestSi
 
 HWTEST_F(DeviceStatusEntryTest, Constructor_SupportedBusinessIds_001, TestSize.Level0)
 {
-    std::vector<BusinessId> hostBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002) };
-    physicalStatus_.supportedBusinessIds = hostBusinessIds;
+    std::vector<BusinessId> hostSupportedBusinessIds = { static_cast<BusinessId>(10001),
+        static_cast<BusinessId>(10002) };
+    physicalStatus_.supportedBusinessIds = hostSupportedBusinessIds;
 
-    DeviceStatusEntry entry(physicalStatus_, []() {}, hostBusinessIds);
+    DeviceStatusEntry entry(physicalStatus_, []() {}, hostSupportedBusinessIds);
 
-    // sync empty -> effective degrades to hostSupportBusinessIds_ ∩ physicalCompanionBusinessIds_
-    const auto &effective = entry.GetSupportedBusinessIds();
-    ASSERT_EQ(effective.size(), 2u);
-    EXPECT_EQ(effective[0], static_cast<BusinessId>(10001));
-    EXPECT_EQ(effective[1], static_cast<BusinessId>(10002));
+    // sync empty -> effective degrades to hostSupportedBusinessIds_ ∩ physicalCompanionBusinessIds_
+    const auto builtStatus = entry.BuildDeviceStatus();
+    ASSERT_EQ(builtStatus.supportedBusinessIds.size(), 2u);
+    EXPECT_EQ(builtStatus.supportedBusinessIds[0], static_cast<BusinessId>(10001));
+    EXPECT_EQ(builtStatus.supportedBusinessIds[1], static_cast<BusinessId>(10002));
 }
 
 HWTEST_F(DeviceStatusEntryTest, Constructor_SupportedBusinessIds_Empty_001, TestSize.Level0)
 {
     DeviceStatusEntry entry(physicalStatus_, []() {});
 
-    EXPECT_TRUE(entry.GetSupportedBusinessIds().empty());
+    EXPECT_TRUE(entry.BuildDeviceStatus().supportedBusinessIds.empty());
 }
 
 HWTEST_F(DeviceStatusEntryTest, SyncCompanionBusinessIds_TakesPriority_OverPhysical, TestSize.Level0)
 {
     // host supports 10001/10002/10003; physical advertises 10001; sync advertises 10003.
-    std::vector<BusinessId> hostBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002),
+    std::vector<BusinessId> hostSupportedBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002),
         static_cast<BusinessId>(10003) };
     physicalStatus_.supportedBusinessIds = { static_cast<BusinessId>(10001) };
 
-    DeviceStatusEntry entry(physicalStatus_, []() {}, hostBusinessIds);
+    DeviceStatusEntry entry(physicalStatus_, []() {}, hostSupportedBusinessIds);
     // before sync: effective degrades to hostSupport ∩ physical = {10001}
-    EXPECT_EQ(entry.GetSupportedBusinessIds(), std::vector<BusinessId>({ static_cast<BusinessId>(10001) }));
+    EXPECT_EQ(entry.BuildDeviceStatus().supportedBusinessIds,
+        std::vector<BusinessId>({ static_cast<BusinessId>(10001) }));
 
     entry.SetSyncCompanionBusinessIds({ static_cast<BusinessId>(10003) });
     // after sync: sync takes priority over physical -> hostSupport ∩ {10003} = {10003}
-    EXPECT_EQ(entry.GetSupportedBusinessIds(), std::vector<BusinessId>({ static_cast<BusinessId>(10003) }));
+    EXPECT_EQ(entry.BuildDeviceStatus().supportedBusinessIds,
+        std::vector<BusinessId>({ static_cast<BusinessId>(10003) }));
 }
 
 HWTEST_F(DeviceStatusEntryTest, SetSyncCompanionBusinessIds_Empty_DegradesToPhysical, TestSize.Level0)
 {
-    std::vector<BusinessId> hostBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002) };
+    std::vector<BusinessId> hostSupportedBusinessIds = { static_cast<BusinessId>(10001),
+        static_cast<BusinessId>(10002) };
     physicalStatus_.supportedBusinessIds = { static_cast<BusinessId>(10001), static_cast<BusinessId>(10002) };
 
-    DeviceStatusEntry entry(physicalStatus_, []() {}, hostBusinessIds);
+    DeviceStatusEntry entry(physicalStatus_, []() {}, hostSupportedBusinessIds);
     entry.SetSyncCompanionBusinessIds({ static_cast<BusinessId>(10001) });
-    EXPECT_EQ(entry.GetSupportedBusinessIds(), std::vector<BusinessId>({ static_cast<BusinessId>(10001) }));
+    EXPECT_EQ(entry.BuildDeviceStatus().supportedBusinessIds,
+        std::vector<BusinessId>({ static_cast<BusinessId>(10001) }));
 
     // sync becomes empty -> effective degrades back to physical
     bool changed = entry.SetSyncCompanionBusinessIds({});
     EXPECT_TRUE(changed);
-    EXPECT_EQ(entry.GetSupportedBusinessIds(),
+    EXPECT_EQ(entry.BuildDeviceStatus().supportedBusinessIds,
         std::vector<BusinessId>({ static_cast<BusinessId>(10001), static_cast<BusinessId>(10002) }));
 }
 
@@ -481,14 +486,14 @@ HWTEST_F(DeviceStatusEntryTest, MoveConstructor_PreservesIsAuthMaintainActive, T
     physicalStatus_.isAuthMaintainActive = true;
     DeviceStatusEntry entry(physicalStatus_, []() {});
     entry.isAuthMaintainActive = false;
-    entry.deviceUserKey = UserKey { INVALID_USER_ID, 42 };
+    entry.companionUserKey = UserKey { INVALID_USER_ID, 42 };
     entry.deviceSubProfileName = "Moved";
 
     DeviceStatusEntry moved(std::move(entry));
 
     ASSERT_TRUE(moved.isAuthMaintainActive.has_value());
     EXPECT_FALSE(moved.isAuthMaintainActive.value());
-    EXPECT_EQ(moved.deviceUserKey.subProfileId, 42);
+    EXPECT_EQ(moved.companionUserKey.subProfileId, 42);
     EXPECT_EQ(moved.deviceSubProfileName, "Moved");
 }
 

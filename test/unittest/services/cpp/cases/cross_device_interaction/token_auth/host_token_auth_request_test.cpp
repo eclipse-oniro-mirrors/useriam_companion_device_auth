@@ -136,46 +136,6 @@ HWTEST_F(HostTokenAuthRequestTest, OnStart_002, TestSize.Level0)
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostTokenAuthRequestTest, OnStart_CarBypass, TestSize.Level0)
-{
-    // CAR devices bypass the isAuthMaintainActive check: even when isAuthMaintainActive is false,
-    // OnStart succeeds for DeviceType::CAR.
-    MockGuard guard;
-
-    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
-        AUTH_INTENTION };
-    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
-    auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
-
-    CompanionStatus companionStatus;
-    companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
-    companionStatus.tokenAuthAtl = 20000;
-
-    const DeviceStatus carDeviceStatus = { .deviceKey = COMPANION_DEVICE_KEY,
-        .isAuthMaintainActive = false,
-        .deviceType = DeviceType::CAR };
-
-    EXPECT_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
-        .WillOnce(Return(std::make_optional(companionStatus)));
-    EXPECT_CALL(guard.GetCompanionManager(), IsCapabilitySupported(_, Capability::TOKEN_AUTH)).WillOnce(Return(true));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
-        .WillOnce(Return(std::make_optional(carDeviceStatus)));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
-        .WillOnce(Return(ByMove(MakeSubscription())));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
-        .WillOnce(Return(SecureProtocolId::DEFAULT));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
-        .WillOnce(Return(ByMove(MakeSubscription())));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, _, _))
-        .WillOnce(Return(ByMove(MakeSubscription())));
-    EXPECT_CALL(guard.GetCrossDeviceCommManager(), OpenConnection(_, _, _)).WillOnce(Return(true));
-
-    ErrorGuard errorGuard([](ResultCode) {});
-    bool result = request->OnStart(errorGuard);
-
-    EXPECT_TRUE(result);
-}
-
 HWTEST_F(HostTokenAuthRequestTest, OnStart_TokenAuthAtlNull, TestSize.Level0)
 {
     MockGuard guard;
@@ -304,7 +264,7 @@ HWTEST_F(HostTokenAuthRequestTest, OnConnected_001, TestSize.Level0)
     request->OnConnected();
 }
 
-HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_001, TestSize.Level0)
+HWTEST_F(HostTokenAuthRequestTest, SendTokenAuth_001, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -344,7 +304,7 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_001, TestSize.Level0)
 
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
-    request->HostBeginTokenAuth();
+    request->SendTokenAuth();
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 
@@ -352,7 +312,7 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_001, TestSize.Level0)
     EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
 }
 
-HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_002, TestSize.Level0)
+HWTEST_F(HostTokenAuthRequestTest, SendTokenAuth_002, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -393,7 +353,7 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_002, TestSize.Level0)
     EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_)).WillOnce(Return(std::nullopt));
 
-    request->HostBeginTokenAuth();
+    request->SendTokenAuth();
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 
@@ -401,7 +361,7 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_002, TestSize.Level0)
     EXPECT_EQ(*callbackResult, ResultCode::COMMUNICATION_ERROR);
 }
 
-HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_DeviceSelectedPropagated, TestSize.Level0)
+HWTEST_F(HostTokenAuthRequestTest, SendTokenAuth_DeviceSelectedPropagated, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -442,7 +402,7 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_DeviceSelectedPropagated, 
         .WillOnce(Return(std::make_optional(HOST_DEVICE_KEY)));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillOnce(Return(true));
 
-    request->HostBeginTokenAuth();
+    request->SendTokenAuth();
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 
@@ -487,7 +447,7 @@ HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_001, TestSize.Level0)
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     Attributes message;
     EncodeTokenAuthReply(reply, message);
 
@@ -586,7 +546,7 @@ HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_003, TestSize.Level0)
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    TokenAuthReply reply = { .result = ResultCode::GENERAL_ERROR, .extraInfo = { 1, 2, 3, 4 } };
+    TokenAuthReply reply = { .result = ResultCode::GENERAL_ERROR, .secMessage = { 1, 2, 3, 4 } };
     Attributes message;
     EncodeTokenAuthReply(reply, message);
 
@@ -636,10 +596,13 @@ HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_004, TestSize.Level0)
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     Attributes message;
     EncodeTokenAuthReply(reply, message);
 
+    request->needEndTokenAuth_ = true;
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->HandleTokenAuthReply(message);
@@ -688,7 +651,7 @@ HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_005, TestSize.Level0)
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    TokenAuthReply reply = { .result = ResultCode::TOKEN_NOT_FOUND, .extraInfo = {} };
+    TokenAuthReply reply = { .result = ResultCode::TOKEN_NOT_FOUND, .secMessage = {} };
     Attributes message;
     EncodeTokenAuthReply(reply, message);
 
@@ -741,7 +704,7 @@ HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_006, TestSize.Level0)
     ErrorGuard errorGuard([](ResultCode) {});
     EXPECT_TRUE(request->OnStart(errorGuard));
 
-    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .extraInfo = { 1, 2, 3, 4 } };
+    TokenAuthReply reply = { .result = ResultCode::SUCCESS, .secMessage = { 1, 2, 3, 4 } };
     Attributes message;
     EncodeTokenAuthReply(reply, message);
 
@@ -773,7 +736,7 @@ HWTEST_F(HostTokenAuthRequestTest, CompleteWithError_001, TestSize.Level0)
     auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
     request->needEndTokenAuth_ = true;
 
-    EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     request->CompleteWithError(ResultCode::GENERAL_ERROR);
 
@@ -803,6 +766,28 @@ HWTEST_F(HostTokenAuthRequestTest, CompleteWithError_002, TestSize.Level0)
     EXPECT_TRUE(*callbackCalled);
 }
 
+HWTEST_F(HostTokenAuthRequestTest, CompleteWithError_CallsCancelRequestNotEndTokenAuth, TestSize.Level0)
+{
+    MockGuard guard;
+
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION };
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callback = [callbackCalled](ResultCode, const std::vector<uint8_t> &) { *callbackCalled = true; };
+    auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+    request->needEndTokenAuth_ = true;
+
+    EXPECT_CALL(guard.GetSecurityAgent(), CancelRequest(_)).Times(1).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(), HostEndTokenAuth(_, _)).Times(0);
+
+    request->CompleteWithError(ResultCode::GENERAL_ERROR);
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_FALSE(request->needEndTokenAuth_);
+}
+
 HWTEST_F(HostTokenAuthRequestTest, CompleteWithSuccess_001, TestSize.Level0)
 {
     MockGuard guard;
@@ -811,23 +796,23 @@ HWTEST_F(HostTokenAuthRequestTest, CompleteWithSuccess_001, TestSize.Level0)
         AUTH_INTENTION };
     auto callbackCalled = std::make_shared<bool>(false);
     auto callbackResult = std::make_shared<ResultCode>(ResultCode::GENERAL_ERROR);
-    auto callbackFwkMsg = std::make_shared<std::vector<uint8_t>>();
-    auto callback = [&callbackCalled, &callbackResult, &callbackFwkMsg](ResultCode result,
-                        const std::vector<uint8_t> &fwkMsg) {
+    auto callbackFwkMessage = std::make_shared<std::vector<uint8_t>>();
+    auto callback = [&callbackCalled, &callbackResult, &callbackFwkMessage](ResultCode result,
+                        const std::vector<uint8_t> &fwkResultMessage) {
         *callbackCalled = true;
         *callbackResult = result;
-        *callbackFwkMsg = fwkMsg;
+        *callbackFwkMessage = fwkResultMessage;
     };
     auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
-    std::vector<uint8_t> testFwkMsg = { 1, 2, 3 };
-    request->CompleteWithSuccess(testFwkMsg);
+    std::vector<uint8_t> testFwkMessage = { 1, 2, 3 };
+    request->CompleteWithSuccess(testFwkMessage);
 
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     EXPECT_TRUE(*callbackCalled);
     EXPECT_EQ(*callbackResult, ResultCode::SUCCESS);
-    EXPECT_EQ(*callbackFwkMsg, testFwkMsg);
+    EXPECT_EQ(*callbackFwkMessage, testFwkMessage);
 }
 
 HWTEST_F(HostTokenAuthRequestTest, GetWeakPtr_001, TestSize.Level0)
@@ -885,7 +870,7 @@ HWTEST_F(HostTokenAuthRequestTest, ShouldCancelOnNewRequest_001, TestSize.Level0
 
     // When peerDeviceKey is nullopt, cannot determine if same device, so should not cancel
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -899,7 +884,7 @@ HWTEST_F(HostTokenAuthRequestTest, ShouldCancelOnNewRequest_002, TestSize.Level0
     auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::COMPANION_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -914,7 +899,7 @@ HWTEST_F(HostTokenAuthRequestTest, ShouldCancelOnNewRequest_003, TestSize.Level0
     request->peerDeviceKey_ = COMPANION_DEVICE_KEY;
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

@@ -16,7 +16,6 @@
 use crate::Vec;
 use crate::log_e;
 use crate::traits::log_trace::RustFileId;
-use crate::utils::AttributeKey;
 pub(crate) const FILE_ID: u16 = RustFileId::Constants as u16;
 pub const CHALLENGE_LEN: usize = 8;
 pub const AUTH_TOKEN_CHALLENGE_LEN: usize = 32;
@@ -41,10 +40,12 @@ pub const TOKEN_VALID_PERIOD: u64 = 4 * 60 * 60 * 1000; // 4 hours in ms
 pub const TOKEN_REFRESH_THRESHOLD: u64 = 60 * 60 * 1000; // 1 hour in ms
 pub const FWK_MSG_MAX_AGE_MS: u64 = 10_000; // 10 seconds in ms
 pub const MAX_EVENT_NUM: usize = 20;
-pub const INVALID_USER_ID: i32 = -1;
 pub const INVALID_SUB_PROFILE_ID: i32 = -1;
-pub const ABANDON_PIN_VALID_PERIOD: u64 = 96 * 3600 * 1000;
 pub const SECURE_RANDOM_MAX_ATTEMPTS: usize = 100;
+/// Maximum encoded attribute message length. Must stay in sync with
+/// `MAX_DATA_LEN_20000` (asserted in entry/companion_device_auth_ffi.rs)
+/// and the C++ `MAX_MESSAGE_SIZE` in service_common.h.
+pub const MAX_MSG_LEN: usize = 20000;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(i32)]
@@ -186,15 +187,6 @@ impl TryFrom<i32> for AuthCapabilityLevel {
 
 pub const LOCAL_EXECUTOR_MAX_ACL: AuthCapabilityLevel = AuthCapabilityLevel::Acl3;
 
-pub fn acl_from_esl(esl: ExecutorSecurityLevel) -> AuthCapabilityLevel {
-    match esl {
-        ExecutorSecurityLevel::Esl0 => AuthCapabilityLevel::Acl0,
-        ExecutorSecurityLevel::Esl1 => AuthCapabilityLevel::Acl1,
-        ExecutorSecurityLevel::Esl2 => AuthCapabilityLevel::Acl2,
-        ExecutorSecurityLevel::Esl3 => AuthCapabilityLevel::Acl3,
-    }
-}
-
 pub fn get_atl(acl: AuthCapabilityLevel, esl: ExecutorSecurityLevel) -> AuthTrustLevel {
     const GENERATION_ATL: [(AuthTrustLevel, AuthCapabilityLevel, ExecutorSecurityLevel); 6] = [
         (AuthTrustLevel::Atl4, AuthCapabilityLevel::Acl3, ExecutorSecurityLevel::Esl2),
@@ -212,8 +204,12 @@ pub fn get_atl(acl: AuthCapabilityLevel, esl: ExecutorSecurityLevel) -> AuthTrus
     AuthTrustLevel::Atl0
 }
 
-pub fn max_atl_from_esl(esl_list: impl IntoIterator<Item = ExecutorSecurityLevel>) -> AuthTrustLevel {
-    esl_list.into_iter().map(|esl| get_atl(acl_from_esl(esl), esl)).max().unwrap_or(AuthTrustLevel::Atl0)
+pub fn max_atl_from_processor_infos(processor_infos: &[ProcessorInfo]) -> AuthTrustLevel {
+    processor_infos
+        .iter()
+        .map(|processor_info| get_atl(processor_info.processor_type.acl(), processor_info.esl))
+        .max()
+        .unwrap_or(AuthTrustLevel::Atl0)
 }
 
 pub const DEVICE_ID_TYPE_UNIFIED_DEVICE_ID: i32 = 1;
@@ -294,34 +290,21 @@ pub enum ProcessorType {
 }
 
 impl ProcessorType {
+    pub fn acl(&self) -> AuthCapabilityLevel {
+        match self {
+            ProcessorType::Default => AuthCapabilityLevel::Acl3,
+        }
+    }
+
     pub fn from_secure_protocol_id(secure_protocol_id: u16) -> Result<ProcessorType, ErrorCode> {
-        match SecureProtocolId::try_from(secure_protocol_id)? {
-            SecureProtocolId::Default => Ok(ProcessorType::default()),
+        validate_secure_protocol_id(secure_protocol_id)?;
+        match SecureProtocolId::try_from(secure_protocol_id) {
+            Ok(SecureProtocolId::Default) => Ok(ProcessorType::default()),
             _ => {
                 log_e!("secure_protocol_id type is not support, secure_protocol_id: {}", secure_protocol_id);
-                Err(ErrorCode::BadParam)
+                Err(ErrorCode::SecureProtocolNotSupported)
             },
         }
-    }
-}
-
-impl TryFrom<AttributeKey> for ProcessorType {
-    type Error = ErrorCode;
-    fn try_from(value: AttributeKey) -> core::result::Result<Self, ErrorCode> {
-        match value {
-            AttributeKey::AttrMessage => Ok(ProcessorType::default()),
-            _ => {
-                log_e!("attribute key: {:?}", value);
-                Err(ErrorCode::BadParam)
-            },
-        }
-    }
-}
-
-impl TryFrom<ProcessorType> for AttributeKey {
-    type Error = ErrorCode;
-    fn try_from(_value: ProcessorType) -> core::result::Result<Self, ErrorCode> {
-        Ok(AttributeKey::AttrMessage)
     }
 }
 
@@ -332,39 +315,6 @@ impl TryFrom<i32> for ProcessorType {
             0 => Ok(ProcessorType::Default),
             _ => {
                 log_e!("Invalid processor type: {}", value);
-                Err(ErrorCode::BadParam)
-            },
-        }
-    }
-}
-
-/// Physical device form type
-#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
-#[repr(i32)]
-pub enum DeviceType {
-    #[default]
-    Invalid = 0,
-    Phone = 1,
-    Pad = 2,
-    TwoInOne = 3,
-    Pc = 4,
-    Car = 5,
-    Unknown = 6,
-}
-
-impl TryFrom<i32> for DeviceType {
-    type Error = ErrorCode;
-    fn try_from(value: i32) -> core::result::Result<Self, ErrorCode> {
-        match value {
-            0 => Ok(DeviceType::Invalid),
-            1 => Ok(DeviceType::Phone),
-            2 => Ok(DeviceType::Pad),
-            3 => Ok(DeviceType::TwoInOne),
-            4 => Ok(DeviceType::Pc),
-            5 => Ok(DeviceType::Car),
-            6 => Ok(DeviceType::Unknown),
-            _ => {
-                log_e!("Invalid device type: {}", value);
                 Err(ErrorCode::BadParam)
             },
         }
@@ -383,7 +333,7 @@ pub struct ProcessorInfo {
 #[derive(Default)]
 pub enum KaAlgoType {
     #[default]
-    None = 0,
+    Invalid = 0,
     X25519 = 1,
 }
 
@@ -461,6 +411,25 @@ impl TryFrom<u16> for MacAlgoType {
             _ => {
                 log_e!("Invalid mac algo type: {}", value);
                 Err(ErrorCode::BadParam)
+            },
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[repr(u16)]
+pub enum BindingSignatureAlgoType {
+    P256 = 1,
+}
+
+impl TryFrom<u16> for BindingSignatureAlgoType {
+    type Error = ErrorCode;
+    fn try_from(value: u16) -> core::result::Result<Self, ErrorCode> {
+        match value {
+            P256 => Ok(BindingSignatureAlgoType::P256),
+            _ => {
+                log_e!("Invalid binding signature algo type: {}", value);
+                Err(ErrorCode::AlgorithmNegotiationFailed)
             },
         }
     }
@@ -555,8 +524,6 @@ pub const SUPPORTED_KDF_ALGORITHMS: &[u16] = &[KdfAlgoType::HkdfSha256 as u16];
 pub const SUPPORTED_AEAD_ALGORITHMS: &[u16] = &[AeadAlgoType::Aes256Gcm as u16];
 pub const SUPPORTED_MAC_ALGORITHMS: &[u16] = &[MacAlgoType::HmacSha256 as u16];
 
-pub const SECURE_PROTOCOL_ID_INVALID: u16 = 0;
-
 pub const SUPPORTED_SECURE_PROTOCOLS: &[u16] = &[SecureProtocolId::Default as u16];
 
 pub fn validate_secure_protocol_id(secure_protocol_id: u16) -> core::result::Result<(), ErrorCode> {
@@ -579,7 +546,7 @@ pub fn validate_protocol_list(protocol_list: &[u16]) -> core::result::Result<(),
     for protocol in protocol_list {
         if !SUPPORTED_PROTOCOL_VERSIONS.contains(protocol) {
             log_e!("protocol {} is not supported by security adapter, supported: {:?}", protocol, SUPPORTED_PROTOCOL_VERSIONS);
-            return Err(ErrorCode::GeneralError);
+            return Err(ErrorCode::SecureProtocolNotSupported);
         }
     }
     Ok(())
@@ -593,7 +560,7 @@ pub fn validate_capability_list(capability_list: &[u16]) -> core::result::Result
         };
         if !is_valid {
             log_e!("capability {} is not supported by security adapter", capability);
-            return Err(ErrorCode::GeneralError);
+            return Err(ErrorCode::SecureProtocolNotSupported);
         }
     }
     Ok(())

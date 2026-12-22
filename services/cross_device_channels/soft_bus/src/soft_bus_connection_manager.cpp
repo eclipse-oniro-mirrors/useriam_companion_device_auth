@@ -98,7 +98,7 @@ SoftBusConnectionManager::SoftBusConnectionManager()
 
 SoftBusConnectionManager::~SoftBusConnectionManager()
 {
-    CloseAllSockets("destroy");
+    CloseAllSockets(ConnReasonCode::MANAGER_DESTROY);
     IAM_LOGI("SoftBusConnectionManager destroyed");
 }
 
@@ -116,7 +116,7 @@ bool SoftBusConnectionManager::Start()
 
     // Register callback with SoftBusAdapter
     {
-        GetSoftBusAdapter().RegisterCallback(shared_from_this());
+        GetSoftBusAdapter().RegisterCallback(weak_from_this());
     }
 
     std::weak_ptr<SoftBusConnectionManager> weakSelf = weak_from_this();
@@ -216,7 +216,7 @@ void SoftBusConnectionManager::SweepTimedOutPendingOpens()
 
     for (const auto &connectionName : expiredOpens) {
         pendingOpens_.erase(connectionName);
-        ReportConnectionClosed(connectionName, REASON_COORDINATOR_TIMEOUT);
+        ReportConnectionClosed(connectionName, ConnReasonCode::COORDINATOR_TIMEOUT);
     }
 
     CheckPendingOpenMonitor();
@@ -250,45 +250,45 @@ void SoftBusConnectionManager::HandleCanConnectResult(const std::string &connect
     if (!canConnect) {
         IAM_LOGE("coordinator rejected connect: %{public}s", connectionName.c_str());
         if (pendingOpens_.erase(connectionName) != 0) {
-            ReportConnectionClosed(connectionName, REASON_COORDINATOR_REJECTED);
+            ReportConnectionClosed(connectionName, ConnReasonCode::COORDINATOR_REJECTED);
         }
         return;
     }
 
-    std::optional<std::string> closeReason = REASON_OPEN_FAILED;
-    ScopeGuard settleGuard([this, &connectionName, &closeReason]() {
+    std::optional<ConnReason> reason = ConnReasonCode::OPEN_FAILED;
+    ScopeGuard settleGuard([this, &connectionName, &reason]() {
         GetSoftBusCoordinatorAdapter().ReleaseResource(connectionName);
-        if (closeReason.has_value()) {
-            ReportConnectionClosed(connectionName, closeReason.value());
+        if (reason.has_value()) {
+            ReportConnectionClosed(connectionName, reason.value());
         }
     });
 
     if (pendingOpens_.erase(connectionName) == 0) {
         IAM_LOGI("open cancelled before coordinator result, release grant only: %{public}s", connectionName.c_str());
-        closeReason.reset();
+        reason.reset();
         return;
     }
 
     if (connections_.size() >= MAX_SOFTBUS_CONNECTIONS) {
         IAM_LOGE("max connections reached (%{public}zu), reject: %{public}s", connections_.size(),
             connectionName.c_str());
-        closeReason = REASON_MAX_CONNECTIONS_REACHED;
+        reason = ConnReasonCode::MAX_CONNECTIONS_REACHED;
         return;
     }
 
     auto socketId = GetSoftBusAdapter().CreateClientSocket(connectionName, networkId);
     if (!socketId.has_value()) {
         IAM_LOGE("Create client socket failed");
-        closeReason = REASON_CREATE_SOCKET_FAILED;
+        reason = ConnReasonCode::CREATE_SOCKET_FAILED;
         return;
     }
 
-    auto connection = std::make_shared<SoftbusConnection>(socketId.value(), connectionName, physicalDeviceKey,
+    auto connection = std::make_shared<SoftBusConnection>(socketId.value(), connectionName, physicalDeviceKey,
         networkId, connectionMode, weak_from_this());
     if (connection == nullptr) {
         IAM_LOGE("Failed to create connection object");
         GetSoftBusAdapter().ShutdownSocket(socketId.value());
-        closeReason = REASON_CREATE_SOCKET_FAILED;
+        reason = ConnReasonCode::CREATE_SOCKET_FAILED;
         return;
     }
     connections_.push_back(connection);
@@ -297,7 +297,7 @@ void SoftBusConnectionManager::HandleCanConnectResult(const std::string &connect
     IAM_LOGI("OpenConnection initiated: %{public}s, socketId=%{public}d", connectionName.c_str(), socketId.value());
 }
 
-void SoftBusConnectionManager::CloseConnection(const std::string &connectionName, const std::string &reason)
+void SoftBusConnectionManager::CloseConnection(const std::string &connectionName, const ConnReason &reason)
 {
     if (pendingOpens_.erase(connectionName) > 0) {
         IAM_LOGI("pending open cancelled: %{public}s", connectionName.c_str());
@@ -351,7 +351,7 @@ void SoftBusConnectionManager::HandleBind(int32_t socketId, const std::string &p
         .idType = DeviceIdType::UNIFIED_DEVICE_ID,
         .deviceId = udid.value(),
     };
-    auto connection = std::make_shared<SoftbusConnection>(socketId, physicalDeviceKey, peerNetworkId, weak_from_this());
+    auto connection = std::make_shared<SoftBusConnection>(socketId, physicalDeviceKey, peerNetworkId, weak_from_this());
     ENSURE_OR_RETURN(connection != nullptr);
     connections_.push_back(connection);
     guard.Cancel();
@@ -372,16 +372,17 @@ void SoftBusConnectionManager::HandleError(int32_t socketId, int32_t errCode)
         return;
     }
 
-    std::string closeReason;
+    ConnReason reason;
     if (errCode == SOFTBUS_TRANS_PEER_SESSION_NOT_CREATED) {
         IAM_LOGW("peer service not registered, socketId=%{public}d", socketId);
-        closeReason = REASON_PEER_SERVICE_NOT_AVAILABLE;
+        reason = ConnReasonCode::PEER_SERVICE_NOT_AVAILABLE;
     } else {
         std::stringstream ss;
-        ss << "softbus_error_0x" << std::hex << std::setfill('0') << std::setw(UINT32_8) << errCode;
-        closeReason = ss.str();
+        ss << ConnReasonCodeToString(ConnReasonCode::SOFTBUS_ERROR) << std::hex << std::setfill('0')
+           << std::setw(UINT32_8) << errCode;
+        reason = ConnReason(ConnReasonCode::SOFTBUS_ERROR, ss.str());
     }
-    RemoveSocket(socketId, closeReason);
+    RemoveSocket(socketId, reason);
 }
 
 void SoftBusConnectionManager::HandleShutdown(int32_t socketId, int32_t reason)
@@ -395,24 +396,24 @@ void SoftBusConnectionManager::HandleShutdown(int32_t socketId, int32_t reason)
     }
 
     entry->MarkShutdownByPeer();
-    RemoveSocket(socketId, "shutdown_reason_" + std::to_string(reason));
+    RemoveSocket(socketId,
+        ConnReason(ConnReasonCode::PEER_SHUTDOWN,
+            std::string(ConnReasonCodeToString(ConnReasonCode::PEER_SHUTDOWN)) + std::to_string(reason)));
 }
 
-void SoftBusConnectionManager::HandleBytes(int32_t socketId, const void *data, uint32_t dataLen)
+void SoftBusConnectionManager::HandleBytes(int32_t socketId, std::vector<uint8_t> &&message)
 {
-    IAM_LOGI("HandleBytes: socketId=%{public}d, len=%{public}u", socketId, dataLen);
+    IAM_LOGI("HandleBytes: socketId=%{public}d, len=%{public}zu", socketId, message.size());
 
-    if (data == nullptr || dataLen == 0) {
+    if (message.empty()) {
         IAM_LOGE("received empty data");
         return;
     }
 
-    if (dataLen > MAX_MESSAGE_SIZE) {
-        IAM_LOGE("dataLen exceeds limit: %{public}u > %{public}zu", dataLen, MAX_MESSAGE_SIZE);
+    if (message.size() > MAX_MESSAGE_SIZE) {
+        IAM_LOGE("dataLen exceeds limit: %{public}zu > %{public}zu", message.size(), MAX_MESSAGE_SIZE);
         return;
     }
-
-    std::vector<uint8_t> message(static_cast<const uint8_t *>(data), static_cast<const uint8_t *>(data) + dataLen);
 
     auto connection = FindSocketBySocketId(socketId);
     if (connection == nullptr) {
@@ -443,13 +444,7 @@ void SoftBusConnectionManager::HandleBytes(int32_t socketId, const void *data, u
     std::string connectionName = connection->GetConnectionName();
 
     // Post to Resident thread for callback processing
-    std::vector<RawMessageSubscription> subscribers = rawMessageSubscribers_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident([connectionName, message, subscribers]() mutable {
-        for (const auto &sub : subscribers) {
-            ENSURE_OR_CONTINUE(sub.callback != nullptr);
-            sub.callback(connectionName, message);
-        }
-    });
+    NotifySubscribersOnResident(rawMessageSubscribers_, connectionName, std::move(message));
 }
 
 std::unique_ptr<Subscription> SoftBusConnectionManager::SubscribeRawMessage(OnRawMessage &&callback)
@@ -457,7 +452,7 @@ std::unique_ptr<Subscription> SoftBusConnectionManager::SubscribeRawMessage(OnRa
     ENSURE_OR_RETURN_VAL(callback != nullptr, nullptr);
 
     SubscribeId subscriptionId = GetMiscManager().GetNextGlobalId();
-    rawMessageSubscribers_.push_back({ subscriptionId, std::move(callback) });
+    rawMessageSubscribers_[subscriptionId] = std::move(callback);
 
     IAM_LOGD("raw message subscription added: 0x%{public}016" PRIX64 "", subscriptionId);
 
@@ -470,10 +465,7 @@ std::unique_ptr<Subscription> SoftBusConnectionManager::SubscribeRawMessage(OnRa
 
 void SoftBusConnectionManager::UnsubscribeRawMessage(SubscribeId subscriptionId)
 {
-    auto it = std::remove_if(rawMessageSubscribers_.begin(), rawMessageSubscribers_.end(),
-        [subscriptionId](const RawMessageSubscription &sub) { return sub.subscriptionId == subscriptionId; });
-    if (it != rawMessageSubscribers_.end()) {
-        rawMessageSubscribers_.erase(it, rawMessageSubscribers_.end());
+    if (rawMessageSubscribers_.erase(subscriptionId) > 0) {
         IAM_LOGD("raw message subscription removed: 0x%{public}016" PRIX64 "", subscriptionId);
     }
 }
@@ -529,44 +521,42 @@ void SoftBusConnectionManager::NotifyIncomingConnection(const std::string &conne
         return;
     }
 
-    std::map<int32_t, OnIncomingConnection> subscribers = incomingConnectionSubscribers_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident([subscribers, connectionName, physicalDeviceKey]() mutable {
-        for (const auto &pair : subscribers) {
-            if (pair.second != nullptr) {
-                pair.second(connectionName, physicalDeviceKey);
-            }
-        }
-    });
+    NotifySubscribersOnResident(incomingConnectionSubscribers_, connectionName, physicalDeviceKey);
 }
 
-std::shared_ptr<SoftbusConnection> SoftBusConnectionManager::FindSocketByConnectionName(
+std::shared_ptr<SoftBusConnection> SoftBusConnectionManager::FindSocketByConnectionName(
     const std::string &connectionName)
 {
     auto it = std::find_if(connections_.begin(), connections_.end(),
-        [&connectionName](const std::shared_ptr<SoftbusConnection> &socket) {
+        [&connectionName](const std::shared_ptr<SoftBusConnection> &socket) {
             return socket != nullptr && socket->GetConnectionName() == connectionName;
         });
     return it != connections_.end() ? *it : nullptr;
 }
 
-std::shared_ptr<SoftbusConnection> SoftBusConnectionManager::FindSocketBySocketId(int32_t socketId)
+std::shared_ptr<SoftBusConnection> SoftBusConnectionManager::FindSocketBySocketId(int32_t socketId)
 {
     auto it = std::find_if(connections_.begin(), connections_.end(),
-        [&socketId](const std::shared_ptr<SoftbusConnection> &socket) {
+        [&socketId](const std::shared_ptr<SoftBusConnection> &socket) {
             return socket != nullptr && socket->GetSocketId() == socketId;
         });
     return it != connections_.end() ? *it : nullptr;
 }
 
-void SoftBusConnectionManager::RemoveSocket(int32_t socketId, const std::string &closeReason)
+void SoftBusConnectionManager::RemoveSocket(int32_t socketId, const ConnReason &reason)
 {
+    // Hold the removed connection past the erase: its destructor shuts the socket down and
+    // notifies subscribers and the coordinator, which must not run while the connection table
+    // itself is being mutated (same rule as Request destruction outside the deque::erase site).
+    std::shared_ptr<SoftBusConnection> connection;
     auto it = std::find_if(connections_.begin(), connections_.end(),
-        [&socketId](const std::shared_ptr<SoftbusConnection> &socket) {
+        [&socketId](const std::shared_ptr<SoftBusConnection> &socket) {
             return socket != nullptr && socket->GetSocketId() == socketId;
         });
     if (it != connections_.end()) {
         if (*it != nullptr) {
-            (*it)->SetCloseReason(closeReason);
+            connection = *it;
+            connection->SetReason(reason);
         }
         connections_.erase(it);
     }
@@ -630,7 +620,7 @@ void SoftBusConnectionManager::HandleNamingMonitorTimer()
     }
 
     for (int32_t socketId : expired) {
-        RemoveSocket(socketId, "inbound_naming_timeout");
+        RemoveSocket(socketId, ConnReasonCode::INBOUND_NAMING_TIMEOUT);
     }
 }
 
@@ -643,11 +633,11 @@ void SoftBusConnectionManager::HandleSoftBusServiceReady()
     }
 }
 
-void SoftBusConnectionManager::CloseAllSockets(const std::string &reason)
+void SoftBusConnectionManager::CloseAllSockets(const ConnReason &reason)
 {
     for (auto &socket : connections_) {
         if (socket != nullptr) {
-            socket->SetCloseReason(reason);
+            socket->SetReason(reason);
         }
     }
 
@@ -663,7 +653,7 @@ void SoftBusConnectionManager::HandleSoftBusServiceUnavailable()
 {
     IAM_LOGI("SoftBus service unavailable, closing sockets");
 
-    CloseAllSockets("softbus_down");
+    CloseAllSockets(ConnReasonCode::SOFTBUS_DOWN);
 }
 
 void SoftBusConnectionManager::HandleDisconnectRequested(const std::string &networkId)
@@ -675,7 +665,7 @@ void SoftBusConnectionManager::HandleDisconnectRequested(const std::string &netw
         if (connection == nullptr || connection->GetNetworkId() != networkId) {
             continue;
         }
-        RemoveSocket(connection->GetSocketId(), REASON_DISCONNECT_REQUESTED);
+        RemoveSocket(connection->GetSocketId(), ConnReasonCode::DISCONNECT_REQUESTED);
     }
 
     for (auto it = pendingOpens_.begin(); it != pendingOpens_.end();) {
@@ -685,7 +675,7 @@ void SoftBusConnectionManager::HandleDisconnectRequested(const std::string &netw
         }
         std::string connectionName = it->first;
         it = pendingOpens_.erase(it);
-        ReportConnectionClosed(connectionName, REASON_DISCONNECT_REQUESTED);
+        ReportConnectionClosed(connectionName, ConnReasonCode::DISCONNECT_REQUESTED);
         IAM_LOGI("Pending open revoked by disconnect request: %{public}s", connectionName.c_str());
     }
 }
@@ -696,30 +686,17 @@ void SoftBusConnectionManager::ReportConnectionEstablished(const std::string &co
         return;
     }
 
-    std::map<int32_t, OnConnectionStatusChange> subscribers = connectionStatusSubscribers_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident([subscribers, connectionName]() mutable {
-        for (const auto &pair : subscribers) {
-            if (pair.second != nullptr) {
-                pair.second(connectionName, ConnectionStatus::CONNECTED, "established");
-            }
-        }
-    });
+    NotifySubscribersOnResident(connectionStatusSubscribers_, connectionName, ConnectionStatus::CONNECTED,
+        ConnReasonCode::ESTABLISHED);
 }
 
-void SoftBusConnectionManager::ReportConnectionClosed(const std::string &connectionName, const std::string &reason)
+void SoftBusConnectionManager::ReportConnectionClosed(const std::string &connectionName, const ConnReason &reason)
 {
     if (connectionStatusSubscribers_.empty()) {
         return;
     }
 
-    std::map<int32_t, OnConnectionStatusChange> subscribers = connectionStatusSubscribers_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident([subscribers, connectionName, reason]() mutable {
-        for (const auto &pair : subscribers) {
-            if (pair.second != nullptr) {
-                pair.second(connectionName, ConnectionStatus::DISCONNECTED, reason);
-            }
-        }
-    });
+    NotifySubscribersOnResident(connectionStatusSubscribers_, connectionName, ConnectionStatus::DISCONNECTED, reason);
 }
 
 } // namespace CompanionDeviceAuth

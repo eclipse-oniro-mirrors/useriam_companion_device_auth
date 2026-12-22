@@ -90,11 +90,6 @@ UserId AvailableDeviceSubscription::GetUserId() const
     return userId_;
 }
 
-std::weak_ptr<AvailableDeviceSubscription> AvailableDeviceSubscription::GetWeakPtr()
-{
-    return weak_from_this();
-}
-
 void AvailableDeviceSubscription::OnCallbackAdded(const sptr<IIpcAvailableDeviceStatusCallback> &callback)
 {
     ENSURE_OR_RETURN(callback != nullptr);
@@ -104,24 +99,14 @@ void AvailableDeviceSubscription::OnCallbackAdded(const sptr<IIpcAvailableDevice
         });
 }
 
-void AvailableDeviceSubscription::OnCallbackRemoteDied(const sptr<IIpcAvailableDeviceStatusCallback> &callback)
-{
-    ENSURE_OR_RETURN(callback != nullptr);
-    TaskRunnerManager::GetInstance().PostTaskOnResident([callback, weakManager = subscriptionManager_]() {
-        auto manager = weakManager.lock();
-        ENSURE_OR_RETURN(manager != nullptr);
-        manager->RemoveAvailableDeviceStatusCallback(callback);
-    });
-}
-
 bool AvailableDeviceSubscription::MatchesRegisteredCompanion(const UserKey &activeUserKey,
-    const DeviceStatus &deviceStatus) const
+    const std::vector<CompanionStatus> &companionStatusList, const DeviceStatus &deviceStatus) const
 {
     if (deviceStatus.isOnline) {
         return GetCompanionManager().GetCompanionStatus(activeUserKey, deviceStatus.deviceKey).has_value();
     }
     const PhysicalDeviceKey physicalKey = deviceStatus.deviceKey.AsPhysical();
-    for (const auto &companionStatus : GetCompanionManager().GetAllCompanionStatus()) {
+    for (const auto &companionStatus : companionStatusList) {
         if (companionStatus.hostUserKey != activeUserKey) {
             continue;
         }
@@ -137,16 +122,17 @@ void AvailableDeviceSubscription::HandleDeviceStatusChange()
     auto deviceStatusList = GetCrossDeviceCommManager().GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED);
     IAM_LOGI("HandleDeviceStatusChange start, total device count:%{public}zu, userId:%{public}d",
         deviceStatusList.size(), userId_);
-    UserKey activeUserKey = GetUserKeyManager().GetUnlockedActiveUserkey();
+    UserKey activeUserKey = GetUserKeyManager().GetUnlockedActiveUserKey();
     if (activeUserKey.userId != userId_) {
         IAM_LOGE("userId not match, activeUserId = %{public}d, userId_ = %{public}d", activeUserKey.userId, userId_);
         return;
     }
 
+    const std::vector<CompanionStatus> companionStatusList = GetCompanionManager().GetAllCompanionStatus();
     std::vector<IpcDeviceStatus> availableDeviceStatus;
     availableDeviceStatus.reserve(deviceStatusList.size());
     for (const auto &deviceStatus : deviceStatusList) {
-        if (MatchesRegisteredCompanion(activeUserKey, deviceStatus)) {
+        if (MatchesRegisteredCompanion(activeUserKey, companionStatusList, deviceStatus)) {
             continue;
         }
         availableDeviceStatus.push_back(ConvertToIpcDeviceStatus(deviceStatus));

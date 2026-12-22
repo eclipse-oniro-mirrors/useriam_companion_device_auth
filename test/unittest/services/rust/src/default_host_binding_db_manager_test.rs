@@ -14,8 +14,7 @@
  */
 
 use crate::common::identifiers::BindingId;
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::DefaultHostBindingDbManagerTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 // Distinct from the VERSION_1 default so a lost field cannot pass the round-trip assert.
 const NON_DEFAULT_PROTOCOL_ID: u16 = 2;
@@ -23,14 +22,14 @@ const NON_DEFAULT_PROTOCOL_ID: u16 = 2;
 use crate::common::constants::*;
 use crate::common::secret::SecretBox;
 use crate::impls::default_host_binding_db_manager::{
-    DefaultHostBindingDbManager, CURRENT_VERSION, MAX_DEVICE_NUM_PER_USER,
+    DefaultHostBindingDbManager, CURRENT_VERSION, MAX_HOST_BINDING_NUM_PER_USER,
 };
 use crate::log_i;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
 use crate::traits::db_manager::{
     DeviceKey, HostBinding, HostBindingSignaturePubKey, HostBindingSk, HostBindingToken, UserInfo, UserKey,
 };
-use crate::traits::host_binding_db_manager::{HostBindingDbManager, HostDeviceFilter};
+use crate::traits::host_binding_db_manager::{HostBindingDbManager, HostBindingFilter};
 use crate::traits::storage_io::{MockStorageIo, StorageIoRegistry};
 use crate::ut_registry_guard;
 use crate::utils::parcel::Parcel;
@@ -41,7 +40,7 @@ fn create_test_host_binding(binding_id: BindingId, device_id: &str, user_id: i32
         device_key: DeviceKey { device_id: device_id.to_string(), device_id_type: 1, user_id, sub_profile_id: 0 },
         binding_id,
         user_info: UserInfo { user_key: UserKey { user_id, sub_profile_id: 0 }, user_type: 1 },
-        binding_time: 1000,
+        added_time: 1000,
         last_used_time: 2000,
         enrolled_protocol_id: 1,
         secure_protocol_id: 0,
@@ -59,7 +58,7 @@ fn create_test_host_binding_with_profile(
         device_key: DeviceKey { device_id: device_id.to_string(), device_id_type: 1, user_id, sub_profile_id },
         binding_id,
         user_info: UserInfo { user_key: UserKey { user_id, sub_profile_id }, user_type: 1 },
-        binding_time: 1000,
+        added_time: 1000,
         last_used_time,
         enrolled_protocol_id: 1,
         secure_protocol_id: 0,
@@ -74,9 +73,9 @@ fn create_test_token_info() -> HostBindingToken {
     HostBindingToken { token: SecretBox::new([0u8; TOKEN_KEY_LEN]), atl: AuthTrustLevel::Atl3 }
 }
 
-fn filter_by_user_and_profile(user_id: i32, sub_profile_id: i32) -> HostDeviceFilter {
-    Box::new(move |device: &HostBinding| {
-        device.user_info.user_key.user_id == user_id && device.user_info.user_key.sub_profile_id == sub_profile_id
+fn filter_by_user_and_profile(user_id: i32, sub_profile_id: i32) -> HostBindingFilter {
+    Box::new(move |host_binding: &HostBinding| {
+        host_binding.user_info.user_key.user_id == user_id && host_binding.user_info.user_key.sub_profile_id == sub_profile_id
     })
 }
 
@@ -95,84 +94,84 @@ fn default_host_binding_db_manager_new_test() {
     log_i!("default_host_binding_db_manager_new_test start");
 
     let manager = DefaultHostBindingDbManager::new();
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(0, 0)).len(), 0);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(0, 0)).len(), 0);
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_success() {
+fn default_host_binding_db_manager_add_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_success start");
+    log_i!("default_host_binding_db_manager_add_test_success start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let result = manager.add_device(&device_info, &sk_info);
+    let result = manager.add(&host_binding, &sk_info);
     assert!(result.is_ok());
-    assert!(manager.get_device_by_binding_id(BindingId(123)).is_ok());
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    assert!(manager.get_by_binding_id(BindingId(123)).is_ok());
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_empty_device_id() {
+fn default_host_binding_db_manager_add_test_empty_device_id() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_empty_device_id start");
+    log_i!("default_host_binding_db_manager_add_test_empty_device_id start");
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let result = manager.add_device(&device_info, &sk_info);
+    let result = manager.add(&host_binding, &sk_info);
     assert_eq!(result, Err(ErrorCode::BadParam));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 0);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 0);
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_device_key_exists() {
+fn default_host_binding_db_manager_add_test_device_key_exists() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_device_key_exists start");
+    log_i!("default_host_binding_db_manager_add_test_device_key_exists start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
-    let mut device_info2 = device_info.clone();
-    device_info2.binding_id = BindingId(456);
+    let mut host_binding2 = host_binding.clone();
+    host_binding2.binding_id = BindingId(456);
 
-    let result = manager.add_device(&device_info2, &sk_info);
+    let result = manager.add(&host_binding2, &sk_info);
     assert_eq!(result, Err(ErrorCode::BadParam));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_binding_id_exists() {
+fn default_host_binding_db_manager_add_test_binding_id_exists() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_binding_id_exists start");
+    log_i!("default_host_binding_db_manager_add_test_binding_id_exists start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info1 = create_test_host_binding(BindingId(123), "device1", 100);
-    let device_info2 = create_test_host_binding(BindingId(123), "device2", 200);
+    let host_binding1 = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding2 = create_test_host_binding(BindingId(123), "device2", 200);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info1, &sk_info);
+    let _ = manager.add(&host_binding1, &sk_info);
 
-    let result = manager.add_device(&device_info2, &sk_info);
+    let result = manager.add(&host_binding2, &sk_info);
     assert_eq!(result, Err(ErrorCode::BadParam));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_max_devices_per_user() {
+fn default_host_binding_db_manager_add_test_binding_id_exists_no_eviction() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_max_devices_per_user start");
+    log_i!("default_host_binding_db_manager_add_test_binding_id_exists_no_eviction start");
 
     mock_set_storage_io_success();
 
@@ -180,24 +179,51 @@ fn default_host_binding_db_manager_add_device_test_max_devices_per_user() {
     let user_id = 100;
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    for i in 0..MAX_DEVICE_NUM_PER_USER {
-        let device_info = create_test_host_binding(BindingId((100 + i) as u64), &format!("device{}", i), user_id);
-        let _ = manager.add_device(&device_info, &sk_info);
+    // Fill the user scope up to the limit, then hit the binding-id collision while full:
+    // the collision check runs before eviction, so nothing may be evicted.
+    for i in 0..MAX_HOST_BINDING_NUM_PER_USER {
+        let host_binding = create_test_host_binding(BindingId((100 + i) as u32), &format!("device{}", i), user_id);
+        let _ = manager.add(&host_binding, &sk_info);
     }
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_HOST_BINDING_NUM_PER_USER);
 
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_DEVICE_NUM_PER_USER);
-
-    let new_device = create_test_host_binding(BindingId(999), "new_device", user_id);
-    let result = manager.add_device(&new_device, &sk_info);
-    assert!(result.is_ok());
-    assert_eq!(result.unwrap(), Some(BindingId(100))); // evicted the first device with binding_id 100
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_DEVICE_NUM_PER_USER);
+    let colliding_host_binding = create_test_host_binding(BindingId(100), "colliding_device", user_id);
+    let result = manager.add(&colliding_host_binding, &sk_info);
+    assert_eq!(result, Err(ErrorCode::BadParam));
+    // The rejected request must not evict: all pre-existing bindings are still present.
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_HOST_BINDING_NUM_PER_USER);
+    assert!(manager.get_by_binding_id(BindingId(100)).is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_evict_oldest_in_same_scope() {
+fn default_host_binding_db_manager_add_test_max_devices_per_user() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_evict_oldest_in_same_scope start");
+    log_i!("default_host_binding_db_manager_add_test_max_devices_per_user start");
+
+    mock_set_storage_io_success();
+
+    let mut manager = DefaultHostBindingDbManager::new();
+    let user_id = 100;
+    let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
+
+    for i in 0..MAX_HOST_BINDING_NUM_PER_USER {
+        let host_binding = create_test_host_binding(BindingId((100 + i) as u32), &format!("device{}", i), user_id);
+        let _ = manager.add(&host_binding, &sk_info);
+    }
+
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_HOST_BINDING_NUM_PER_USER);
+
+    let new_host_binding = create_test_host_binding(BindingId(999), "new_device", user_id);
+    let result = manager.add(&new_host_binding, &sk_info);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Some(BindingId(100))); // replaced the first device with binding_id 100
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), MAX_HOST_BINDING_NUM_PER_USER);
+}
+
+#[test]
+fn default_host_binding_db_manager_add_test_evict_oldest_in_same_scope() {
+    let _guard = ut_registry_guard!();
+    log_i!("default_host_binding_db_manager_add_test_evict_oldest_in_same_scope start");
 
     mock_set_storage_io_success();
 
@@ -207,24 +233,24 @@ fn default_host_binding_db_manager_add_device_test_evict_oldest_in_same_scope() 
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
     // Pre-fill the user scope up to the limit with the oldest device first.
-    let old_device = create_test_host_binding_with_profile(BindingId(100), "old_device", user_id, sub_profile_id, 1000);
-    let _ = manager.add_device(&old_device, &sk_info);
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, sub_profile_id)).len(), 1);
+    let old_host_binding = create_test_host_binding_with_profile(BindingId(100), "old_device", user_id, sub_profile_id, 1000);
+    let _ = manager.add(&old_host_binding, &sk_info);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, sub_profile_id)).len(), 1);
 
     // Adding a new device in the same scope should evict the oldest unused one (binding_id 100).
-    let new_device = create_test_host_binding_with_profile(BindingId(200), "new_device", user_id, sub_profile_id, 3000);
-    let result = manager.add_device(&new_device, &sk_info);
+    let new_host_binding = create_test_host_binding_with_profile(BindingId(200), "new_device", user_id, sub_profile_id, 3000);
+    let result = manager.add(&new_host_binding, &sk_info);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), Some(BindingId(100)));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, sub_profile_id)).len(), 1);
-    assert!(manager.get_device_by_binding_id(BindingId(200)).is_ok());
-    assert!(manager.get_device_by_binding_id(BindingId(100)).is_err());
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, sub_profile_id)).len(), 1);
+    assert!(manager.get_by_binding_id(BindingId(200)).is_ok());
+    assert!(manager.get_by_binding_id(BindingId(100)).is_err());
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_evict_from_other_scope_when_self_empty() {
+fn default_host_binding_db_manager_add_test_evict_from_other_scope_when_self_empty() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_evict_from_other_scope_when_self_empty start");
+    log_i!("default_host_binding_db_manager_add_test_evict_from_other_scope_when_self_empty start");
 
     mock_set_storage_io_success();
 
@@ -233,27 +259,27 @@ fn default_host_binding_db_manager_add_device_test_evict_from_other_scope_when_s
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
     // Device under (user_id=100, sub_profile_id=0), which is the oldest.
-    let existing_device = create_test_host_binding_with_profile(BindingId(100), "existing", user_id, 0, 1000);
-    let _ = manager.add_device(&existing_device, &sk_info);
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, 0)).len(), 1);
+    let existing_host_binding = create_test_host_binding_with_profile(BindingId(100), "existing", user_id, 0, 1000);
+    let _ = manager.add(&existing_host_binding, &sk_info);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), 1);
 
     // New device under the same user_id but a different sub_profile_id. The user_id scope is full
-    // (MAX_DEVICE_NUM_PER_USER=1) and the new (user_id, sub_profile_id) scope is empty, so the
+    // (MAX_HOST_BINDING_NUM_PER_USER=1) and the new (user_id, sub_profile_id) scope is empty, so the
     // oldest unused device from the other scope (binding_id 100) should be evicted.
-    let new_device = create_test_host_binding_with_profile(BindingId(200), "new_device", user_id, 1, 3000);
-    let result = manager.add_device(&new_device, &sk_info);
+    let new_host_binding = create_test_host_binding_with_profile(BindingId(200), "new_device", user_id, 1, 3000);
+    let result = manager.add(&new_host_binding, &sk_info);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), Some(BindingId(100)));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, 0)).len(), 0);
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, 1)).len(), 1);
-    assert!(manager.get_device_by_binding_id(BindingId(200)).is_ok());
-    assert!(manager.get_device_by_binding_id(BindingId(100)).is_err());
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 0)).len(), 0);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(user_id, 1)).len(), 1);
+    assert!(manager.get_by_binding_id(BindingId(200)).is_ok());
+    assert!(manager.get_by_binding_id(BindingId(100)).is_err());
 }
 
 #[test]
-fn default_host_binding_db_manager_add_device_test_write_db_fail() {
+fn default_host_binding_db_manager_add_test_write_db_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_add_device_test_write_db_fail start");
+    log_i!("default_host_binding_db_manager_add_test_write_db_fail start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning(|file_name, _| {
@@ -267,114 +293,114 @@ fn default_host_binding_db_manager_add_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let result = manager.add_device(&device_info, &sk_info);
+    let result = manager.add(&host_binding, &sk_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 0);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 0);
 }
 
 #[test]
-fn default_host_binding_db_manager_get_device_by_binding_id_test_success() {
+fn default_host_binding_db_manager_get_by_binding_id_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_get_device_by_binding_id_test_success start");
+    log_i!("default_host_binding_db_manager_get_by_binding_id_test_success start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
-    let result = manager.get_device_by_binding_id(BindingId(123));
+    let result = manager.get_by_binding_id(BindingId(123));
     assert!(result.is_ok());
-    let retrieved_device = result.unwrap();
-    assert_eq!(retrieved_device.binding_id, BindingId(123));
-    assert_eq!(retrieved_device.device_key.device_id, "device1");
+    let retrieved_host_binding = result.unwrap();
+    assert_eq!(retrieved_host_binding.binding_id, BindingId(123));
+    assert_eq!(retrieved_host_binding.device_key.device_id, "device1");
 }
 
 #[test]
-fn default_host_binding_db_manager_get_device_by_binding_id_test_not_found() {
+fn default_host_binding_db_manager_get_by_binding_id_test_not_found() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_get_device_by_binding_id_test_not_found start");
+    log_i!("default_host_binding_db_manager_get_by_binding_id_test_not_found start");
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.get_device_by_binding_id(BindingId(999));
+    let result = manager.get_by_binding_id(BindingId(999));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_get_device_by_device_key_test_success() {
+fn default_host_binding_db_manager_get_by_device_key_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_get_device_by_device_key_test_success start");
+    log_i!("default_host_binding_db_manager_get_by_device_key_test_success start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
     let device_key = DeviceKey { device_id: "device1".to_string(), device_id_type: 1, user_id: 100, sub_profile_id: 0 };
 
-    let result = manager.get_device_by_device_key(UserKey { user_id: 100, sub_profile_id: 0 }, &device_key);
+    let result = manager.get_by_device_key(UserKey { user_id: 100, sub_profile_id: 0 }, &device_key);
     assert!(result.is_ok());
-    let retrieved_device = result.unwrap();
-    assert_eq!(retrieved_device.binding_id, BindingId(123));
+    let retrieved_host_binding = result.unwrap();
+    assert_eq!(retrieved_host_binding.binding_id, BindingId(123));
 }
 
 #[test]
-fn default_host_binding_db_manager_get_device_by_device_key_test_not_found() {
+fn default_host_binding_db_manager_get_by_device_key_test_not_found() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_get_device_by_device_key_test_not_found start");
+    log_i!("default_host_binding_db_manager_get_by_device_key_test_not_found start");
 
     let manager = DefaultHostBindingDbManager::new();
 
     let device_key =
         DeviceKey { device_id: "device999".to_string(), device_id_type: 1, user_id: 100, sub_profile_id: 0 };
 
-    let result = manager.get_device_by_device_key(UserKey { user_id: 100, sub_profile_id: 0 }, &device_key);
+    let result = manager.get_by_device_key(UserKey { user_id: 100, sub_profile_id: 0 }, &device_key);
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_remove_device_test_success() {
+fn default_host_binding_db_manager_remove_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_remove_device_test_success start");
+    log_i!("default_host_binding_db_manager_remove_test_success start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    let _ = manager.add(&host_binding, &sk_info);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 
-    let result = manager.remove_device(BindingId(123));
+    let result = manager.remove(BindingId(123));
     assert!(result.is_ok());
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 0);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 0);
 }
 
 #[test]
-fn default_host_binding_db_manager_remove_device_test_not_found() {
+fn default_host_binding_db_manager_remove_test_not_found() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_remove_device_test_not_found start");
+    log_i!("default_host_binding_db_manager_remove_test_not_found start");
 
     let mut manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.remove_device(BindingId(999));
+    let result = manager.remove(BindingId(999));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_remove_device_test_write_db_fail() {
+fn default_host_binding_db_manager_remove_test_write_db_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_remove_device_test_write_db_fail start");
+    log_i!("default_host_binding_db_manager_remove_test_write_db_fail start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning(|_, _| Ok(()));
@@ -384,11 +410,11 @@ fn default_host_binding_db_manager_remove_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    let _ = manager.add(&host_binding, &sk_info);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 
     // Set up mock to fail on write
     let mut mock_storage_io_fail = MockStorageIo::new();
@@ -398,91 +424,91 @@ fn default_host_binding_db_manager_remove_device_test_write_db_fail() {
     mock_storage_io_fail.expect_exists().returning(|| Ok(true));
     StorageIoRegistry::set(Box::new(mock_storage_io_fail));
 
-    let result = manager.remove_device(BindingId(123));
+    let result = manager.remove(BindingId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
-    assert_eq!(manager.get_device_list(filter_by_user_and_profile(100, 0)).len(), 1);
+    assert_eq!(manager.get_list(filter_by_user_and_profile(100, 0)).len(), 1);
 }
 
 #[test]
-fn default_host_binding_db_manager_update_device_test_success() {
+fn default_host_binding_db_manager_update_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_update_device_test_success start");
+    log_i!("default_host_binding_db_manager_update_test_success start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
-    let mut updated_device = device_info.clone();
-    updated_device.last_used_time = 5000;
+    let mut updated_host_binding = host_binding.clone();
+    updated_host_binding.last_used_time = 5000;
 
-    let result = manager.update_device(&updated_device);
+    let result = manager.update(&updated_host_binding);
     assert!(result.is_ok());
-    let retrieved = manager.get_device_by_binding_id(BindingId(123)).unwrap();
+    let retrieved = manager.get_by_binding_id(BindingId(123)).unwrap();
     assert_eq!(retrieved.last_used_time, 5000);
 }
 
 #[test]
-fn default_host_binding_db_manager_update_device_test_binding_id_not_found() {
+fn default_host_binding_db_manager_update_test_binding_id_not_found() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_update_device_test_binding_id_not_found start");
+    log_i!("default_host_binding_db_manager_update_test_binding_id_not_found start");
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(999), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(999), "device1", 100);
 
-    let result = manager.update_device(&device_info);
+    let result = manager.update(&host_binding);
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_update_device_test_device_key_not_found() {
+fn default_host_binding_db_manager_update_test_device_key_not_found() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_update_device_test_device_key_not_found start");
+    log_i!("default_host_binding_db_manager_update_test_device_key_not_found start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
-    let mut different_device = device_info.clone();
-    different_device.device_key.device_id = "device999".to_string();
+    let mut different_host_binding = host_binding.clone();
+    different_host_binding.device_key.device_id = "device999".to_string();
 
-    let result = manager.update_device(&different_device);
+    let result = manager.update(&different_host_binding);
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_update_device_test_mismatch() {
+fn default_host_binding_db_manager_update_test_mismatch() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_update_device_test_mismatch start");
+    log_i!("default_host_binding_db_manager_update_test_mismatch start");
 
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info1 = create_test_host_binding(BindingId(123), "device1", 100);
-    let device_info2 = create_test_host_binding(BindingId(456), "device2", 200);
+    let host_binding1 = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding2 = create_test_host_binding(BindingId(456), "device2", 200);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info1, &sk_info);
-    let _ = manager.add_device(&device_info2, &sk_info);
+    let _ = manager.add(&host_binding1, &sk_info);
+    let _ = manager.add(&host_binding2, &sk_info);
 
-    let mut mismatched_device = device_info2.clone();
-    mismatched_device.binding_id = BindingId(123);
+    let mut mismatched_host_binding = host_binding2.clone();
+    mismatched_host_binding.binding_id = BindingId(123);
 
-    let result = manager.update_device(&mismatched_device);
+    let result = manager.update(&mismatched_host_binding);
     assert_eq!(result, Err(ErrorCode::BadParam));
 }
 
 #[test]
-fn default_host_binding_db_manager_update_device_test_write_db_fail() {
+fn default_host_binding_db_manager_update_test_write_db_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_update_device_test_write_db_fail start");
+    log_i!("default_host_binding_db_manager_update_test_write_db_fail start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning(|_, _| Ok(()));
@@ -492,10 +518,10 @@ fn default_host_binding_db_manager_update_device_test_write_db_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
     // Set up mock to fail on write
     let mut mock_storage_io_fail = MockStorageIo::new();
@@ -505,12 +531,12 @@ fn default_host_binding_db_manager_update_device_test_write_db_fail() {
     mock_storage_io_fail.expect_exists().returning(|| Ok(true));
     StorageIoRegistry::set(Box::new(mock_storage_io_fail));
 
-    let mut updated_device = device_info.clone();
-    updated_device.last_used_time = 5000;
+    let mut updated_host_binding = host_binding.clone();
+    updated_host_binding.last_used_time = 5000;
 
-    let result = manager.update_device(&updated_device);
+    let result = manager.update(&updated_host_binding);
     assert_eq!(result, Err(ErrorCode::GeneralError));
-    let retrieved = manager.get_device_by_binding_id(BindingId(123)).unwrap();
+    let retrieved = manager.get_by_binding_id(BindingId(123)).unwrap();
     assert_eq!(retrieved.last_used_time, 2000);
 }
 
@@ -551,9 +577,9 @@ fn default_host_binding_db_manager_generate_unique_binding_id_test_collision() {
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
     // First call returns 123 (collision with existing device), second call returns 200
@@ -587,9 +613,9 @@ fn default_host_binding_db_manager_generate_unique_binding_id_test_max_attempts(
     mock_set_storage_io_success();
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
     // Set up mock AFTER device is added, returns 123 (collision) repeatedly
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -604,18 +630,18 @@ fn default_host_binding_db_manager_generate_unique_binding_id_test_max_attempts(
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let device_info = create_test_host_binding(BindingId(123), "device1", 100);
+    let host_binding = create_test_host_binding(BindingId(123), "device1", 100);
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
-    let _ = manager.add_device(&device_info, &sk_info);
+    let _ = manager.add(&host_binding, &sk_info);
 
     let result = manager.generate_unique_binding_id();
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_success() {
+fn default_host_binding_db_manager_read_db_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_success start");
+    log_i!("default_host_binding_db_manager_read_db_test_success start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(CURRENT_VERSION);
@@ -631,7 +657,7 @@ fn default_host_binding_db_manager_read_device_db_test_success() {
     parcel.write_u64(1000);
     parcel.write_u64(2000);
     parcel.write_u16(PROTOCOL_ID_INVALID);
-    parcel.write_u16(SECURE_PROTOCOL_ID_INVALID);
+    parcel.write_u16(SecureProtocolId::Invalid as u16);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -640,10 +666,10 @@ fn default_host_binding_db_manager_read_device_db_test_success() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert!(result.is_ok());
-    assert!(manager.get_device_by_binding_id(BindingId(123)).is_ok());
-    let retrieved = manager.get_device_by_binding_id(BindingId(123)).unwrap();
+    assert!(manager.get_by_binding_id(BindingId(123)).is_ok());
+    let retrieved = manager.get_by_binding_id(BindingId(123)).unwrap();
     assert_eq!(retrieved.device_key.device_id, "device1");
     assert_eq!(retrieved.enrolled_protocol_id, PROTOCOL_ID_INVALID);
 }
@@ -670,14 +696,14 @@ fn default_host_binding_db_manager_test_roundtrip_preserves_protocol_id() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let mut device_info = create_test_host_binding(BindingId(123), "device1", 100);
-    device_info.enrolled_protocol_id = NON_DEFAULT_PROTOCOL_ID;
+    let mut host_binding = create_test_host_binding(BindingId(123), "device1", 100);
+    host_binding.enrolled_protocol_id = NON_DEFAULT_PROTOCOL_ID;
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
-    assert!(manager.add_device(&device_info, &sk_info).is_ok());
+    assert!(manager.add(&host_binding, &sk_info).is_ok());
 
     let mut restored = DefaultHostBindingDbManager::new();
-    assert!(restored.read_device_db().is_ok());
-    let retrieved = restored.get_device_by_binding_id(BindingId(123)).unwrap();
+    assert!(restored.read_db().is_ok());
+    let retrieved = restored.get_by_binding_id(BindingId(123)).unwrap();
     assert_eq!(retrieved.enrolled_protocol_id, NON_DEFAULT_PROTOCOL_ID);
 }
 
@@ -701,63 +727,63 @@ fn default_host_binding_db_manager_test_roundtrip_preserves_security_params() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let mut device_info = create_test_host_binding(BindingId(123), "device1", 100);
-    device_info.secure_protocol_id = 1;
+    let mut host_binding = create_test_host_binding(BindingId(123), "device1", 100);
+    host_binding.secure_protocol_id = 1;
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
-    assert!(manager.add_device(&device_info, &sk_info).is_ok());
+    assert!(manager.add(&host_binding, &sk_info).is_ok());
 
     let mut restored = DefaultHostBindingDbManager::new();
-    assert!(restored.read_device_db().is_ok());
-    let retrieved = restored.get_device_by_binding_id(BindingId(123)).unwrap();
+    assert!(restored.read_db().is_ok());
+    let retrieved = restored.get_by_binding_id(BindingId(123)).unwrap();
     assert_eq!(retrieved.secure_protocol_id, 1);
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_empty() {
+fn default_host_binding_db_manager_read_db_test_empty() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_empty start");
+    log_i!("default_host_binding_db_manager_read_db_test_empty start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(Vec::new()));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert!(result.is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_storage_error() {
+fn default_host_binding_db_manager_read_db_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_storage_error start");
+    log_i!("default_host_binding_db_manager_read_db_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Err(ErrorCode::GeneralError));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_version_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_version_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_version_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_version_fail start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(vec![1, 2, 3]));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_count_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_count_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_count_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_count_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -769,39 +795,18 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_count_fail() 
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_device_id_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_id_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_device_id_fail start");
-
-    let mut parcel = Parcel::new();
-    parcel.write_i32(0);
-    parcel.write_i32(1);
-
-    let serialized_data = parcel.as_slice().to_vec();
-
-    let mut mock_storage_io = MockStorageIo::new();
-    mock_storage_io.expect_read().returning(move || Ok(serialized_data.clone()));
-    StorageIoRegistry::set(Box::new(mock_storage_io));
-
-    let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
-}
-
-#[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_device_id_type_fail() {
-    let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_device_id_type_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_id_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
     parcel.write_i32(1);
-    parcel.write_string("device1");
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -810,20 +815,19 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_device_id_typ
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_user_id_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_id_type_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_user_id_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_id_type_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
     parcel.write_i32(1);
     parcel.write_string("device1");
-    parcel.write_i32(1);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -832,21 +836,20 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_user_id_fail(
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_binding_id_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_user_id_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_binding_id_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_user_id_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
     parcel.write_i32(1);
     parcel.write_string("device1");
     parcel.write_i32(1);
-    parcel.write_i32(100);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -855,14 +858,14 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_binding_id_fa
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_user_id_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_binding_id_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_user_info_user_id_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_binding_id_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -870,7 +873,6 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_use
     parcel.write_string("device1");
     parcel.write_i32(1);
     parcel.write_i32(100);
-    parcel.write_i32(123);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -879,14 +881,14 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_use
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_user_type_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_user_info_user_id_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_user_info_user_type_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_user_info_user_id_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -895,7 +897,6 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_use
     parcel.write_i32(1);
     parcel.write_i32(100);
     parcel.write_i32(123);
-    parcel.write_i32(100);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -904,14 +905,14 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_user_info_use
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_binding_time_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_user_info_user_type_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_binding_time_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_user_info_user_type_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -921,6 +922,31 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_binding_time_
     parcel.write_i32(100);
     parcel.write_i32(123);
     parcel.write_i32(100);
+
+    let serialized_data = parcel.as_slice().to_vec();
+
+    let mut mock_storage_io = MockStorageIo::new();
+    mock_storage_io.expect_read().returning(move || Ok(serialized_data.clone()));
+    StorageIoRegistry::set(Box::new(mock_storage_io));
+
+    let mut manager = DefaultHostBindingDbManager::new();
+    let result = manager.read_db();
+    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+}
+
+#[test]
+fn default_host_binding_db_manager_read_db_test_deserialize_added_time_fail() {
+    let _guard = ut_registry_guard!();
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_added_time_fail start");
+
+    let mut parcel = Parcel::new();
+    parcel.write_i32(0);
+    parcel.write_i32(1);
+    parcel.write_string("device1");
+    parcel.write_i32(1);
+    parcel.write_i32(100);
+    parcel.write_i32(123);
+    parcel.write_i32(100);
     parcel.write_i32(1);
 
     let serialized_data = parcel.as_slice().to_vec();
@@ -930,14 +956,14 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_binding_time_
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_db_test_deserialize_last_used_time_fail() {
+fn default_host_binding_db_manager_read_db_test_deserialize_last_used_time_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_db_test_deserialize_last_used_time_fail start");
+    log_i!("default_host_binding_db_manager_read_db_test_deserialize_last_used_time_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -957,14 +983,14 @@ fn default_host_binding_db_manager_read_device_db_test_deserialize_last_used_tim
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_db();
+    let result = manager.read_db();
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_success() {
+fn default_host_binding_db_manager_read_token_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_success start");
+    log_i!("default_host_binding_db_manager_read_token_test_success start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -978,7 +1004,7 @@ fn default_host_binding_db_manager_read_device_token_test_success() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result.is_ok());
     let token_info = result.unwrap();
     assert!(token_info.token == SecretBox::new([0u8; TOKEN_KEY_LEN]));
@@ -986,51 +1012,51 @@ fn default_host_binding_db_manager_read_device_token_test_success() {
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_empty() {
+fn default_host_binding_db_manager_read_token_test_empty() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_empty start");
+    log_i!("default_host_binding_db_manager_read_token_test_empty start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(Vec::new()));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::TokenNotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_storage_error() {
+fn default_host_binding_db_manager_read_token_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_storage_error start");
+    log_i!("default_host_binding_db_manager_read_token_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Err(ErrorCode::NotFound));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_miss_version() {
+fn default_host_binding_db_manager_read_token_test_miss_version() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_miss_version start");
+    log_i!("default_host_binding_db_manager_read_token_test_miss_version start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(vec![1, 2, 3]));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_version_too_high() {
+fn default_host_binding_db_manager_read_token_test_version_too_high() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_version_too_high start");
+    log_i!("default_host_binding_db_manager_read_token_test_version_too_high start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(999);
@@ -1042,14 +1068,14 @@ fn default_host_binding_db_manager_read_device_token_test_version_too_high() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_miss_token_len() {
+fn default_host_binding_db_manager_read_token_test_miss_token_len() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_miss_token_len start");
+    log_i!("default_host_binding_db_manager_read_token_test_miss_token_len start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1061,14 +1087,14 @@ fn default_host_binding_db_manager_read_device_token_test_miss_token_len() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_miss_token() {
+fn default_host_binding_db_manager_read_token_test_miss_token() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_miss_token start");
+    log_i!("default_host_binding_db_manager_read_token_test_miss_token start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1081,14 +1107,14 @@ fn default_host_binding_db_manager_read_device_token_test_miss_token() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_miss_atl() {
+fn default_host_binding_db_manager_read_token_test_miss_atl() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_miss_atl start");
+    log_i!("default_host_binding_db_manager_read_token_test_miss_atl start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1102,14 +1128,14 @@ fn default_host_binding_db_manager_read_device_token_test_miss_atl() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_token_test_atl_try_from_fail() {
+fn default_host_binding_db_manager_read_token_test_atl_try_from_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_token_test_atl_try_from_fail start");
+    log_i!("default_host_binding_db_manager_read_token_test_atl_try_from_fail start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1123,28 +1149,28 @@ fn default_host_binding_db_manager_read_device_token_test_atl_try_from_fail() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_token(BindingId(123));
+    let result = manager.read_token(BindingId(123));
     assert!(result == Err(ErrorCode::BadParam));
 }
 
 #[test]
-fn default_host_binding_db_manager_write_device_token_test_success() {
+fn default_host_binding_db_manager_write_token_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_write_device_token_test_success start");
+    log_i!("default_host_binding_db_manager_write_token_test_success start");
 
     mock_set_storage_io_success();
 
     let manager = DefaultHostBindingDbManager::new();
     let token_info = create_test_token_info();
 
-    let result = manager.write_device_token(BindingId(123), &token_info);
+    let result = manager.write_token(BindingId(123), &token_info);
     assert!(result.is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_write_device_token_test_storage_error() {
+fn default_host_binding_db_manager_write_token_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_write_device_token_test_storage_error start");
+    log_i!("default_host_binding_db_manager_write_token_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning(|_, _| Err(ErrorCode::GeneralError));
@@ -1153,27 +1179,27 @@ fn default_host_binding_db_manager_write_device_token_test_storage_error() {
     let manager = DefaultHostBindingDbManager::new();
     let token_info = create_test_token_info();
 
-    let result = manager.write_device_token(BindingId(123), &token_info);
+    let result = manager.write_token(BindingId(123), &token_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_delete_device_token_test_success() {
+fn default_host_binding_db_manager_delete_token_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_delete_device_token_test_success start");
+    log_i!("default_host_binding_db_manager_delete_token_test_success start");
 
     mock_set_storage_io_success();
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.delete_device_token(BindingId(123));
+    let result = manager.delete_token(BindingId(123));
     assert!(result.is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_delete_device_token_test_storage_error() {
+fn default_host_binding_db_manager_delete_token_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_delete_device_token_test_storage_error start");
+    log_i!("default_host_binding_db_manager_delete_token_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_delete().returning(|| Err(ErrorCode::NotFound));
@@ -1181,28 +1207,28 @@ fn default_host_binding_db_manager_delete_device_token_test_storage_error() {
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.delete_device_token(BindingId(123));
+    let result = manager.delete_token(BindingId(123));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_is_device_token_valid_test_exists() {
+fn default_host_binding_db_manager_is_token_valid_test_exists() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_is_device_token_valid_test_exists start");
+    log_i!("default_host_binding_db_manager_is_token_valid_test_exists start");
 
     mock_set_storage_io_success();
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.is_device_token_valid(BindingId(123));
+    let result = manager.is_token_valid(BindingId(123));
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), true);
 }
 
 #[test]
-fn default_host_binding_db_manager_is_device_token_valid_test_not_exists() {
+fn default_host_binding_db_manager_is_token_valid_test_not_exists() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_is_device_token_valid_test_not_exists start");
+    log_i!("default_host_binding_db_manager_is_token_valid_test_not_exists start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_exists().returning(|| Ok(false));
@@ -1210,15 +1236,15 @@ fn default_host_binding_db_manager_is_device_token_valid_test_not_exists() {
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.is_device_token_valid(BindingId(123));
+    let result = manager.is_token_valid(BindingId(123));
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), false);
 }
 
 #[test]
-fn default_host_binding_db_manager_is_device_token_valid_test_storage_error() {
+fn default_host_binding_db_manager_is_token_valid_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_is_device_token_valid_test_storage_error start");
+    log_i!("default_host_binding_db_manager_is_token_valid_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_exists().returning(|| Err(ErrorCode::GeneralError));
@@ -1226,14 +1252,14 @@ fn default_host_binding_db_manager_is_device_token_valid_test_storage_error() {
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.is_device_token_valid(BindingId(123));
+    let result = manager.is_token_valid(BindingId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_success() {
+fn default_host_binding_db_manager_read_sk_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_success start");
+    log_i!("default_host_binding_db_manager_read_sk_test_success start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1249,7 +1275,7 @@ fn default_host_binding_db_manager_read_device_sk_test_success() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result.is_ok());
     let sk_info = result.unwrap();
     assert!(sk_info.sk == SecretBox::new([0u8; SHARE_KEY_LEN]));
@@ -1259,9 +1285,9 @@ fn default_host_binding_db_manager_read_device_sk_test_success() {
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_deserialize_miss_algorithms() {
+fn default_host_binding_db_manager_read_sk_test_deserialize_miss_algorithms() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_deserialize_miss_algorithms start");
+    log_i!("default_host_binding_db_manager_read_sk_test_deserialize_miss_algorithms start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1277,56 +1303,56 @@ fn default_host_binding_db_manager_read_device_sk_test_deserialize_miss_algorith
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result.is_err());
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_empty() {
+fn default_host_binding_db_manager_read_sk_test_empty() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_empty start");
+    log_i!("default_host_binding_db_manager_read_sk_test_empty start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(Vec::new()));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_storage_error() {
+fn default_host_binding_db_manager_read_sk_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_storage_error start");
+    log_i!("default_host_binding_db_manager_read_sk_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Err(ErrorCode::NotFound));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_miss_version() {
+fn default_host_binding_db_manager_read_sk_test_miss_version() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_miss_version start");
+    log_i!("default_host_binding_db_manager_read_sk_test_miss_version start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_read().returning(|| Ok(vec![1, 2, 3]));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_sk_len() {
+fn default_host_binding_db_manager_read_sk_test_sk_len() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_sk_len start");
+    log_i!("default_host_binding_db_manager_read_sk_test_sk_len start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1338,14 +1364,14 @@ fn default_host_binding_db_manager_read_device_sk_test_sk_len() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_read_device_sk_test_miss_sk() {
+fn default_host_binding_db_manager_read_sk_test_miss_sk() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_read_device_sk_test_miss_sk start");
+    log_i!("default_host_binding_db_manager_read_sk_test_miss_sk start");
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
@@ -1358,28 +1384,28 @@ fn default_host_binding_db_manager_read_device_sk_test_miss_sk() {
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let manager = DefaultHostBindingDbManager::new();
-    let result = manager.read_device_sk(BindingId(123));
+    let result = manager.read_sk(BindingId(123));
     assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
-fn default_host_binding_db_manager_write_device_sk_test_success() {
+fn default_host_binding_db_manager_write_sk_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_write_device_sk_test_success start");
+    log_i!("default_host_binding_db_manager_write_sk_test_success start");
 
     mock_set_storage_io_success();
 
     let manager = DefaultHostBindingDbManager::new();
     let sk_info = create_test_sk_info(vec![1, 2, 3]);
 
-    let result = manager.write_device_sk(BindingId(123), &sk_info);
+    let result = manager.write_sk(BindingId(123), &sk_info);
     assert!(result.is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_write_device_sk_test_storage_error() {
+fn default_host_binding_db_manager_write_sk_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_write_device_sk_test_storage_error start");
+    log_i!("default_host_binding_db_manager_write_sk_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning(|_, _| Err(ErrorCode::GeneralError));
@@ -1388,27 +1414,27 @@ fn default_host_binding_db_manager_write_device_sk_test_storage_error() {
     let manager = DefaultHostBindingDbManager::new();
     let sk_info = create_test_sk_info(vec![1, 2, 3]);
 
-    let result = manager.write_device_sk(BindingId(123), &sk_info);
+    let result = manager.write_sk(BindingId(123), &sk_info);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
 #[test]
-fn default_host_binding_db_manager_delete_device_sk_test_success() {
+fn default_host_binding_db_manager_delete_sk_test_success() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_delete_device_sk_test_success start");
+    log_i!("default_host_binding_db_manager_delete_sk_test_success start");
 
     mock_set_storage_io_success();
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.delete_device_sk(BindingId(123));
+    let result = manager.delete_sk(BindingId(123));
     assert!(result.is_ok());
 }
 
 #[test]
-fn default_host_binding_db_manager_delete_device_sk_test_storage_error() {
+fn default_host_binding_db_manager_delete_sk_test_storage_error() {
     let _guard = ut_registry_guard!();
-    log_i!("default_host_binding_db_manager_delete_device_sk_test_storage_error start");
+    log_i!("default_host_binding_db_manager_delete_sk_test_storage_error start");
 
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_delete().returning(|| Err(ErrorCode::NotFound));
@@ -1416,7 +1442,7 @@ fn default_host_binding_db_manager_delete_device_sk_test_storage_error() {
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let result = manager.delete_device_sk(BindingId(123));
+    let result = manager.delete_sk(BindingId(123));
     assert_eq!(result, Err(ErrorCode::NotFound));
 }
 

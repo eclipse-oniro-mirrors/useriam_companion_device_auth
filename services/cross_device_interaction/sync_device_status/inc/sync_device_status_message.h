@@ -49,12 +49,12 @@ struct SyncDeviceStatusReply {
     // unbound discovery round no proof exists and it degenerates to the full announcement.
     std::vector<ProtocolId> companionProofProtocolIdList;
     std::vector<Capability> companionCapabilityList;
-    std::vector<BusinessId> businessIdList;
+    std::vector<BusinessId> companionSupportedBusinessIds;
     SecureProtocolId secureProtocolId;
     DeviceKey companionDeviceKey {};
     std::string deviceUserName;
     std::string deviceName;
-    std::vector<uint8_t> companionCheckResponse;
+    std::vector<uint8_t> secMessage;
     std::string deviceSubProfileName;
     std::optional<Atl> maxAuthTrustLevel;
     std::optional<UserKey> companionUserKey;

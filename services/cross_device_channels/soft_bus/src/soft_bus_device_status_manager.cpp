@@ -144,37 +144,37 @@ public:
     void OnDeviceOnline([[maybe_unused]] const DmDeviceBasicInfo &deviceBasicInfo) override
     {
         IAM_LOGI("receive device online event");
-        RefreshDeviceStatus();
+        RefreshPhysicalDeviceStatus();
     }
 
     void OnDeviceOffline(const DmDeviceBasicInfo &deviceBasicInfo) override
     {
         (void)deviceBasicInfo;
         IAM_LOGI("receive device offline event");
-        RefreshDeviceStatus();
+        RefreshPhysicalDeviceStatus();
     }
 
     void OnDeviceChanged(const DmDeviceBasicInfo &deviceBasicInfo) override
     {
         (void)deviceBasicInfo;
         IAM_LOGI("receive device changed event");
-        RefreshDeviceStatus();
+        RefreshPhysicalDeviceStatus();
     }
 
     void OnDeviceReady(const DmDeviceBasicInfo &deviceBasicInfo) override
     {
         (void)deviceBasicInfo;
         IAM_LOGI("receive device ready event");
-        RefreshDeviceStatus();
+        RefreshPhysicalDeviceStatus();
     }
 
 private:
-    void RefreshDeviceStatus()
+    void RefreshPhysicalDeviceStatus()
     {
         TaskRunnerManager::GetInstance().PostTaskOnResident([weak_manager = manager_]() {
             auto manager = weak_manager.lock();
             ENSURE_OR_RETURN(manager != nullptr);
-            manager->RefreshDeviceStatus();
+            manager->RefreshPhysicalDeviceStatus();
         });
     }
 
@@ -201,22 +201,19 @@ bool SoftBusDeviceStatusManager::Start()
 
     constexpr const char *DEVICE_MANAGER_SA_NAME = "DeviceManagerService";
 
+    // SaStatusStub already invokes these callbacks on the resident thread; no nested post needed.
     std::weak_ptr<SoftBusDeviceStatusManager> weakSelf = weak_from_this();
     saStatusListener_ = SaStatusListener::Create(
         DEVICE_MANAGER_SA_NAME, DISTRIBUTED_HARDWARE_DEVICEMANAGER_SA_ID,
         [weakSelf]() {
-            TaskRunnerManager::GetInstance().PostTaskOnResident([weakSelf]() {
-                auto manager = weakSelf.lock();
-                ENSURE_OR_RETURN(manager != nullptr);
-                manager->HandleDeviceManagerServiceReady();
-            });
+            auto manager = weakSelf.lock();
+            ENSURE_OR_RETURN(manager != nullptr);
+            manager->HandleDeviceManagerServiceReady();
         },
         [weakSelf]() {
-            TaskRunnerManager::GetInstance().PostTaskOnResident([weakSelf]() {
-                auto manager = weakSelf.lock();
-                ENSURE_OR_RETURN(manager != nullptr);
-                manager->HandleDeviceManagerServiceUnavailable();
-            });
+            auto manager = weakSelf.lock();
+            ENSURE_OR_RETURN(manager != nullptr);
+            manager->HandleDeviceManagerServiceUnavailable();
         });
     ENSURE_OR_RETURN_VAL(saStatusListener_ != nullptr, false);
 
@@ -271,7 +268,7 @@ void SoftBusDeviceStatusManager::UnInitDeviceManager()
     IAM_LOGI("DeviceManager uninitialized");
 }
 
-void SoftBusDeviceStatusManager::RefreshDeviceStatus()
+void SoftBusDeviceStatusManager::RefreshPhysicalDeviceStatus()
 {
     IAM_LOGI("refresh device status begin");
     std::map<std::string, std::string> osVersionMap;
@@ -279,10 +276,14 @@ void SoftBusDeviceStatusManager::RefreshDeviceStatus()
         IAM_LOGE("QueryNodeOsInfo failed, skip refresh");
         return;
     }
-    std::vector<DmDeviceInfo> deviceList = QueryTrustedDevices(osVersionMap);
+    std::optional<std::vector<DmDeviceInfo>> trustedDevices = QueryTrustedDevices(osVersionMap);
+    if (!trustedDevices.has_value()) {
+        IAM_LOGE("QueryTrustedDevices failed, skip refresh");
+        return;
+    }
 
     std::vector<PhysicalDeviceStatus> statuses;
-    if (!ConvertToPhysicalDevices(deviceList, osVersionMap, statuses)) {
+    if (!ConvertToPhysicalDevices(trustedDevices.value(), osVersionMap, statuses)) {
         IAM_LOGE("ConvertToPhysicalDevices failed");
         return;
     }
@@ -297,13 +298,13 @@ void SoftBusDeviceStatusManager::RefreshDeviceStatus()
     IAM_LOGI("refresh device status success");
 }
 
-std::vector<DmDeviceInfo> SoftBusDeviceStatusManager::QueryTrustedDevices(
+std::optional<std::vector<DmDeviceInfo>> SoftBusDeviceStatusManager::QueryTrustedDevices(
     const std::map<std::string, std::string> &osVersionMap)
 {
     std::vector<DmDeviceInfo> deviceList;
     if (!GetDeviceManagerAdapter().QueryTrustedDevices(deviceList)) {
         IAM_LOGE("QueryTrustedDevices failed");
-        return {};
+        return std::nullopt;
     }
 
     IAM_LOGI("trusted devices num: %{public}zu", deviceList.size());
@@ -402,16 +403,8 @@ void SoftBusDeviceStatusManager::NotifyDeviceStatusChange()
         return;
     }
 
-    std::map<int32_t, OnPhysicalDeviceStatusChange> subscribers = physicalDeviceStatusSubscribers_;
     std::vector<PhysicalDeviceStatus> notifyStatuses = physicalDeviceStatus_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident(
-        [subscribers, notifyStatuses = std::move(notifyStatuses)]() mutable {
-            for (const auto &pair : subscribers) {
-                if (pair.second != nullptr) {
-                    pair.second(notifyStatuses);
-                }
-            }
-        });
+    NotifySubscribersOnResident(physicalDeviceStatusSubscribers_, std::move(notifyStatuses));
 }
 
 void SoftBusDeviceStatusManager::NotifyAuthMaintainActiveChange()
@@ -420,15 +413,8 @@ void SoftBusDeviceStatusManager::NotifyAuthMaintainActiveChange()
         return;
     }
 
-    std::map<int32_t, OnAuthMaintainActiveChange> subscribers = authMaintainActiveSubscribers_;
     bool isActive = isLocalAuthMaintainActive_;
-    TaskRunnerManager::GetInstance().PostTaskOnResident([subscribers, isActive]() mutable {
-        for (const auto &pair : subscribers) {
-            if (pair.second != nullptr) {
-                pair.second(isActive);
-            }
-        }
-    });
+    NotifySubscribersOnResident(authMaintainActiveSubscribers_, isActive);
 }
 
 std::unique_ptr<Subscription> SoftBusDeviceStatusManager::SubscribePhysicalDeviceStatus(
@@ -540,7 +526,7 @@ void SoftBusDeviceStatusManager::HandleDeviceManagerServiceReady()
         return;
     }
 
-    RefreshDeviceStatus();
+    RefreshPhysicalDeviceStatus();
 }
 
 void SoftBusDeviceStatusManager::HandleDeviceManagerServiceUnavailable()

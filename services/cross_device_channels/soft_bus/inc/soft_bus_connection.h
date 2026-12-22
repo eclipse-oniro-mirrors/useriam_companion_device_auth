@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef SOFT_BUS_CONNECTION_H
-#define SOFT_BUS_CONNECTION_H
+#ifndef COMPANION_DEVICE_AUTH_SOFT_BUS_CONNECTION_H
+#define COMPANION_DEVICE_AUTH_SOFT_BUS_CONNECTION_H
 
 #include <cstdint>
 #include <memory>
@@ -22,13 +22,13 @@ namespace CompanionDeviceAuth {
 
 class SoftBusConnectionManager;
 
-class SoftbusConnection : public NoCopyable {
+class SoftBusConnection : public NoCopyable {
 public:
-    SoftbusConnection(int32_t socketId, const std::string &connectionName, const PhysicalDeviceKey &physicalDeviceKey,
+    SoftBusConnection(int32_t socketId, const std::string &connectionName, const PhysicalDeviceKey &physicalDeviceKey,
         const std::string &networkId, ConnectionMode connectionMode, std::weak_ptr<SoftBusConnectionManager> manager);
-    SoftbusConnection(int32_t socketId, const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId,
+    SoftBusConnection(int32_t socketId, const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId,
         std::weak_ptr<SoftBusConnectionManager> manager);
-    ~SoftbusConnection();
+    ~SoftBusConnection();
 
     int32_t GetSocketId() const
     {
@@ -61,7 +61,7 @@ public:
         return acceptTimeMs_;
     }
 
-    void SetCloseReason(const std::string &reason);
+    void SetReason(const ConnReason &reason);
     void SetConnectionName(const std::string &connectionName);
     void HandleOutboundConnected();
     void HandleInboundConnected(const std::string &connectionName);
@@ -82,7 +82,7 @@ private:
     bool isInbound_;
     bool isShutdownByPeer_;
     uint64_t acceptTimeMs_ { 0 };
-    std::string closeReason_;
+    ConnReason reason_;
     std::weak_ptr<SoftBusConnectionManager> manager_;
 };
 
@@ -90,4 +90,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFT_BUS_CONNECTION_H
+#endif // COMPANION_DEVICE_AUTH_SOFT_BUS_CONNECTION_H

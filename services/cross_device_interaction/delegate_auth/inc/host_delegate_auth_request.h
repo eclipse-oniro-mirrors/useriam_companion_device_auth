@@ -38,7 +38,7 @@ public:
     ~HostDelegateAuthRequest() override = default;
 
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 protected:
     bool OnStart(ErrorGuard &errorGuard) override;
@@ -50,18 +50,18 @@ protected:
 private:
     void HandleDeviceSelectResult(const std::vector<DeviceKey> &selectedDevices);
     bool InitDelegateResultSubscription();
-    void HostBeginDelegateAuth();
+    void SendStartDelegateAuth();
     std::optional<StartDelegateAuthRequest> BuildStartDelegateAuthRequest(const HostBeginDelegateAuthOutput &output);
     void HandleStartDelegateAuthReply(const Attributes &message);
-    ResultCode SecurityAgentEndDelegateAuth(const std::vector<uint8_t> &delegateAuthResult,
+    ResultCode CallHostEndDelegateAuth(const std::vector<uint8_t> &sendDelegateAuthResultRequestSecMessage,
         HostEndDelegateAuthOutput &output);
-    ResultCode HandleSendDelegateAuthResult(const Attributes &request, std::vector<uint8_t> &outFwkMsg);
+    ResultCode HandleSendDelegateAuthResult(const Attributes &request, std::vector<uint8_t> &outFwkResultMessage);
     void HandleSendDelegateAuthResultMessage(const Attributes &request, OnMessageReply &onMessageReply);
-    void CompleteWithSuccess(const std::vector<uint8_t> &fwkMsg);
-    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkMsg);
+    void CompleteWithSuccess(const std::vector<uint8_t> &fwkResultMessage);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
     std::optional<uint32_t> GetRemoteTokenId(const DeviceKey &deviceKey);
 
-    std::vector<uint8_t> fwkMsg_;
+    std::vector<uint8_t> fwkMessage_;
     UserKey hostUserKey_;
     FwkResultCallback requestCallback_;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::DEFAULT;

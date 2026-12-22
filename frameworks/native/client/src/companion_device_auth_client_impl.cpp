@@ -25,6 +25,7 @@
 #include "iam_para2str.h"
 
 #include "cda_scope_guard.h"
+#include "ipc_client_conversion.h"
 
 #define LOG_TAG "CDA_SDK"
 #define LOG_FILE_ID LOG_FILE_CDA_CLIENT_IMPL
@@ -32,6 +33,60 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
+
+namespace {
+// Shared bookkeeping for the three status-subscription registries (template status, continuous
+// auth status, available device status). The groups differ in stub type, wire format and log
+// wording only; these helpers own the identical lock-and-registry steps so they cannot drift
+// apart. IPC calls, return-code semantics and per-group logging stay with the callers.
+template <typename Stub>
+void TrackStatusCallback(std::recursive_mutex &mutex, std::vector<sptr<Stub>> &entries, const sptr<Stub> &wrapper)
+{
+    std::lock_guard<std::recursive_mutex> guard(mutex);
+    entries.push_back(wrapper);
+}
+
+template <typename Stub, typename UserCallback>
+sptr<Stub> FindStatusCallback(std::recursive_mutex &mutex, const std::vector<sptr<Stub>> &entries,
+    const std::shared_ptr<UserCallback> &callback)
+{
+    std::lock_guard<std::recursive_mutex> guard(mutex);
+    auto it = std::find_if(entries.begin(), entries.end(),
+        [&callback](const auto &item) { return item && item->GetCallback() == callback; });
+    if (it == entries.end()) {
+        return nullptr;
+    }
+    return *it;
+}
+
+template <typename Stub>
+void UntrackStatusCallback(std::recursive_mutex &mutex, std::vector<sptr<Stub>> &entries, const sptr<Stub> &ipcCallback)
+{
+    std::lock_guard<std::recursive_mutex> guard(mutex);
+    auto it =
+        std::find_if(entries.begin(), entries.end(), [&ipcCallback](const auto &item) { return item == ipcCallback; });
+    if (it != entries.end()) {
+        entries.erase(it);
+    }
+}
+
+// Re-runs retry(entry) for every tracked wrapper. Entries stay registered whatever the result,
+// so that Unsubscribe can still find them and the next SA status event retries the failed ones.
+template <typename Stub, typename RetryFn>
+void ResubscribeStatusCallbacks(std::recursive_mutex &mutex, const std::vector<sptr<Stub>> &entries, RetryFn retry)
+{
+    std::vector<sptr<Stub>> callbacksCopy;
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex);
+        callbacksCopy = entries;
+    }
+
+    for (const auto &callback : callbacksCopy) {
+        ENSURE_OR_CONTINUE(callback != nullptr);
+        retry(callback);
+    }
+}
+} // namespace
 
 CompanionDeviceAuthClientImpl::CompanionDeviceAuthClientImpl()
 {
@@ -49,6 +104,7 @@ int32_t CompanionDeviceAuthClientImpl::RegisterDeviceSelectCallback(
     const std::shared_ptr<IDeviceSelectCallback> &callback)
 {
     IAM_LOGI("start");
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
     if (!callback) {
         IAM_LOGE("callback is nullptr");
         return GENERAL_ERROR;
@@ -87,6 +143,7 @@ int32_t CompanionDeviceAuthClientImpl::RegisterDeviceSelectCallback(
 int32_t CompanionDeviceAuthClientImpl::UnregisterDeviceSelectCallback()
 {
     IAM_LOGI("start");
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
     auto proxy = GetProxy();
     if (!proxy) {
         IAM_LOGE("proxy is nullptr");
@@ -136,26 +193,6 @@ int32_t CompanionDeviceAuthClientImpl::UpdateTemplateEnabledBusinessIds(uint64_t
     return ret;
 }
 
-void CompanionDeviceAuthClientImpl::PrintIpcTemplateStatus(const IpcTemplateStatus &ipcTemplateStatus)
-{
-    IAM_LOGI("templateId:%{public}s, confirmed:%{public}d, valid:%{public}d, localUserId:%{public}d, "
-             "addedTime:%{public}" PRId64 ", enabledBusinessIds:%{public}s, "
-             "key(idType:%{public}d, id:%{public}s, userId:%{public}d), "
-             "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, online:%{public}d, "
-             "supportedBusinessIds:%{public}s, atl(valid:%{public}d, value:%{public}d)",
-        GET_MASKED_NUM_CSTR(ipcTemplateStatus.templateId), ipcTemplateStatus.isConfirmed, ipcTemplateStatus.isValid,
-        ipcTemplateStatus.localUserId, ipcTemplateStatus.addedTime,
-        GetVectorString(ipcTemplateStatus.enabledBusinessIds).c_str(),
-        ipcTemplateStatus.deviceStatus.deviceKey.deviceIdType,
-        GetMaskedString(ipcTemplateStatus.deviceStatus.deviceKey.deviceId).c_str(),
-        ipcTemplateStatus.deviceStatus.deviceKey.deviceUserId,
-        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceUserName),
-        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceModelInfo),
-        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceName), ipcTemplateStatus.deviceStatus.isOnline,
-        GetVectorString(ipcTemplateStatus.deviceStatus.supportedBusinessIds).c_str(),
-        ipcTemplateStatus.hasAuthTrustLevel, ipcTemplateStatus.authTrustLevel);
-}
-
 int32_t CompanionDeviceAuthClientImpl::GetTemplateStatus(int32_t userId,
     std::vector<ClientTemplateStatus> &templateStatusList)
 {
@@ -183,34 +220,7 @@ int32_t CompanionDeviceAuthClientImpl::GetTemplateStatus(int32_t userId,
     for (const auto &ipcTemplateStatus : ipcTemplateStatusList) {
         PrintIpcTemplateStatus(ipcTemplateStatus);
 
-        ClientDeviceKey clientDeviceKey {};
-        clientDeviceKey.deviceIdType = ipcTemplateStatus.deviceStatus.deviceKey.deviceIdType;
-        clientDeviceKey.deviceId = ipcTemplateStatus.deviceStatus.deviceKey.deviceId;
-        clientDeviceKey.deviceUserId = ipcTemplateStatus.deviceStatus.deviceKey.deviceUserId;
-        clientDeviceKey.deviceSubProfileId = ipcTemplateStatus.deviceStatus.deviceKey.deviceSubProfileId;
-
-        ClientDeviceStatus clientDeviceStatus {};
-        clientDeviceStatus.deviceKey = clientDeviceKey;
-        clientDeviceStatus.deviceUserName = ipcTemplateStatus.deviceStatus.deviceUserName;
-        clientDeviceStatus.deviceModelInfo = ipcTemplateStatus.deviceStatus.deviceModelInfo;
-        clientDeviceStatus.deviceName = ipcTemplateStatus.deviceStatus.deviceName;
-        clientDeviceStatus.isOnline = ipcTemplateStatus.deviceStatus.isOnline;
-        clientDeviceStatus.supportedBusinessIds = ipcTemplateStatus.deviceStatus.supportedBusinessIds;
-        clientDeviceStatus.deviceSubProfileName = ipcTemplateStatus.deviceStatus.deviceSubProfileName;
-        clientDeviceStatus.maxAuthTrustLevel = ipcTemplateStatus.deviceStatus.maxAuthTrustLevel;
-
-        ClientTemplateStatus clientTemplateStatus {};
-        clientTemplateStatus.templateId = ipcTemplateStatus.templateId;
-        clientTemplateStatus.isConfirmed = ipcTemplateStatus.isConfirmed;
-        clientTemplateStatus.isValid = ipcTemplateStatus.isValid;
-        clientTemplateStatus.localUserId = ipcTemplateStatus.localUserId;
-        clientTemplateStatus.addedTime = ipcTemplateStatus.addedTime;
-        clientTemplateStatus.enabledBusinessIds = ipcTemplateStatus.enabledBusinessIds;
-        clientTemplateStatus.deviceStatus = clientDeviceStatus;
-        clientTemplateStatus.authTrustLevel = ipcTemplateStatus.hasAuthTrustLevel
-            ? std::optional<int32_t>(ipcTemplateStatus.authTrustLevel)
-            : std::nullopt;
-        templateStatusList.push_back(clientTemplateStatus);
+        templateStatusList.push_back(ToClientTemplateStatus(ipcTemplateStatus));
     }
 
     return ret;
@@ -231,7 +241,7 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeTemplateStatusChangeInner(
     }
 
     int32_t ret = GENERAL_ERROR;
-    int32_t ipcRet = proxy->SubscribeTemplateStatusChange(callback->GetUserId(), callback, ret);
+    int32_t ipcRet = proxy->SubscribeTemplateStatusChange(callback->GetLocalUserId(), callback, ret);
     if (ipcRet != SUCCESS) {
         IAM_LOGE("ipc call return fail, ret:%{public}d", ipcRet);
         return GENERAL_ERROR;
@@ -257,10 +267,7 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeTemplateStatusChange(int32_t use
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        templateStatusCallbacks_.push_back(wrapper);
-    }
+    TrackStatusCallback(mutex_, templateStatusCallbacks_, wrapper);
     return ret;
 }
 
@@ -278,16 +285,10 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeTemplateStatusChange(
         return GENERAL_ERROR;
     }
 
-    sptr<IpcTemplateStatusCallbackService> ipcCallback(nullptr);
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(templateStatusCallbacks_.begin(), templateStatusCallbacks_.end(),
-            [&callback](const auto &item) { return item && item->GetCallback() == callback; });
-        if (it == templateStatusCallbacks_.end()) {
-            IAM_LOGE("callback not found");
-            return GENERAL_ERROR;
-        }
-        ipcCallback = *it;
+    auto ipcCallback = FindStatusCallback(mutex_, templateStatusCallbacks_, callback);
+    if (ipcCallback == nullptr) {
+        IAM_LOGE("callback not found");
+        return GENERAL_ERROR;
     }
 
     int32_t ret = GENERAL_ERROR;
@@ -302,14 +303,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeTemplateStatusChange(
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(templateStatusCallbacks_.begin(), templateStatusCallbacks_.end(),
-            [&ipcCallback](const auto &item) { return item == ipcCallback; });
-        if (it != templateStatusCallbacks_.end()) {
-            templateStatusCallbacks_.erase(it);
-        }
-    }
+    UntrackStatusCallback(mutex_, templateStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -328,7 +322,7 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeAvailableDeviceStatusInner(
     }
 
     int32_t ret = GENERAL_ERROR;
-    int32_t ipcRet = proxy->SubscribeAvailableDeviceStatus(callback->GetUserId(), callback, ret);
+    int32_t ipcRet = proxy->SubscribeAvailableDeviceStatus(callback->GetLocalUserId(), callback, ret);
     if (ipcRet != SUCCESS) {
         IAM_LOGE("ipc call return fail, ret:%{public}d", ipcRet);
         return GENERAL_ERROR;
@@ -354,10 +348,7 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeAvailableDeviceStatus(int32_t us
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        availableDeviceStatusCallbacks_.push_back(wrapper);
-    }
+    TrackStatusCallback(mutex_, availableDeviceStatusCallbacks_, wrapper);
     return ret;
 }
 
@@ -375,16 +366,10 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeAvailableDeviceStatus(
         return GENERAL_ERROR;
     }
 
-    sptr<IpcAvailableDeviceStatusCallbackService> ipcCallback(nullptr);
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(availableDeviceStatusCallbacks_.begin(), availableDeviceStatusCallbacks_.end(),
-            [&callback](const auto &item) { return item && item->GetCallback() == callback; });
-        if (it == availableDeviceStatusCallbacks_.end()) {
-            IAM_LOGE("callback not found");
-            return GENERAL_ERROR;
-        }
-        ipcCallback = *it;
+    auto ipcCallback = FindStatusCallback(mutex_, availableDeviceStatusCallbacks_, callback);
+    if (ipcCallback == nullptr) {
+        IAM_LOGE("callback not found");
+        return GENERAL_ERROR;
     }
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->UnsubscribeAvailableDeviceStatus(ipcCallback, ret);
@@ -398,14 +383,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeAvailableDeviceStatus(
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(availableDeviceStatusCallbacks_.begin(), availableDeviceStatusCallbacks_.end(),
-            [&ipcCallback](const auto &item) { return item == ipcCallback; });
-        if (it != availableDeviceStatusCallbacks_.end()) {
-            availableDeviceStatusCallbacks_.erase(it);
-        }
-    }
+    UntrackStatusCallback(mutex_, availableDeviceStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -425,11 +403,11 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeContinuousAuthStatusChangeInner(
 
     auto templateId = callback->GetTemplateId();
 
-    IAM_LOGI("start, userId:%{public}d, templateId:%{public}s", callback->GetUserId(),
+    IAM_LOGI("start, userId:%{public}d, templateId:%{public}s", callback->GetLocalUserId(),
         GET_OPTIONAL_TRUNCATED_CSTR(templateId));
 
     IpcSubscribeContinuousAuthStatusParam param {};
-    param.localUserId = callback->GetUserId();
+    param.localUserId = callback->GetLocalUserId();
     param.hasTemplateId = templateId.has_value();
     if (templateId.has_value()) {
         param.templateId = templateId.value();
@@ -462,10 +440,7 @@ int32_t CompanionDeviceAuthClientImpl::SubscribeContinuousAuthStatusChange(int32
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        continuousAuthStatusCallbacks_.push_back(wrapper);
-    }
+    TrackStatusCallback(mutex_, continuousAuthStatusCallbacks_, wrapper);
     return ret;
 }
 
@@ -482,16 +457,10 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeContinuousAuthStatusChange(
         IAM_LOGE("proxy is nullptr");
         return GENERAL_ERROR;
     }
-    sptr<IpcContinuousAuthStatusCallbackService> ipcCallback(nullptr);
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(continuousAuthStatusCallbacks_.begin(), continuousAuthStatusCallbacks_.end(),
-            [&callback](const auto &item) { return item && item->GetCallback() == callback; });
-        if (it == continuousAuthStatusCallbacks_.end()) {
-            IAM_LOGE("callback not found");
-            return GENERAL_ERROR;
-        }
-        ipcCallback = *it;
+    auto ipcCallback = FindStatusCallback(mutex_, continuousAuthStatusCallbacks_, callback);
+    if (ipcCallback == nullptr) {
+        IAM_LOGE("callback not found");
+        return GENERAL_ERROR;
     }
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->UnsubscribeContinuousAuthStatusChange(ipcCallback, ret);
@@ -505,14 +474,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeContinuousAuthStatusChange(
         return ret;
     }
 
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        auto it = std::find_if(continuousAuthStatusCallbacks_.begin(), continuousAuthStatusCallbacks_.end(),
-            [&ipcCallback](const auto &item) { return item == ipcCallback; });
-        if (it != continuousAuthStatusCallbacks_.end()) {
-            continuousAuthStatusCallbacks_.erase(it);
-        }
-    }
+    UntrackStatusCallback(mutex_, continuousAuthStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -542,6 +504,7 @@ int32_t CompanionDeviceAuthClientImpl::RegisterPasscodePromptCallback(
     const std::shared_ptr<IPasscodePromptCallback> &callback)
 {
     IAM_LOGI("start");
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
     ENSURE_OR_RETURN_VAL(callback != nullptr, GENERAL_ERROR);
     auto proxy = GetProxy();
     ENSURE_OR_RETURN_VAL(proxy != nullptr, GENERAL_ERROR);
@@ -549,7 +512,6 @@ int32_t CompanionDeviceAuthClientImpl::RegisterPasscodePromptCallback(
     sptr<IpcPasscodePromptCallbackService> wrapper(new (std::nothrow) IpcPasscodePromptCallbackService(callback));
     ENSURE_OR_RETURN_VAL(wrapper != nullptr, GENERAL_ERROR);
 
-    std::lock_guard<std::recursive_mutex> guard(mutex_);
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->RegisterPasscodePromptCallback(wrapper, ret);
     if (ipcRet != SUCCESS) {
@@ -562,20 +524,23 @@ int32_t CompanionDeviceAuthClientImpl::RegisterPasscodePromptCallback(
         return ret;
     }
 
-    passcodePromptCallback_ = callback;
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        passcodePromptCallback_ = callback;
+    }
     return ret;
 }
 
 int32_t CompanionDeviceAuthClientImpl::UnregisterPasscodePromptCallback()
 {
     IAM_LOGI("start");
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
     auto proxy = GetProxy();
     if (!proxy) {
         IAM_LOGE("proxy is nullptr");
         return GENERAL_ERROR;
     }
 
-    std::lock_guard<std::recursive_mutex> guard(mutex_);
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->UnregisterPasscodePromptCallback(ret);
     if (ipcRet != SUCCESS) {
@@ -587,7 +552,10 @@ int32_t CompanionDeviceAuthClientImpl::UnregisterPasscodePromptCallback()
         IAM_LOGE("UnregisterPasscodePromptCallback fail, ret:%{public}d", ret);
     }
 
-    passcodePromptCallback_ = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        passcodePromptCallback_ = nullptr;
+    }
     return ret;
 }
 
@@ -612,9 +580,12 @@ sptr<ICompanionDeviceAuth> CompanionDeviceAuthClientImpl::GetProxy()
 void CompanionDeviceAuthClientImpl::ReregisterDeviceSelectCallback()
 {
     IAM_LOGI("start");
-    std::lock_guard<std::recursive_mutex> guard(mutex_);
-    if (deviceSelectCallback_ == nullptr) {
-        return;
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        if (deviceSelectCallback_ == nullptr) {
+            return;
+        }
     }
     RegisterDeviceSelectCallback(deviceSelectCallback_);
 }
@@ -623,9 +594,12 @@ void CompanionDeviceAuthClientImpl::ReregisterPasscodePromptCallback()
 {
     IAM_LOGI("start");
 
-    std::lock_guard<std::recursive_mutex> guard(mutex_);
-    if (passcodePromptCallback_ == nullptr) {
-        return;
+    std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        if (passcodePromptCallback_ == nullptr) {
+            return;
+        }
     }
     IAM_LOGI("re-register passcode prompt callback");
     RegisterPasscodePromptCallback(passcodePromptCallback_);
@@ -634,44 +608,38 @@ void CompanionDeviceAuthClientImpl::ReregisterPasscodePromptCallback()
 void CompanionDeviceAuthClientImpl::ResubscribeTemplateStatusChange()
 {
     IAM_LOGI("start");
-    std::vector<sptr<IpcTemplateStatusCallbackService>> callbacksCopy;
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        callbacksCopy = templateStatusCallbacks_;
-        templateStatusCallbacks_ = {};
-    }
-
-    for (const auto &callback : callbacksCopy) {
-        SubscribeTemplateStatusChangeInner(callback);
-    }
+    ResubscribeStatusCallbacks(mutex_, templateStatusCallbacks_, [this](const auto &callback) {
+        int32_t ret = SubscribeTemplateStatusChangeInner(callback);
+        if (ret != SUCCESS) {
+            IAM_LOGE("ResubscribeTemplateStatusChange fail, userId:%{public}d, ret:%{public}d",
+                callback->GetLocalUserId(), ret);
+        }
+    });
 }
 
 void CompanionDeviceAuthClientImpl::ResubscribeContinuousAuthStatusChange()
 {
     IAM_LOGI("start");
-    std::vector<sptr<IpcContinuousAuthStatusCallbackService>> callbacksCopy;
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        callbacksCopy = continuousAuthStatusCallbacks_;
-        continuousAuthStatusCallbacks_ = {};
-    }
-    for (const auto &callback : callbacksCopy) {
-        SubscribeContinuousAuthStatusChangeInner(callback);
-    }
+    ResubscribeStatusCallbacks(mutex_, continuousAuthStatusCallbacks_, [this](const auto &callback) {
+        int32_t ret = SubscribeContinuousAuthStatusChangeInner(callback);
+        if (ret != SUCCESS) {
+            IAM_LOGE("ResubscribeContinuousAuthStatusChange fail, userId:%{public}d, templateId:%{public}s, "
+                     "ret:%{public}d",
+                callback->GetLocalUserId(), GET_OPTIONAL_TRUNCATED_CSTR(callback->GetTemplateId()), ret);
+        }
+    });
 }
 
 void CompanionDeviceAuthClientImpl::ResubscribeAvailableDeviceStatus()
 {
     IAM_LOGI("start");
-    std::vector<sptr<IpcAvailableDeviceStatusCallbackService>> callbacksCopy;
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        callbacksCopy = availableDeviceStatusCallbacks_;
-        availableDeviceStatusCallbacks_ = {};
-    }
-    for (const auto &callback : callbacksCopy) {
-        SubscribeAvailableDeviceStatusInner(callback);
-    }
+    ResubscribeStatusCallbacks(mutex_, availableDeviceStatusCallbacks_, [this](const auto &callback) {
+        int32_t ret = SubscribeAvailableDeviceStatusInner(callback);
+        if (ret != SUCCESS) {
+            IAM_LOGE("ResubscribeAvailableDeviceStatus fail, userId:%{public}d, ret:%{public}d",
+                callback->GetLocalUserId(), ret);
+        }
+    });
 }
 
 void CompanionDeviceAuthClientImpl::SubscribeCompanionDeviceAuthSaStatus()

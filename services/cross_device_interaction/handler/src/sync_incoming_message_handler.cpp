@@ -37,7 +37,7 @@ void SyncIncomingMessageHandler::Register()
         IAM_LOGE("handler already registered");
         return;
     }
-    subscription_ = GetCrossDeviceCommManager().SubscribeIncomingConnection(messageType_,
+    subscription_ = GetCrossDeviceCommManager().SubscribeIncomingMessage(messageType_,
         [weakSelf = GetWeakPtr()](const Attributes &request, OnMessageReply &onMessageReply) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);

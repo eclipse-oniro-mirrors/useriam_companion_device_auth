@@ -69,7 +69,6 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 namespace {
-#ifndef ENABLE_STATIC_LIB
 [[maybe_unused]] sptr<CompanionDeviceAuthService> GetServiceInstance()
 {
     static sptr<CompanionDeviceAuthService> instance = []() {
@@ -78,9 +77,8 @@ namespace {
                 return BaseServiceInitializer::Create(cdaService);
             },
             [](const std::shared_ptr<SubscriptionManager> &subscriptionManager,
-                const std::vector<BusinessId> &hostBusinessId,
-                const std::vector<BusinessId> &companionBusinessId) -> std::shared_ptr<BaseServiceCore> {
-                return BaseServiceCore::Create(subscriptionManager, hostBusinessId, companionBusinessId);
+                const std::vector<BusinessId> &hostSupportedBusinessIds) -> std::shared_ptr<BaseServiceCore> {
+                return BaseServiceCore::Create(subscriptionManager, hostSupportedBusinessIds);
             });
         ptr->SetWeakPtr(ptr);
         return ptr;
@@ -91,7 +89,6 @@ namespace {
 #ifndef ENABLE_TEST
 [[maybe_unused]] const bool REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(GetServiceInstance().GetRefPtr());
 #endif // ENABLE_TEST
-#endif // ENABLE_STATIC_LIB
 } // namespace
 
 CompanionDeviceAuthService::CompanionDeviceAuthService(BaseServiceInitializerCreator initializerCreator,
@@ -107,19 +104,44 @@ void CompanionDeviceAuthService::SetWeakPtr(const wptr<IRemoteObject> &weakSelf)
     weakSelf_ = weakSelf;
 }
 
-bool CompanionDeviceAuthService::CheckPermission(const std::string &permission, int32_t &companionDeviceAuthResult)
+bool CompanionDeviceAuthService::CheckPermission(const std::string &permission, int32_t &resultCode)
 {
     if (!AccessTokenUtil::CheckPermission(*this, permission)) {
         IAM_LOGE("check permission %{public}s failed", permission.c_str());
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::CHECK_PERMISSION_FAILED);
+        resultCode = static_cast<int32_t>(ResultCode::CHECK_PERMISSION_FAILED);
         return false;
     }
     if (!AccessTokenUtil::CheckSystemPermission(*this)) {
         IAM_LOGE("check is system app permission failed");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::CHECK_SYSTEM_PERMISSION_FAILED);
+        resultCode = static_cast<int32_t>(ResultCode::CHECK_SYSTEM_PERMISSION_FAILED);
         return false;
     }
     return true;
+}
+
+std::shared_ptr<BaseServiceCore> CompanionDeviceAuthService::GetCore()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return core_;
+}
+
+// Shared dispatch skeleton for the IPC entry points: fetch core, run fn(core) synchronously on
+// the resident thread, translate the timeout branch, and write back resultCode. Not-ready (core
+// unset) reports ERR_INVALID_VALUE; the caller-side resultCode keeps its preset GENERAL_ERROR.
+template <typename Fn>
+ErrCode CompanionDeviceAuthService::DispatchToCore(int32_t &resultCode, const char *name, Fn &&fn)
+{
+    auto core = GetCore();
+    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
+    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
+        [core, fn = std::forward<Fn>(fn)]() { return fn(core); });
+    if (!resultOpt.has_value()) {
+        IAM_LOGE("%{public}s timeout", name);
+        resultCode = static_cast<int32_t>(ResultCode::TIMEOUT);
+        return ERR_OK;
+    }
+    resultCode = static_cast<int32_t>(resultOpt.value());
+    return ERR_OK;
 }
 
 void CompanionDeviceAuthService::OnStart()
@@ -137,12 +159,13 @@ void CompanionDeviceAuthService::OnStart()
     auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
         [initializerCreator = initializerCreator_, coreCreator = coreCreator_, cdaService = weakSelf_]()
             -> std::pair<std::shared_ptr<BaseServiceInitializer>, std::shared_ptr<BaseServiceCore>> {
+            ENSURE_OR_RETURN_VAL(initializerCreator != nullptr && coreCreator != nullptr,
+                std::make_pair(nullptr, nullptr));
             auto baseServiceInitializer = initializerCreator(cdaService);
             ENSURE_OR_RETURN_VAL(baseServiceInitializer != nullptr, std::make_pair(nullptr, nullptr));
 
             auto core = coreCreator(baseServiceInitializer->GetSubscriptionManager(),
-                baseServiceInitializer->GetHostSupportedBusinessIds(),
-                baseServiceInitializer->GetCompanionSupportedBusinessIds());
+                baseServiceInitializer->GetHostSupportedBusinessIds());
             ENSURE_OR_RETURN_VAL(core != nullptr, std::make_pair(nullptr, nullptr));
             IAM_LOGI("created inner service");
 
@@ -150,7 +173,7 @@ void CompanionDeviceAuthService::OnStart()
                 []() { GetSystemParamManager().SetParam(CDA_IS_FUNCTION_READY_KEY, TRUE_STR); }, SET_PARAM_DELAY_MS);
             return std::make_pair(baseServiceInitializer, core);
         },
-        MAX_ON_START_WAIT_TIME_SEC);
+        ON_START_WAIT_FOREVER_SEC);
     if (!resultOpt.has_value()) {
         IAM_LOGE("failed to create service - timeout");
         return;
@@ -209,209 +232,123 @@ void CompanionDeviceAuthService::OnStop()
 }
 
 ErrCode CompanionDeviceAuthService::SubscribeAvailableDeviceStatus(int32_t localUserId,
-    const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start, localUserId:%{public}d", localUserId);
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     auto callerInfo = AccessTokenUtil::GetCallerInfo(*this);
-    auto resultOpt =
-        TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, localUserId, callerInfo, deviceStatusCallback]() {
+    return DispatchToCore(resultCode, "SubscribeAvailableDeviceStatus",
+        [localUserId, callerInfo, deviceStatusCallback](const std::shared_ptr<BaseServiceCore> &core) {
             return core->SubscribeAvailableDeviceStatus(localUserId, callerInfo, deviceStatusCallback);
         });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("SubscribeAvailableDeviceStatus timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
 }
 
 ErrCode CompanionDeviceAuthService::UnsubscribeAvailableDeviceStatus(
-    const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcAvailableDeviceStatusCallback> &deviceStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, deviceStatusCallback]() { return core->UnsubscribeAvailableDeviceStatus(deviceStatusCallback); });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UnsubscribeAvailableDeviceStatus timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UnsubscribeAvailableDeviceStatus",
+        [deviceStatusCallback](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->UnsubscribeAvailableDeviceStatus(deviceStatusCallback);
+        });
 }
 
 ErrCode CompanionDeviceAuthService::SubscribeTemplateStatusChange(int32_t localUserId,
-    const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start, localUserId:%{public}d", localUserId);
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     auto callerInfo = AccessTokenUtil::GetCallerInfo(*this);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, localUserId, callerInfo, templateStatusCallback]() {
+    return DispatchToCore(resultCode, "SubscribeTemplateStatusChange",
+        [localUserId, callerInfo, templateStatusCallback](const std::shared_ptr<BaseServiceCore> &core) {
             return core->SubscribeTemplateStatusChange(localUserId, callerInfo, templateStatusCallback);
         });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("SubscribeTemplateStatusChange timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
 }
 
 ErrCode CompanionDeviceAuthService::UnsubscribeTemplateStatusChange(
-    const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcTemplateStatusCallback> &templateStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, templateStatusCallback]() { return core->UnsubscribeTemplateStatusChange(templateStatusCallback); });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UnsubscribeTemplateStatusChange timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UnsubscribeTemplateStatusChange",
+        [templateStatusCallback](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->UnsubscribeTemplateStatusChange(templateStatusCallback);
+        });
 }
 
 ErrCode CompanionDeviceAuthService::SubscribeContinuousAuthStatusChange(
     const IpcSubscribeContinuousAuthStatusParam &subscribeContinuousAuthStatusParam,
-    const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start, localUserId:%{public}d, hasTemplateId:%{public}d, templateId:%{public}s",
         subscribeContinuousAuthStatusParam.localUserId, subscribeContinuousAuthStatusParam.hasTemplateId,
         GET_MASKED_NUM_CSTR(subscribeContinuousAuthStatusParam.templateId));
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, subscribeContinuousAuthStatusParam, continuousAuthStatusCallback]() {
+    return DispatchToCore(resultCode, "SubscribeContinuousAuthStatusChange",
+        [subscribeContinuousAuthStatusParam, continuousAuthStatusCallback](
+            const std::shared_ptr<BaseServiceCore> &core) {
             return core->SubscribeContinuousAuthStatusChange(subscribeContinuousAuthStatusParam,
                 continuousAuthStatusCallback);
         });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("SubscribeContinuousAuthStatusChange timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
 }
 
 ErrCode CompanionDeviceAuthService::UnsubscribeContinuousAuthStatusChange(
-    const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcContinuousAuthStatusCallback> &continuousAuthStatusCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, continuousAuthStatusCallback]() {
-        return core->UnsubscribeContinuousAuthStatusChange(continuousAuthStatusCallback);
-    });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UnsubscribeContinuousAuthStatusChange timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UnsubscribeContinuousAuthStatusChange",
+        [continuousAuthStatusCallback](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->UnsubscribeContinuousAuthStatusChange(continuousAuthStatusCallback);
+        });
 }
 
 ErrCode CompanionDeviceAuthService::UpdateTemplateEnabledBusinessIds(uint64_t templateId,
-    const std::vector<int32_t> &enabledBusinessIds, int32_t &companionDeviceAuthResult)
+    const std::vector<int32_t> &enabledBusinessIds, int32_t &resultCode)
 {
     IAM_LOGI("Start, templateId:%{public}s, enabledBusinessIds:%{public}s", GET_MASKED_NUM_CSTR(templateId),
         GetVectorString(enabledBusinessIds).c_str());
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, templateId, enabledBusinessIds]() {
-        return core->UpdateTemplateEnabledBusinessIds(templateId, enabledBusinessIds);
-    });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UpdateTemplateEnabledBusinessIds timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
-    }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UpdateTemplateEnabledBusinessIds",
+        [templateId, enabledBusinessIds](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->UpdateTemplateEnabledBusinessIds(templateId, enabledBusinessIds);
+        });
 }
 
 ErrCode CompanionDeviceAuthService::GetTemplateStatus(int32_t localUserId,
-    std::vector<IpcTemplateStatus> &templateStatusArray, int32_t &companionDeviceAuthResult)
+    std::vector<IpcTemplateStatus> &templateStatusArray, int32_t &resultCode)
 {
     IAM_LOGI("Start, localUserId:%{public}d", localUserId);
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
+    auto core = GetCore();
     ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
+    // The array is returned through the future (not by reference capture) so a timed-out task can
+    // never write into the caller's out parameter after this method has returned.
     auto resultPair = TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, localUserId]() {
         std::vector<IpcTemplateStatus> array;
         ResultCode result = core->GetTemplateStatus(localUserId, array);
@@ -419,144 +356,103 @@ ErrCode CompanionDeviceAuthService::GetTemplateStatus(int32_t localUserId,
     });
     if (!resultPair.has_value()) {
         IAM_LOGE("GetTemplateStatus timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
+        resultCode = static_cast<int32_t>(ResultCode::TIMEOUT);
         return ERR_OK;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(resultPair->first);
+    resultCode = static_cast<int32_t>(resultPair->first);
     templateStatusArray = std::move(resultPair->second);
     return ERR_OK;
 }
 
 ErrCode CompanionDeviceAuthService::RegisterDeviceSelectCallback(
-    const sptr<IIpcDeviceSelectCallback> &deviceSelectCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcDeviceSelectCallback> &deviceSelectCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     uint32_t tokenId = AccessTokenUtil::GetAccessTokenId(*this);
-    ENSURE_OR_RETURN_VAL(tokenId != 0, ResultCode::GENERAL_ERROR);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, deviceSelectCallback, tokenId]() {
-        return core->RegisterDeviceSelectCallback(tokenId, deviceSelectCallback);
-    });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("RegisterDeviceSelectCallback timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
+    if (tokenId == 0) {
+        IAM_LOGE("get access token id failed");
+        return ERR_INVALID_VALUE;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "RegisterDeviceSelectCallback",
+        [deviceSelectCallback, tokenId](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->RegisterDeviceSelectCallback(tokenId, deviceSelectCallback);
+        });
 }
 
-ErrCode CompanionDeviceAuthService::UnregisterDeviceSelectCallback(int32_t &companionDeviceAuthResult)
+ErrCode CompanionDeviceAuthService::UnregisterDeviceSelectCallback(int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     uint32_t tokenId = AccessTokenUtil::GetAccessTokenId(*this);
-    ENSURE_OR_RETURN_VAL(tokenId != 0, ResultCode::GENERAL_ERROR);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, tokenId]() { return core->UnregisterDeviceSelectCallback(tokenId); });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UnregisterDeviceSelectCallback timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
+    if (tokenId == 0) {
+        IAM_LOGE("get access token id failed");
+        return ERR_INVALID_VALUE;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UnregisterDeviceSelectCallback",
+        [tokenId](
+            const std::shared_ptr<BaseServiceCore> &core) { return core->UnregisterDeviceSelectCallback(tokenId); });
 }
 
 ErrCode CompanionDeviceAuthService::RegisterPasscodePromptCallback(
-    const sptr<IIpcPasscodePromptCallback> &passcodePromptCallback, int32_t &companionDeviceAuthResult)
+    const sptr<IIpcPasscodePromptCallback> &passcodePromptCallback, int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     uint32_t tokenId = AccessTokenUtil::GetAccessTokenId(*this);
-    ENSURE_OR_RETURN_VAL(tokenId != 0, ResultCode::GENERAL_ERROR);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync([core, passcodePromptCallback, tokenId]() {
-        return core->RegisterPasscodePromptCallback(tokenId, passcodePromptCallback);
-    });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("RegisterPasscodePromptCallback timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
+    if (tokenId == 0) {
+        IAM_LOGE("get access token id failed");
+        return ERR_INVALID_VALUE;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "RegisterPasscodePromptCallback",
+        [passcodePromptCallback, tokenId](const std::shared_ptr<BaseServiceCore> &core) {
+            return core->RegisterPasscodePromptCallback(tokenId, passcodePromptCallback);
+        });
 }
 
-ErrCode CompanionDeviceAuthService::UnregisterPasscodePromptCallback(int32_t &companionDeviceAuthResult)
+ErrCode CompanionDeviceAuthService::UnregisterPasscodePromptCallback(int32_t &resultCode)
 {
     IAM_LOGI("Start");
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(ACCESS_USER_AUTH_INTERNAL_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
-    ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     uint32_t tokenId = AccessTokenUtil::GetAccessTokenId(*this);
-    ENSURE_OR_RETURN_VAL(tokenId != 0, ResultCode::GENERAL_ERROR);
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [core, tokenId]() { return core->UnregisterPasscodePromptCallback(tokenId); });
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("UnregisterPasscodePromptCallback timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
-        return ERR_OK;
+    if (tokenId == 0) {
+        IAM_LOGE("get access token id failed");
+        return ERR_INVALID_VALUE;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(resultOpt.value());
-    return ERR_OK;
+    return DispatchToCore(resultCode, "UnregisterPasscodePromptCallback",
+        [tokenId](
+            const std::shared_ptr<BaseServiceCore> &core) { return core->UnregisterPasscodePromptCallback(tokenId); });
 }
 
-ErrCode CompanionDeviceAuthService::CheckLocalUserIdValid(int32_t localUserId, bool &isUserIdValid,
-    int32_t &companionDeviceAuthResult)
+ErrCode CompanionDeviceAuthService::CheckLocalUserIdValid(int32_t localUserId, bool &isUserIdValid, int32_t &resultCode)
 {
     IAM_LOGI("Start, localUserId:%{public}d", localUserId);
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
-    if (!CheckPermission(USE_USER_IDM_PERMISSION, companionDeviceAuthResult)) {
+    resultCode = static_cast<int32_t>(ResultCode::GENERAL_ERROR);
+    if (!CheckPermission(USE_USER_IDM_PERMISSION, resultCode)) {
         return ERR_OK;
     }
-    std::shared_ptr<BaseServiceCore> core;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        core = core_;
-    }
+    auto core = GetCore();
     ENSURE_OR_RETURN_VAL(core != nullptr, ERR_INVALID_VALUE);
     auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
         [core, localUserId]() { return core->CheckLocalUserIdValid(localUserId); });
     if (!resultOpt.has_value()) {
         IAM_LOGE("CheckLocalUserIdValid timeout");
-        companionDeviceAuthResult = static_cast<int32_t>(ResultCode::TIMEOUT);
+        resultCode = static_cast<int32_t>(ResultCode::TIMEOUT);
         return ERR_OK;
     }
-    companionDeviceAuthResult = static_cast<int32_t>(ResultCode::SUCCESS);
+    resultCode = static_cast<int32_t>(ResultCode::SUCCESS);
     isUserIdValid = resultOpt.value();
     IAM_LOGI("End");
     return ERR_OK;

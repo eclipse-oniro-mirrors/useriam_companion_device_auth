@@ -54,7 +54,7 @@ static void FuzzBeginAddHostBinding(std::shared_ptr<HostBindingManagerImpl> &man
     input.requestId = fuzzData.ConsumeIntegral<RequestId>();
     input.companionUserKey = UserKey { fuzzData.ConsumeIntegral<UserId>(), fuzzData.ConsumeIntegral<int32_t>() };
     input.secureProtocolId = GenerateFuzzSecureProtocolId(fuzzData);
-    input.addHostBindingRequest =
+    input.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     BeginAddHostBindingOutput output = {};
     auto result = manager->BeginAddHostBinding(input, output);
@@ -68,9 +68,9 @@ static void FuzzEndAddHostBinding(std::shared_ptr<HostBindingManagerImpl> &manag
     input.requestId = fuzzData.ConsumeIntegral<RequestId>();
     input.resultCode = GenerateFuzzResultCode(fuzzData);
     input.bindingId = fuzzData.ConsumeIntegral<BindingId>();
-    input.tokenData =
+    input.secMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    EndAddHostBindingOutput output = {};
+    CompanionEndAddHostBindingOutput output = {};
     auto result = manager->EndAddHostBinding(input, output);
     (void)result;
     (void)output;
@@ -99,9 +99,9 @@ static void FuzzStartObtainTokenRequests(std::shared_ptr<HostBindingManagerImpl>
     activeUserKey.userId = fuzzData.ConsumeIntegral<UserId>();
     activeUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
     uint32_t lockStateAuthTypeValue = fuzzData.ConsumeIntegral<uint32_t>();
-    std::vector<uint8_t> fwkUnlockMsg =
+    std::vector<uint8_t> fwkUnlockMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
-    manager->StartObtainTokenRequests(activeUserKey, lockStateAuthTypeValue, fwkUnlockMsg);
+    manager->StartObtainTokenRequests(activeUserKey, lockStateAuthTypeValue, fwkUnlockMessage);
 }
 
 static void FuzzRevokeTokens(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
@@ -117,22 +117,23 @@ static void FuzzGetAllHostBindingStatus(std::shared_ptr<HostBindingManagerImpl> 
     (void)allStatus;
 }
 
-static void FuzzFindBindingById(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
+static void FuzzFindHostBindingById(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
 {
     BindingId bindingId = fuzzData.ConsumeIntegral<BindingId>();
-    auto binding = manager->FindBindingById(bindingId);
-    (void)binding;
+    auto hostBinding = manager->FindHostBindingById(bindingId);
+    (void)hostBinding;
 }
 
-static void FuzzFindBindingByDeviceUser(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
+static void FuzzFindHostBindingByDeviceUser(std::shared_ptr<HostBindingManagerImpl> &manager,
+    FuzzedDataProvider &fuzzData)
 {
     UserId userId = fuzzData.ConsumeIntegral<UserId>();
     DeviceKey deviceKey = GenerateFuzzDeviceKey(fuzzData);
-    auto binding = manager->FindBindingByDeviceUser(UserKey { userId, INVALID_SUB_PROFILE_ID }, deviceKey);
-    (void)binding;
+    auto hostBinding = manager->FindHostBindingByDeviceUser(UserKey { userId, INVALID_SUB_PROFILE_ID }, deviceKey);
+    (void)hostBinding;
 }
 
-static void FuzzAddBindingInternal(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
+static void FuzzAddHostBindingInternal(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
 {
     PersistedHostBindingStatus persistedStatus;
     persistedStatus.bindingId = fuzzData.ConsumeIntegral<BindingId>();
@@ -140,16 +141,17 @@ static void FuzzAddBindingInternal(std::shared_ptr<HostBindingManagerImpl> &mana
     persistedStatus.hostDeviceKey = GenerateFuzzDeviceKey(fuzzData);
     persistedStatus.isTokenValid = fuzzData.ConsumeBool();
     persistedStatus.companionUserKey.subProfileId = fuzzData.ConsumeIntegral<int32_t>();
-    auto binding = HostBinding::Create(persistedStatus);
-    if (binding) {
-        (void)manager->AddBindingInternal(binding);
+    auto hostBinding = HostBinding::Create(persistedStatus);
+    if (hostBinding) {
+        (void)manager->AddHostBindingInternal(hostBinding);
     }
 }
 
-static void FuzzRemoveBindingInternal(std::shared_ptr<HostBindingManagerImpl> &manager, FuzzedDataProvider &fuzzData)
+static void FuzzRemoveHostBindingInternal(std::shared_ptr<HostBindingManagerImpl> &manager,
+    FuzzedDataProvider &fuzzData)
 {
     BindingId bindingId = fuzzData.ConsumeIntegral<BindingId>();
-    (void)manager->RemoveBindingInternal(bindingId);
+    (void)manager->RemoveHostBindingInternal(bindingId);
 }
 
 static const HostBindingManagerFuzzFunction g_fuzzFuncs[] = {
@@ -162,10 +164,10 @@ static const HostBindingManagerFuzzFunction g_fuzzFuncs[] = {
     FuzzStartObtainTokenRequests,
     FuzzRevokeTokens,
     FuzzGetAllHostBindingStatus,
-    FuzzFindBindingById,
-    FuzzFindBindingByDeviceUser,
-    FuzzAddBindingInternal,
-    FuzzRemoveBindingInternal,
+    FuzzFindHostBindingById,
+    FuzzFindHostBindingByDeviceUser,
+    FuzzAddHostBindingInternal,
+    FuzzRemoveHostBindingInternal,
 };
 
 constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(HostBindingManagerFuzzFunction);

@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_HOST_SINGLE_MIX_AUTH_REQUEST_H
-#define COMPANION_DEVICE_HOST_SINGLE_MIX_AUTH_REQUEST_H
+#ifndef COMPANION_DEVICE_AUTH_HOST_SINGLE_MIX_AUTH_REQUEST_H
+#define COMPANION_DEVICE_AUTH_HOST_SINGLE_MIX_AUTH_REQUEST_H
 
 #include <vector>
 
@@ -37,21 +37,21 @@ public:
 
     std::optional<DeviceKey> GetPeerDeviceKey() const override;
     uint32_t GetMaxConcurrency() const override;
-    bool ShouldCancelOnNewRequest(const IRequest &newRequest, uint32_t subsequentSameTypeCount) const override;
+    bool ShouldCancelOnNewRequest(const IRequest &newRequest) const override;
 
 private:
     void CompleteWithError(ResultCode result) override;
-    void CompleteWithSuccess(const std::vector<uint8_t> &extraInfo);
+    void CompleteWithSuccess(const std::vector<uint8_t> &fwkResultMessage);
     void Destroy() override;
-    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
 
-    void HandleTokenAuthResult(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void HandleTokenAuthResult(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
     void HandleDeviceSyncResult(ResultCode result);
     void StartTokenAuth();
     void StartDelegateAuth();
-    void HandleDelegateAuthResult(ResultCode result, const std::vector<uint8_t> &extraInfo);
+    void HandleDelegateAuthResult(ResultCode result, const std::vector<uint8_t> &fwkResultMessage);
 
-    std::vector<uint8_t> fwkMsg_;
+    std::vector<uint8_t> fwkMessage_;
     UserKey hostUserKey_;
     int32_t authIntent_ = 0;
     UserAuth::AuthScene authScene_ { UserAuth::AUTH_SCENE_DEFAULT };
@@ -69,4 +69,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_HOST_SINGLE_MIX_AUTH_REQUEST_H
+#endif // COMPANION_DEVICE_AUTH_HOST_SINGLE_MIX_AUTH_REQUEST_H

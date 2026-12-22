@@ -198,7 +198,8 @@ HWTEST_F(HostRemoveHostBindingRequestTest, ShouldCancelOnNewRequest_001, TestSiz
         TEMPLATE_ID, COMPANION_DEVICE_KEY, CONNECTION_MODE);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_REMOVE_HOST_BINDING_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    newRequest->SetPeerDeviceKey(COMPANION_DEVICE_KEY);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -210,7 +211,35 @@ HWTEST_F(HostRemoveHostBindingRequestTest, ShouldCancelOnNewRequest_002, TestSiz
         TEMPLATE_ID, COMPANION_DEVICE_KEY, CONNECTION_MODE);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(HostRemoveHostBindingRequestTest, ShouldCancelOnNewRequest_003, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<HostRemoveHostBindingRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
+        TEMPLATE_ID, COMPANION_DEVICE_KEY, CONNECTION_MODE);
+
+    const DeviceKey otherDeviceKey = { .idType = DeviceIdType::UNIFIED_DEVICE_ID,
+        .deviceId = "other_device_id",
+        .deviceUserId = 200 };
+    auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_REMOVE_HOST_BINDING_REQUEST);
+    newRequest->SetPeerDeviceKey(otherDeviceKey);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
+    EXPECT_FALSE(result);
+}
+
+HWTEST_F(HostRemoveHostBindingRequestTest, ShouldCancelOnNewRequest_004, TestSize.Level0)
+{
+    MockGuard guard;
+
+    auto request = std::make_shared<HostRemoveHostBindingRequest>(UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
+        TEMPLATE_ID, COMPANION_DEVICE_KEY, CONNECTION_MODE);
+
+    auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_REMOVE_HOST_BINDING_REQUEST);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 

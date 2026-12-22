@@ -13,10 +13,10 @@
  * limitations under the License.
  */
 
+pub mod add_companion;
+pub mod common;
 pub mod delegate_auth;
-pub mod enroll;
-pub mod jobs;
-pub mod status_sync;
+pub mod issue_token;
+pub mod obtain_token;
+pub mod sync_device_status;
 pub mod token_auth;
-pub mod token_issue;
-pub mod token_obtain;

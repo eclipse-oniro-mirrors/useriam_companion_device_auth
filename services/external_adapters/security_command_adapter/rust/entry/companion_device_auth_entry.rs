@@ -13,38 +13,37 @@
  * limitations under the License.
  */
 
-use crate::commands::system_commands::{
-    companion_begin_add_host_binding, companion_begin_delegate_auth, companion_begin_obtain_token,
-    companion_cancel_issue_token, companion_cancel_obtain_token, companion_end_add_host_binding,
+use crate::commands::handlers::{
+    cancel_request, companion_begin_add_host_binding, companion_begin_delegate_auth, companion_begin_obtain_token,
+    companion_end_add_host_binding,
     companion_end_delegate_auth, companion_end_obtain_token, companion_generate_binding_signature_challenge,
     companion_get_persisted_status, companion_init_key_negotiation, companion_pre_issue_token, companion_process_check,
     companion_process_issue_token, companion_process_token_auth, companion_purge_binding_signature_challenge,
     companion_remove_host_binding, companion_revoke_token,
     get_executor_info, host_begin_add_companion, host_begin_companion_check,
-    host_begin_delegate_auth, host_begin_issue_token, host_begin_token_auth, host_binding_sign,
-    host_cancel_add_companion, host_cancel_companion_check, host_cancel_delegate_auth, host_cancel_issue_token,
-    host_cancel_obtain_token, host_check_template_enrolled, host_end_add_companion, host_end_companion_check,
-    host_end_delegate_auth, host_end_issue_token, host_end_token_auth, host_get_init_key_negotiation,
-    host_get_persisted_status, host_on_register_finish, host_pre_issue_token, host_process_obtain_token,
-    host_process_pre_obtain_token, host_refresh_token, host_remove_companion, host_revoke_token,
+    host_begin_delegate_auth, host_begin_issue_token, host_begin_token_auth,
+    host_check_template_enrolled, host_end_add_companion, host_end_companion_check,
+    host_end_delegate_auth, host_end_issue_token, host_end_token_auth, host_get_binding_signature,
+    host_get_init_key_negotiation, host_get_persisted_status, on_register_finish, host_pre_issue_token,
+    host_process_obtain_token,
+    host_pre_obtain_token, host_refresh_token, host_remove_companion, host_revoke_token,
     host_set_companion_invalid, host_update_companion_enabled_business_ids, host_update_companion_status, init,
-    set_active_user_id,
+    sync_user_keys,
 };
 use crate::common::constants::ErrorCode;
 use crate::ensure_or_return_val;
 use crate::entry::companion_device_auth_ffi::CommandId::{
-    CompanionBeginAddHostBinding, CompanionBeginDelegateAuth, CompanionBeginObtainToken, CompanionCancelIssueToken,
-    CompanionCancelObtainToken, CompanionEndAddHostBinding, CompanionEndDelegateAuth, CompanionEndObtainToken,
+    CancelRequest, CompanionBeginAddHostBinding, CompanionBeginDelegateAuth, CompanionBeginObtainToken,
+    CompanionEndAddHostBinding, CompanionEndDelegateAuth, CompanionEndObtainToken,
     CompanionGenerateBindingSignatureChallenge, CompanionGetPersistedStatus, CompanionInitKeyNegotiation,
     CompanionPreIssueToken, CompanionProcessCheck, CompanionProcessIssueToken, CompanionProcessTokenAuth,
     CompanionPurgeBindingSignatureChallenge, CompanionRemoveHostBinding, CompanionRevokeToken, GetExecutorInfo,
     HostBeginAddCompanion, HostBeginCompanionCheck, HostBeginDelegateAuth, HostBeginIssueToken, HostBeginTokenAuth,
-    HostBindingSign, HostCancelAddCompanion, HostCancelCompanionCheck, HostCancelDelegateAuth, HostCancelIssueToken,
-    HostCancelObtainToken, HostCheckTemplateEnrolled, HostEndAddCompanion, HostEndCompanionCheck, HostEndDelegateAuth,
-    HostEndIssueToken, HostEndTokenAuth, HostGetInitKeyNegotiation, HostGetPersistedStatus, HostPreIssueToken,
-    HostProcessObtainToken, HostProcessPreObtainToken, HostRefreshToken, HostRegisterFinish, HostRemoveCompanion,
+    HostCheckTemplateEnrolled, HostEndAddCompanion, HostEndCompanionCheck, HostEndDelegateAuth, HostEndIssueToken,
+    HostEndTokenAuth, HostGetBindingSignature, HostGetInitKeyNegotiation, HostGetPersistedStatus, HostPreIssueToken,
+    HostProcessObtainToken, HostPreObtainToken, HostRefreshToken, OnRegisterFinish, HostRemoveCompanion,
     HostRevokeToken, HostSetCompanionInvalid, HostUpdateCompanionEnabledBusinessIds, HostUpdateCompanionStatus, Init,
-    SetActiveUserId,
+    SyncUserKeys,
 };
 use crate::entry::companion_device_auth_ffi::{CommandId, CommonInputFfi, CommonOutputFfi};
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
@@ -60,16 +59,9 @@ use crate::traits::storage_io::StorageIoRegistry;
 use crate::traits::time_keeper::TimeKeeperRegistry;
 use crate::Box;
 use crate::{log_e, log_i};
+use core::convert::TryFrom;
 use core::mem::size_of;
 pub(crate) const FILE_ID: u16 = RustFileId::Entry as u16;
-struct CmdInfo {
-    command_id: CommandId,
-    handler: &'static dyn CmdHandler,
-}
-
-trait CmdHandler {
-    fn handle(&self, input: &[u8], output: &mut [u8]) -> Result<(), ErrorCode>;
-}
 
 fn invoke_cmd_handle<T, R, F>(input: &[u8], output: &mut [u8], f: F) -> Result<(), ErrorCode>
 where
@@ -102,107 +94,60 @@ where
     Ok(())
 }
 
-macro_rules! impl_cmd_trait {
-    () => {};
-    ($cmd: expr, $handle: path) => {{
-        struct Foo;
-        impl CmdHandler for Foo {
-            fn handle(&self, input: &[u8], output: &mut [u8]) -> Result<(), ErrorCode> {
-                invoke_cmd_handle(input, output, $handle)
-            }
-        }
-        CmdInfo { command_id: $cmd, handler: &Foo }
-    }};
-}
-
-macro_rules! count_args {
-    () => {
-        0
-    };
-    ($([$($expr:expr),*]),*) => {
-        [$(count_args!(@inner $($expr),*)),*].len()
-    };
-    (@inner $($expr:expr),*) => {
-        ()
-    };
-}
-
-macro_rules! register_cmd {
-    ($([ $cmd: expr, $handle: path]),*) => {{
-        struct OnceCell<T>(core::cell::OnceCell<T>);
-        unsafe impl<T> Sync for OnceCell<T> {}
-        static __ALL: OnceCell<[CmdInfo; count_args!($([$cmd]),*)]> = OnceCell(core::cell::OnceCell::new());
-        __ALL.0.get_or_init(||
-        [ $(impl_cmd_trait!($cmd, $handle)), *])
-    }}
-}
-
 fn handle_rust_command_inner(command_id: i32, input: &[u8], output: &mut [u8]) -> Result<(), ErrorCode> {
-    let infos = register_cmd![
-        [Init, init],
-        [GetExecutorInfo, get_executor_info],
-        [SetActiveUserId, set_active_user_id],
-        [HostRegisterFinish, host_on_register_finish],
-        [HostGetPersistedStatus, host_get_persisted_status],
-        [HostBeginCompanionCheck, host_begin_companion_check],
-        [HostEndCompanionCheck, host_end_companion_check],
-        [HostCancelCompanionCheck, host_cancel_companion_check],
-        [HostGetInitKeyNegotiation, host_get_init_key_negotiation],
-        [HostBeginAddCompanion, host_begin_add_companion],
-        [HostEndAddCompanion, host_end_add_companion],
-        [HostCancelAddCompanion, host_cancel_add_companion],
-        [HostRemoveCompanion, host_remove_companion],
-        [HostPreIssueToken, host_pre_issue_token],
-        [HostBeginIssueToken, host_begin_issue_token],
-        [HostEndIssueToken, host_end_issue_token],
-        [HostCancelIssueToken, host_cancel_issue_token],
-        [HostBeginTokenAuth, host_begin_token_auth],
-        [HostEndTokenAuth, host_end_token_auth],
-        [HostRevokeToken, host_revoke_token],
-        [HostUpdateCompanionStatus, host_update_companion_status],
-        [HostUpdateCompanionEnabledBusinessIds, host_update_companion_enabled_business_ids],
-        [HostSetCompanionInvalid, host_set_companion_invalid],
-        [HostBeginDelegateAuth, host_begin_delegate_auth],
-        [HostEndDelegateAuth, host_end_delegate_auth],
-        [HostCancelDelegateAuth, host_cancel_delegate_auth],
-        [HostProcessPreObtainToken, host_process_pre_obtain_token],
-        [HostProcessObtainToken, host_process_obtain_token],
-        [HostCancelObtainToken, host_cancel_obtain_token],
-        [HostCheckTemplateEnrolled, host_check_template_enrolled],
-        [HostRefreshToken, host_refresh_token],
-        [HostBindingSign, host_binding_sign],
-        [CompanionGetPersistedStatus, companion_get_persisted_status],
-        [CompanionProcessCheck, companion_process_check],
-        [CompanionInitKeyNegotiation, companion_init_key_negotiation],
-        [CompanionBeginAddHostBinding, companion_begin_add_host_binding],
-        [CompanionEndAddHostBinding, companion_end_add_host_binding],
-        [CompanionRemoveHostBinding, companion_remove_host_binding],
-        [CompanionPreIssueToken, companion_pre_issue_token],
-        [CompanionProcessIssueToken, companion_process_issue_token],
-        [CompanionCancelIssueToken, companion_cancel_issue_token],
-        [CompanionProcessTokenAuth, companion_process_token_auth],
-        [CompanionRevokeToken, companion_revoke_token],
-        [CompanionBeginDelegateAuth, companion_begin_delegate_auth],
-        [CompanionEndDelegateAuth, companion_end_delegate_auth],
-        [CompanionBeginObtainToken, companion_begin_obtain_token],
-        [CompanionEndObtainToken, companion_end_obtain_token],
-        [CompanionCancelObtainToken, companion_cancel_obtain_token],
-        [CompanionGenerateBindingSignatureChallenge, companion_generate_binding_signature_challenge],
-        [CompanionPurgeBindingSignatureChallenge, companion_purge_binding_signature_challenge]
-    ];
-    for info in infos {
-        if info.command_id as i32 == command_id {
-            return match info.handler.handle(input, output) {
-                Ok(()) => Ok(()),
-                Err(e) => {
-                    log_e!("command {:?} handle error:{:?}", info.command_id, e);
-                    Err(e)
-                },
-            };
-        }
+    let command = CommandId::try_from(command_id)?;
+    match command {
+        CommandId::Init => invoke_cmd_handle(input, output, init),
+        CommandId::GetExecutorInfo => invoke_cmd_handle(input, output, get_executor_info),
+        CommandId::SyncUserKeys => invoke_cmd_handle(input, output, sync_user_keys),
+        CommandId::OnRegisterFinish => invoke_cmd_handle(input, output, on_register_finish),
+        CommandId::HostGetPersistedStatus => invoke_cmd_handle(input, output, host_get_persisted_status),
+        CommandId::HostBeginCompanionCheck => invoke_cmd_handle(input, output, host_begin_companion_check),
+        CommandId::HostEndCompanionCheck => invoke_cmd_handle(input, output, host_end_companion_check),
+        CommandId::HostGetInitKeyNegotiation => invoke_cmd_handle(input, output, host_get_init_key_negotiation),
+        CommandId::HostBeginAddCompanion => invoke_cmd_handle(input, output, host_begin_add_companion),
+        CommandId::HostEndAddCompanion => invoke_cmd_handle(input, output, host_end_add_companion),
+        CommandId::HostRemoveCompanion => invoke_cmd_handle(input, output, host_remove_companion),
+        CommandId::HostPreIssueToken => invoke_cmd_handle(input, output, host_pre_issue_token),
+        CommandId::HostBeginIssueToken => invoke_cmd_handle(input, output, host_begin_issue_token),
+        CommandId::HostEndIssueToken => invoke_cmd_handle(input, output, host_end_issue_token),
+        CommandId::HostBeginTokenAuth => invoke_cmd_handle(input, output, host_begin_token_auth),
+        CommandId::HostEndTokenAuth => invoke_cmd_handle(input, output, host_end_token_auth),
+        CommandId::HostRevokeToken => invoke_cmd_handle(input, output, host_revoke_token),
+        CommandId::HostUpdateCompanionStatus => invoke_cmd_handle(input, output, host_update_companion_status),
+        CommandId::HostUpdateCompanionEnabledBusinessIds => {
+            invoke_cmd_handle(input, output, host_update_companion_enabled_business_ids)
+        },
+        CommandId::HostSetCompanionInvalid => invoke_cmd_handle(input, output, host_set_companion_invalid),
+        CommandId::HostBeginDelegateAuth => invoke_cmd_handle(input, output, host_begin_delegate_auth),
+        CommandId::HostEndDelegateAuth => invoke_cmd_handle(input, output, host_end_delegate_auth),
+        CommandId::HostPreObtainToken => invoke_cmd_handle(input, output, host_pre_obtain_token),
+        CommandId::HostProcessObtainToken => invoke_cmd_handle(input, output, host_process_obtain_token),
+        CommandId::HostCheckTemplateEnrolled => invoke_cmd_handle(input, output, host_check_template_enrolled),
+        CommandId::HostRefreshToken => invoke_cmd_handle(input, output, host_refresh_token),
+        CommandId::HostGetBindingSignature => invoke_cmd_handle(input, output, host_get_binding_signature),
+        CommandId::CompanionGetPersistedStatus => invoke_cmd_handle(input, output, companion_get_persisted_status),
+        CommandId::CompanionProcessCheck => invoke_cmd_handle(input, output, companion_process_check),
+        CommandId::CompanionInitKeyNegotiation => invoke_cmd_handle(input, output, companion_init_key_negotiation),
+        CommandId::CompanionBeginAddHostBinding => invoke_cmd_handle(input, output, companion_begin_add_host_binding),
+        CommandId::CompanionEndAddHostBinding => invoke_cmd_handle(input, output, companion_end_add_host_binding),
+        CommandId::CompanionRemoveHostBinding => invoke_cmd_handle(input, output, companion_remove_host_binding),
+        CommandId::CompanionPreIssueToken => invoke_cmd_handle(input, output, companion_pre_issue_token),
+        CommandId::CompanionProcessIssueToken => invoke_cmd_handle(input, output, companion_process_issue_token),
+        CommandId::CompanionProcessTokenAuth => invoke_cmd_handle(input, output, companion_process_token_auth),
+        CommandId::CompanionRevokeToken => invoke_cmd_handle(input, output, companion_revoke_token),
+        CommandId::CompanionBeginDelegateAuth => invoke_cmd_handle(input, output, companion_begin_delegate_auth),
+        CommandId::CompanionEndDelegateAuth => invoke_cmd_handle(input, output, companion_end_delegate_auth),
+        CommandId::CompanionBeginObtainToken => invoke_cmd_handle(input, output, companion_begin_obtain_token),
+        CommandId::CompanionEndObtainToken => invoke_cmd_handle(input, output, companion_end_obtain_token),
+        CommandId::CancelRequest => invoke_cmd_handle(input, output, cancel_request),
+        CommandId::CompanionGenerateBindingSignatureChallenge => {
+            invoke_cmd_handle(input, output, companion_generate_binding_signature_challenge)
+        },
+        CommandId::CompanionPurgeBindingSignatureChallenge => {
+            invoke_cmd_handle(input, output, companion_purge_binding_signature_challenge)
+        },
     }
-    log_e!("command id {:?} not recognized", command_id);
-    Err(ErrorCode::BadParam)
 }
 
 pub fn handle_rust_command(
@@ -238,7 +183,16 @@ pub fn handle_rust_command(
     };
     let mut log_trace_ffi = crate::entry::companion_device_auth_ffi::LogTraceArrayFfi::default();
     if trace_enabled {
-        log_trace_ffi.len = log_trace::export(&mut log_trace_ffi.data);
+        let mut entries = [log_trace::LogTraceEntry::default(); log_trace::MAX_ENTRIES];
+        let count = log_trace::snapshot(&mut entries) as usize;
+        for (dst, src) in log_trace_ffi.data.iter_mut().zip(entries.iter()).take(count) {
+            *dst = crate::entry::companion_device_auth_ffi::LogTraceEntryFfi {
+                code: src.code,
+                file_id: src.file_id,
+                line_num: src.line_num,
+            };
+        }
+        log_trace_ffi.len = count as u32;
     }
     log_trace::disable();
 
@@ -252,8 +206,6 @@ pub fn handle_rust_command(
 }
 
 pub fn handle_rust_env_init() -> Result<(), ErrorCode> {
-    crate::log_i!("init_rust_env begin");
-
     LoggerRegistry::set(Box::new(crate::impls::hilog_logger::HilogLogger::new()));
     StorageIoRegistry::set(Box::new(crate::impls::default_storage_io::DefaultStorageIo::new()));
     TimeKeeperRegistry::set(Box::new(crate::impls::default_time_keeper::DefaultTimeKeeper::new()));
@@ -289,6 +241,5 @@ pub fn handle_rust_env_uninit() -> Result<(), ErrorCode> {
     RequestManagerRegistry::reset();
     CompanionDeviceDbManagerRegistry::reset();
 
-    crate::log_i!("uninit_rust_env end");
     Ok(())
 }

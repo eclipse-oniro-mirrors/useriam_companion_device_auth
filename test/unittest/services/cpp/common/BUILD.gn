@@ -69,7 +69,9 @@ ohos_static_library("companion_device_auth_service_unittest_common_inner") {
 
   sources = _companion_device_auth_service_unittest_common_sources
 
-  cflags = [ "-DSTATIC_LIBRARY" ]
+  # Compile the same product branches as the product target so the default
+  # product code paths are covered by unit tests.
+  cflags = companion_device_auth_service_flags + [ "-DSTATIC_LIBRARY" ]
 
   public_configs = _companion_device_auth_service_unittest_common_public_configs
 
@@ -91,7 +93,9 @@ ohos_static_library("companion_device_auth_service_unittest_common") {
 
   sources = _companion_device_auth_service_unittest_common_sources
 
-  cflags = [ "-DSTATIC_LIBRARY" ]
+  # Compile the same product branches as the product target so the default
+  # product code paths are covered by unit tests.
+  cflags = companion_device_auth_service_flags + [ "-DSTATIC_LIBRARY" ]
 
   public_configs = _companion_device_auth_service_unittest_common_public_configs
 

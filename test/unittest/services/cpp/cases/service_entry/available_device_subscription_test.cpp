@@ -61,7 +61,7 @@ HWTEST_F(AvailableDeviceSubscriptionTest, Create_001, TestSize.Level0)
         .WillOnce(Invoke([](OnDeviceStatusChange &&callback) { return MakeSubscription(); }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED))
         .WillOnce(Return(std::vector<DeviceStatus> {}));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { 0, INVALID_SUB_PROFILE_ID }));
 
     auto subscription = AvailableDeviceSubscription::Create(userId, subscriptionManager);
@@ -93,7 +93,9 @@ HWTEST_F(AvailableDeviceSubscriptionTest, GetUserId_001, TestSize.Level0)
     EXPECT_EQ(subscription->GetUserId(), userId);
 }
 
-HWTEST_F(AvailableDeviceSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
+// The production remote-died path is the manager-wired deathHandler_: firing it must route into
+// SubscriptionManager::RemoveAvailableDeviceStatusCallback and drop the subscription from the map.
+HWTEST_F(AvailableDeviceSubscriptionTest, DeathHandler_001, TestSize.Level0)
 {
     MockGuard guard;
     auto subscriptionManager = SubscriptionManager::Create();
@@ -101,8 +103,17 @@ HWTEST_F(AvailableDeviceSubscriptionTest, GetWeakPtr_001, TestSize.Level0)
     auto subscription = AvailableDeviceSubscription::Create(userId, subscriptionManager);
     ASSERT_NE(subscription, nullptr);
 
-    auto weakPtr = subscription->GetWeakPtr();
-    EXPECT_FALSE(weakPtr.expired());
+    sptr<MockIIpcAvailableDeviceStatusCallback> callback = sptr<MockIIpcAvailableDeviceStatusCallback>::MakeSptr();
+    ASSERT_NE(callback, nullptr);
+
+    (void)subscriptionManager->AddAvailableDeviceStatusCallback(userId, CallerInfo {}, callback);
+    ASSERT_FALSE(subscriptionManager->availableDeviceSubscriptions_.empty());
+
+    auto stored = subscriptionManager->availableDeviceSubscriptions_.begin()->second;
+    ASSERT_NE(stored, nullptr);
+    stored->deathHandler_(callback);
+
+    EXPECT_TRUE(subscriptionManager->availableDeviceSubscriptions_.empty());
 }
 
 HWTEST_F(AvailableDeviceSubscriptionTest, OnCallbackAdded_001, TestSize.Level0)
@@ -167,7 +178,7 @@ HWTEST_F(AvailableDeviceSubscriptionTest, HandleDeviceStatusChange_ReportUnsynce
         }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED))
         .WillRepeatedly(Return(std::vector<DeviceStatus> { MakeUnsyncedStatus("device-1") }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillRepeatedly(Return(UserKey { userId, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCompanionManager(), GetAllCompanionStatus())
         .WillRepeatedly(Return(std::vector<CompanionStatus> {}));
@@ -198,7 +209,7 @@ HWTEST_F(AvailableDeviceSubscriptionTest, HandleDeviceStatusChange_SuppressBound
         }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED))
         .WillRepeatedly(Return(std::vector<DeviceStatus> { MakeUnsyncedStatus("device-1") }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillRepeatedly(Return(UserKey { userId, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCompanionManager(), GetAllCompanionStatus())
         .WillRepeatedly(Return(std::vector<CompanionStatus> { MakeBoundStatus(userId, "device-1", 200) }));
@@ -226,7 +237,7 @@ HWTEST_F(AvailableDeviceSubscriptionTest, HandleDeviceStatusChange_ReportDeviceB
         }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED))
         .WillRepeatedly(Return(std::vector<DeviceStatus> { MakeUnsyncedStatus("device-1") }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillRepeatedly(Return(UserKey { userId, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCompanionManager(), GetAllCompanionStatus())
         .WillRepeatedly(Return(std::vector<CompanionStatus> { MakeBoundStatus(999, "device-1", 200) }));
@@ -258,7 +269,7 @@ HWTEST_F(AvailableDeviceSubscriptionTest, HandleDeviceStatusChange_SuppressSynce
         }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetAllDeviceStatus(DeviceStatusFilter::INCLUDE_UNSYNCED))
         .WillRepeatedly(Return(std::vector<DeviceStatus> { syncedStatus }));
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillRepeatedly(Return(UserKey { userId, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCompanionManager(), GetCompanionStatus(_, _))
         .WillRepeatedly(Return(MakeBoundStatus(userId, "device-1", 200)));

@@ -14,7 +14,7 @@
  */
 
 /**
- * @file available_device_status_callback.h
+ * @file iavailable_device_status_callback.h
  *
  * @brief Callback invoked when available device status changes.
  */

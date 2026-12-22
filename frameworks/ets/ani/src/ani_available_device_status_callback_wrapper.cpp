@@ -39,14 +39,7 @@ void AniAvailableDeviceStatusCallbackWrapper::OnAvailableDeviceStatusChange(
     ::taihe::env_guard guard;
     ENSURE_OR_RETURN(guard.get_env() != nullptr);
 
-    std::vector<companionDeviceAuth::DeviceStatus> temp;
-    for (size_t i = 0; i < deviceStatusList.size(); ++i) {
-        companionDeviceAuth::DeviceStatus deviceStatus =
-            CompanionDeviceAuthAniHelper::ConvertDeviceStatus(deviceStatusList[i]);
-        temp.push_back(deviceStatus);
-    }
-    this->GetCallback()(
-        taihe::array<companionDeviceAuth::DeviceStatus>(taihe::copy_data_t {}, temp.data(), temp.size()));
+    this->GetCallback()(CompanionDeviceAuthAniHelper::ConvertDeviceStatusList(deviceStatusList));
 
     IAM_LOGI("success");
 }

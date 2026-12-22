@@ -59,7 +59,7 @@ private:
     LocalDeviceProfile profile_;
     LocalDeviceAuthState authState_;
 
-    std::map<int32_t, std::function<void(bool)>> statusSubscribers_;
+    std::map<SubscribeId, OnAuthMaintainActiveChange> statusSubscribers_;
     std::unique_ptr<Subscription> authMaintainSubscription_;
     std::unique_ptr<Subscription> unlockedActiveUserKeySubscription_;
 

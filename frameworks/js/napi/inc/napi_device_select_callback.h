@@ -19,14 +19,10 @@
 #include <mutex>
 
 #include "napi/native_api.h"
-#include "napi/native_common.h"
 #include "nocopyable.h"
 
-#include "common_defines.h"
 #include "companion_device_auth_napi_helper.h"
-#include "companion_device_auth_types.h"
 #include "idevice_select_callback.h"
-#include "set_device_select_result_callback.h"
 
 namespace OHOS {
 namespace UserIam {
@@ -51,4 +47,4 @@ private:
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
-#endif // NapiDeviceSelectCallback
+#endif // NAPI_DEVICE_SELECT_CALLBACK_H

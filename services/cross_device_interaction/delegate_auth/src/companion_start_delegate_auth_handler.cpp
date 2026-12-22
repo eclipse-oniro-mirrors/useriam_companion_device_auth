@@ -68,7 +68,7 @@ void CompanionStartDelegateAuthHandler::HandleRequest(const Attributes &request,
         .connectionName = std::move(connectionName),
         .companionUserKey = startRequestOpt->companionUserKey,
         .hostDeviceKey = startRequestOpt->hostDeviceKey,
-        .startDelegateAuthRequest = std::move(startRequestOpt->extraInfo),
+        .startDelegateAuthRequestSecMessage = std::move(startRequestOpt->secMessage),
         .delegateAuthParam = std::move(delegateAuthParam),
         .bindingSignatureProof = std::move(startRequestOpt->bindingSignatureProof).value_or(BindingSignatureProof {}),
     };

@@ -34,7 +34,7 @@ public:
     MOCK_METHOD(bool, OpenConnection,
         (const std::string &connectionName, ConnectionMode connectionMode, const PhysicalDeviceKey &physicalDeviceKey),
         (override));
-    MOCK_METHOD(void, CloseConnection, (const std::string &connectionName, const std::string &reason), (override));
+    MOCK_METHOD(void, CloseConnection, (const std::string &connectionName, const ConnReason &reason), (override));
     MOCK_METHOD(bool, SendMessage, (const std::string &connectionName, const std::vector<uint8_t> &rawMsg), (override));
 
     MOCK_METHOD(std::unique_ptr<Subscription>, SubscribePhysicalDeviceStatus,
@@ -56,7 +56,7 @@ public:
         (const DeviceKey &deviceKey, uint32_t tokenId, OnCheckOperationIntentResult &&resultCallback), (override));
 
     MOCK_METHOD(bool, RequiresDisconnectNotification, (), (const, override));
-    MOCK_METHOD(void, OnRemoteDisconnect, (const std::string &connectionName, const std::string &reason), (override));
+    MOCK_METHOD(void, OnRemoteDisconnect, (const std::string &connectionName, const ConnReason &reason), (override));
 
     MOCK_METHOD(void, RefreshPhysicalDeviceStatus, (), (override));
 };

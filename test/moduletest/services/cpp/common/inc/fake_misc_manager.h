@@ -45,7 +45,7 @@ public:
         return true;
     }
 
-    bool GetDeviceDeviceSelectResult(uint32_t tokenId, SelectPurpose, DeviceSelectResultHandler &&handler) override
+    bool GetDeviceSelectResult(uint32_t tokenId, SelectPurpose, DeviceSelectResultHandler &&handler) override
     {
         auto it = callbacks_.find(tokenId);
         if (it == callbacks_.end()) {

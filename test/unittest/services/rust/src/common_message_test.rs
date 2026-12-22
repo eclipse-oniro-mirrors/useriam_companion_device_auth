@@ -13,15 +13,14 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::CommonMessageTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::common::secret::SecretBox;
 use crate::impls::openssl_crypto_engine::OpenSSLCryptoEngine;
 use crate::jobs::message_crypto;
 use crate::log_i;
-use crate::request::jobs::common_message::{SecCommonReply, SecCommonRequest, SecIssueToken};
+use crate::request::common::common_message::{SecCommonReply, SecCommonRequest, SecTokenPayload};
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::ut_registry_guard;
 use crate::utils::{Attribute, AttributeKey};
@@ -37,7 +36,7 @@ fn sec_common_request_decode_test_miss_message() {
     log_i!("sec_common_request_decode_test_miss_message start");
 
     let mut attribute = Attribute::new();
-    attribute.set_u16_slice(AttributeKey::AttrKaAlgoList, &Vec::new());
+    attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &Vec::new());
     let message = attribute.to_bytes().unwrap();
 
     let result = SecCommonRequest::decode(&message, ProcessorType::Default);
@@ -181,7 +180,7 @@ fn sec_common_reply_decode_test_miss_message() {
     log_i!("sec_common_reply_decode_test_miss_message start");
 
     let mut attribute = Attribute::new();
-    attribute.set_u16_slice(AttributeKey::AttrKaAlgoList, &Vec::new());
+    attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &Vec::new());
     let message = attribute.to_bytes().unwrap();
 
     let result = SecCommonReply::decode(&message, ProcessorType::Default);
@@ -289,17 +288,17 @@ fn sec_issue_token_encrypt_decrypt_roundtrip_test() {
 
     let session_key = [SESSION_KEY_FILL; SESSION_KEY_LEN];
     let aead_algorithm = AeadAlgoType::Aes256Gcm as u16;
-    let issue_token = SecIssueToken {
+    let issue_token = SecTokenPayload {
         challenge: CHALLENGE,
         atl: AuthTrustLevel::Atl3 as i32,
         token: SecretBox::new([TOKEN_FILL; TOKEN_KEY_LEN]),
     };
 
     let sec_message = issue_token
-        .encrypt_issue_token(&[1u8; HKDF_SALT_SIZE], ProcessorType::Default, &session_key, aead_algorithm)
+        .encrypt(&[1u8; HKDF_SALT_SIZE], ProcessorType::Default, &session_key, aead_algorithm)
         .unwrap();
     let decoded =
-        SecIssueToken::decrypt_issue_token(&sec_message, ProcessorType::Default, &session_key, aead_algorithm).unwrap();
+        SecTokenPayload::decrypt(&sec_message, ProcessorType::Default, &session_key, aead_algorithm).unwrap();
 
     assert!(decoded.token == issue_token.token);
     assert_eq!(decoded.challenge, issue_token.challenge);
@@ -318,14 +317,14 @@ fn sec_issue_token_decode_rejects_wrong_token_length_test() {
     inner.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN - 1]);
     let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(
         AeadAlgoType::Aes256Gcm as u16,
-        inner.to_bytes().unwrap().as_slice(),
+        inner.to_secret_bytes().unwrap().as_slice(),
         &session_key,
     )
     .unwrap();
     let sec_message =
         SecCommonRequest { salt: [1u8; HKDF_SALT_SIZE], tag, iv, encrypt_data }.encode(ProcessorType::Default).unwrap();
 
-    let result = SecIssueToken::decrypt_issue_token(
+    let result = SecTokenPayload::decrypt(
         &sec_message,
         ProcessorType::Default,
         &session_key,

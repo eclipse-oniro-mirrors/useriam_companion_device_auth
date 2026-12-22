@@ -14,7 +14,7 @@
  */
 
 use crate::common::constants::{
-    ErrorCode, P256, BINDING_SIGNATURE_CHALLENGE_LEN, BINDING_SIGNATURE_PRI_KEY_LEN,
+    BindingSignatureAlgoType, ErrorCode, BINDING_SIGNATURE_CHALLENGE_LEN, BINDING_SIGNATURE_PRI_KEY_LEN,
     BINDING_SIGNATURE_PUB_KEY_LEN, BINDING_SIGNATURE_VALUE_MAX_LEN, PROTOCOL_VERSION_2, validate_protocol_id,
 };
 use crate::common::identifiers::{BindingId, TemplateId};
@@ -35,66 +35,40 @@ fn check_challenge_len(challenge: &[u8]) -> Result<(), ErrorCode> {
 }
 
 pub fn check_pub_key(alg_id: u16, pub_key: &[u8]) -> Result<(), ErrorCode> {
-    match alg_id {
-        P256 => CryptoEngineRegistry::get().p256_check_pub_key(pub_key).map_err(|e| p!(e)),
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => CryptoEngineRegistry::get().p256_check_pub_key(pub_key).map_err(|e| p!(e)),
     }
 }
 
 pub fn generate_key_pair(alg_id: u16) -> Result<KeyPair, ErrorCode> {
-    match alg_id {
-        P256 => {
-            CryptoEngineRegistry::get().generate_p256_key_pair().map_err(|e| p!(e))
-        },
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => CryptoEngineRegistry::get().generate_p256_key_pair().map_err(|e| p!(e)),
     }
 }
 
 fn sign(alg_id: u16, pri_key: &[u8], data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
-    match alg_id {
-        P256 => CryptoEngineRegistry::get().p256_ecdsa_sign(pri_key, data).map_err(|e| p!(e)),
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => CryptoEngineRegistry::get().p256_ecdsa_sign(pri_key, data).map_err(|e| p!(e)),
     }
 }
 
 fn verify(alg_id: u16, pub_key: &[u8], data: &[u8], signature: &[u8]) -> Result<(), ErrorCode> {
-    match alg_id {
-        P256 => CryptoEngineRegistry::get()
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => CryptoEngineRegistry::get()
             .p256_ecdsa_verify(pub_key, data, signature)
             .map_err(|_| ErrorCode::BindingSignatureVerifyFailed),
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
     }
 }
 
 pub fn pub_key_len(alg_id: u16) -> Result<usize, ErrorCode> {
-    match alg_id {
-        P256 => Ok(BINDING_SIGNATURE_PUB_KEY_LEN),
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => Ok(BINDING_SIGNATURE_PUB_KEY_LEN),
     }
 }
 
 pub fn pri_key_len(alg_id: u16) -> Result<usize, ErrorCode> {
-    match alg_id {
-        P256 => Ok(BINDING_SIGNATURE_PRI_KEY_LEN),
-        _ => {
-            log_e!("unsupported binding signature alg: {}", alg_id);
-            Err(ErrorCode::AlgorithmNegotiationFailed)
-        },
+    match BindingSignatureAlgoType::try_from(alg_id).map_err(|e| p!(e))? {
+        BindingSignatureAlgoType::P256 => Ok(BINDING_SIGNATURE_PRI_KEY_LEN),
     }
 }
 
@@ -102,7 +76,7 @@ pub fn host_binding_sign(template_id: TemplateId, challenge: &[u8]) -> Result<cr
     log_i!("host_binding_sign start, template_id:{}", template_id);
     check_challenge_len(challenge)?;
     let binding_signature_key =
-        CompanionDeviceDbManagerRegistry::get().read_device_binding_signature_key(template_id).map_err(|e| p!(e))?;
+        CompanionDeviceDbManagerRegistry::get().read_binding_signature_key(template_id).map_err(|e| p!(e))?;
     sign(binding_signature_key.alg_id, &binding_signature_key.pri_key, challenge)
 }
 
@@ -112,10 +86,10 @@ pub fn verify_binding_signature(
     signature: &[u8],
 ) -> Result<(), ErrorCode> {
     log_i!("verify_binding_signature start, binding_id:{}", binding_id);
-    let device_info =
-        HostBindingDbManagerRegistry::get().get_device_by_binding_id(binding_id).map_err(|e| p!(e))?;
-    validate_protocol_id(device_info.enrolled_protocol_id)?;
-    let is_v2 = device_info.enrolled_protocol_id == PROTOCOL_VERSION_2;
+    let host_binding =
+        HostBindingDbManagerRegistry::get().get_by_binding_id(binding_id).map_err(|e| p!(e))?;
+    validate_protocol_id(host_binding.enrolled_protocol_id)?;
+    let is_v2 = host_binding.enrolled_protocol_id == PROTOCOL_VERSION_2;
     let proof_present = !challenge.is_empty() || !signature.is_empty();
     match (is_v2, proof_present) {
         (false, false) => Ok(()),

@@ -46,9 +46,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<HostRemoveHostBindingRe
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    (void)request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    (void)request->ShouldCancelOnNewRequest(mockNewRequest);
 }
 
 static void FuzzOnStart(std::shared_ptr<HostRemoveHostBindingRequest> &request, FuzzedDataProvider &fuzzData)

@@ -38,14 +38,6 @@ constexpr size_t MAX_SYNCED_PEERS = 50;
 constexpr uint64_t SYNCED_PEER_TTL_MS = 7ULL * 24 * 60 * 60 * 1000;
 } // namespace
 
-bool SyncedPeerRegistry::Start()
-{
-    peerSyncSubscription_ =
-        GetEventBus().Subscribe(EventType::PEER_SYNCED, [this](const EventData &data) { HandlePeerSynced(data); });
-    ENSURE_OR_RETURN_VAL(peerSyncSubscription_ != nullptr, false);
-    return true;
-}
-
 void SyncedPeerRegistry::HandlePeerSynced(const EventData &data)
 {
     Attributes payload(data);

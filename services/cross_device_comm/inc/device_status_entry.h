@@ -21,8 +21,6 @@
 #include <string>
 #include <vector>
 
-#include "nocopyable.h"
-
 #include "backoff_retry_timer.h"
 #include "cross_device_common.h"
 #include "service_common.h"
@@ -31,11 +29,14 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class DeviceStatusEntry : public NoCopyable {
+class DeviceStatusEntry {
 public:
     DeviceStatusEntry(const PhysicalDeviceStatus &physicalStatus, std::function<void()> &&retrySync,
-        std::vector<BusinessId> hostSupportBusinessIds = {});
-    DeviceStatusEntry(DeviceStatusEntry &&other) noexcept;
+        std::vector<BusinessId> hostSupportedBusinessIds = {});
+    DeviceStatusEntry(DeviceStatusEntry &&) noexcept = default;
+    DeviceStatusEntry(const DeviceStatusEntry &) = delete;
+    DeviceStatusEntry &operator=(const DeviceStatusEntry &) = delete;
+    DeviceStatusEntry &operator=(DeviceStatusEntry &&) = delete;
     ~DeviceStatusEntry();
 
     void OnSyncSuccess();
@@ -52,11 +53,10 @@ public:
     std::string GetDeviceName() const;
     bool SetPhysicalCompanionBusinessIds(std::vector<BusinessId> physicalCompanionBusinessIds);
     bool SetSyncCompanionBusinessIds(std::vector<BusinessId> syncCompanionBusinessIds);
-    const std::vector<BusinessId> &GetSupportedBusinessIds() const;
 
     PhysicalDeviceKey physicalDeviceKey;
     ChannelId channelId { ChannelId::INVALID };
-    UserKey deviceUserKey;
+    UserKey companionUserKey;
     std::string deviceModelInfo {};
     std::string deviceUserName {};
     std::string physicalDeviceName {};
@@ -72,7 +72,7 @@ public:
     std::optional<uint32_t> atlRevokeDelayMs;
     Atl physicalMaxAuthTrustLevel { ATL0 };
     std::optional<Atl> syncMaxAuthTrustLevel;
-    bool refreshToken { false };
+    bool isTokenRefreshEnabled { false };
     bool reportUnsynced { false };
     bool isSynced { false };
     bool isSyncInProgress { false };
@@ -85,7 +85,7 @@ public:
 private:
     void RecomputeEffectiveBusinessIds();
 
-    std::vector<BusinessId> hostSupportBusinessIds_;
+    std::vector<BusinessId> hostSupportedBusinessIds_;
     std::vector<BusinessId> physicalCompanionBusinessIds_;
     std::vector<BusinessId> syncCompanionBusinessIds_;
     std::vector<BusinessId> effectiveBusinessIds_;

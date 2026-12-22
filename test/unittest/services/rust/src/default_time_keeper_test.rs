@@ -26,9 +26,6 @@ fn test_time_functions() {
     let rtc_time = keeper.get_rtc_time().unwrap();
     assert!(rtc_time > 0);
 
-    let ree_time = keeper.get_ree_time().unwrap();
-    assert!(ree_time > 0);
-
     let system_time2 = keeper.get_system_time().unwrap();
     assert!(system_time2 >= system_time);
 

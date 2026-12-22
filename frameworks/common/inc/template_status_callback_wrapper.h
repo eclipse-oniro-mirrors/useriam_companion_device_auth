@@ -16,32 +16,21 @@
 #ifndef TEMPLATE_STATUS_CALLBACK_WRAPPER_H
 #define TEMPLATE_STATUS_CALLBACK_WRAPPER_H
 
+#include "callback_wrapper.h"
 #include "itemplate_status_callback.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 template <typename T>
-class TemplateStatusCallbackWrapper : public ITemplateStatusCallback {
+class TemplateStatusCallbackWrapper : public ITemplateStatusCallback, public CallbackWrapper<T> {
 public:
-    TemplateStatusCallbackWrapper(T callback) : callback_(callback)
+    TemplateStatusCallbackWrapper(T callback) : CallbackWrapper<T>(callback)
     {
     }
     ~TemplateStatusCallbackWrapper() = default;
 
     void OnTemplateStatusChange(const std::vector<ClientTemplateStatus> templateStatusList) override;
-
-    bool operator==(const TemplateStatusCallbackWrapper &other) const
-    {
-        return callback_ == other.GetCallback();
-    }
-    const T &GetCallback() const
-    {
-        return callback_;
-    }
-
-private:
-    T callback_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

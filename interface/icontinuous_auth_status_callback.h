@@ -14,7 +14,7 @@
  */
 
 /**
- * @file continuous_auth_status_callback.h
+ * @file icontinuous_auth_status_callback.h
  *
  * @brief Callback invoked when continuous authentication results change.
  */

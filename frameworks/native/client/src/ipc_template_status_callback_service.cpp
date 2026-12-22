@@ -24,6 +24,7 @@
 
 #include "common_defines.h"
 #include "companion_device_auth_common_defines.h"
+#include "ipc_client_conversion.h"
 
 #define LOG_TAG "CDA_SDK"
 #define LOG_FILE_ID LOG_FILE_IPC_TEMPLATE_STATUS_CB_SERVICE
@@ -33,7 +34,7 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 IpcTemplateStatusCallbackService::IpcTemplateStatusCallbackService(int32_t userId,
     const std::shared_ptr<ITemplateStatusCallback> &impl)
-    : userId_(userId),
+    : localUserId_(userId),
       callback_(impl)
 {
 }
@@ -46,58 +47,17 @@ int32_t IpcTemplateStatusCallbackService::OnTemplateStatusChange(
 
     std::vector<ClientTemplateStatus> clientTemplateStatusList;
     for (const auto &templateStatus : templateStatusList) {
-        IAM_LOGI("templateId:%{public}s, confirmed:%{public}d, valid:%{public}d, localUserId:%{public}d, "
-                 "addedTime:%{public}" PRId64 ", enabledBusinessIds:%{public}s, "
-                 "key(idType:%{public}d, id:%{public}s, userId:%{public}d), "
-                 "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, online:%{public}d, "
-                 "supportedBusinessIds:%{public}s, atl(valid:%{public}d, value:%{public}d)",
-            GET_MASKED_NUM_CSTR(templateStatus.templateId), templateStatus.isConfirmed, templateStatus.isValid,
-            templateStatus.localUserId, templateStatus.addedTime,
-            GetVectorString(templateStatus.enabledBusinessIds).c_str(),
-            templateStatus.deviceStatus.deviceKey.deviceIdType,
-            GetMaskedString(templateStatus.deviceStatus.deviceKey.deviceId).c_str(),
-            templateStatus.deviceStatus.deviceKey.deviceUserId,
-            GET_MASKED_STR_CSTR(templateStatus.deviceStatus.deviceUserName),
-            GET_MASKED_STR_CSTR(templateStatus.deviceStatus.deviceModelInfo),
-            GET_MASKED_STR_CSTR(templateStatus.deviceStatus.deviceName), templateStatus.deviceStatus.isOnline,
-            GetVectorString(templateStatus.deviceStatus.supportedBusinessIds).c_str(), templateStatus.hasAuthTrustLevel,
-            templateStatus.authTrustLevel);
-        ClientDeviceKey clientDeviceKey;
-        clientDeviceKey.deviceIdType = templateStatus.deviceStatus.deviceKey.deviceIdType;
-        clientDeviceKey.deviceId = templateStatus.deviceStatus.deviceKey.deviceId;
-        clientDeviceKey.deviceUserId = templateStatus.deviceStatus.deviceKey.deviceUserId;
-        clientDeviceKey.deviceSubProfileId = templateStatus.deviceStatus.deviceKey.deviceSubProfileId;
-
-        ClientDeviceStatus clientDeviceStatus;
-        clientDeviceStatus.deviceKey = clientDeviceKey;
-        clientDeviceStatus.deviceUserName = templateStatus.deviceStatus.deviceUserName;
-        clientDeviceStatus.deviceModelInfo = templateStatus.deviceStatus.deviceModelInfo;
-        clientDeviceStatus.deviceName = templateStatus.deviceStatus.deviceName;
-        clientDeviceStatus.isOnline = templateStatus.deviceStatus.isOnline;
-        clientDeviceStatus.supportedBusinessIds = templateStatus.deviceStatus.supportedBusinessIds;
-        clientDeviceStatus.deviceSubProfileName = templateStatus.deviceStatus.deviceSubProfileName;
-        clientDeviceStatus.maxAuthTrustLevel = templateStatus.deviceStatus.maxAuthTrustLevel;
-
-        ClientTemplateStatus clientTemplateStatus;
-        clientTemplateStatus.templateId = templateStatus.templateId;
-        clientTemplateStatus.isConfirmed = templateStatus.isConfirmed;
-        clientTemplateStatus.isValid = templateStatus.isValid;
-        clientTemplateStatus.localUserId = templateStatus.localUserId;
-        clientTemplateStatus.addedTime = templateStatus.addedTime;
-        clientTemplateStatus.enabledBusinessIds = templateStatus.enabledBusinessIds;
-        clientTemplateStatus.deviceStatus = clientDeviceStatus;
-        clientTemplateStatus.authTrustLevel =
-            templateStatus.hasAuthTrustLevel ? std::optional<int32_t>(templateStatus.authTrustLevel) : std::nullopt;
-        clientTemplateStatusList.push_back(clientTemplateStatus);
+        PrintIpcTemplateStatus(templateStatus);
+        clientTemplateStatusList.push_back(ToClientTemplateStatus(templateStatus));
     }
 
     callback_->OnTemplateStatusChange(clientTemplateStatusList);
     return SUCCESS;
 }
 
-int32_t IpcTemplateStatusCallbackService::GetUserId()
+int32_t IpcTemplateStatusCallbackService::GetLocalUserId()
 {
-    return userId_;
+    return localUserId_;
 }
 
 std::shared_ptr<ITemplateStatusCallback> IpcTemplateStatusCallbackService::GetCallback()

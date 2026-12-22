@@ -83,7 +83,7 @@ protected:
 void ExpectBoundSyncRequestMocks(MockGuard &guard, const LocalDeviceProfile &profile,
     const HostBindingStatus &hostBindingStatus, CompanionProcessCheckInput &capturedInput)
 {
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -96,7 +96,7 @@ void ExpectBoundSyncRequestMocks(MockGuard &guard, const LocalDeviceProfile &pro
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessCheck(_, _))
         .WillOnce(Invoke([&capturedInput](const auto &input, auto &output) {
             capturedInput = input;
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
 }
@@ -118,7 +118,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_001, TestSize.Level
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -130,7 +130,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_001, TestSize.Level
         .WillOnce(Return(std::make_optional(hostBindingStatus_)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessCheck(_, _))
         .WillOnce(Invoke([](const CompanionProcessCheckInput &, CompanionProcessCheckOutput &output) {
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
 
@@ -178,7 +178,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_003, TestSize.Level
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_MINUS_1, INVALID_SUB_PROFILE_ID }));
 
     Attributes reply;
@@ -209,7 +209,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_004, TestSize.Level
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -251,7 +251,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_CheckFailurePropaga
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -292,7 +292,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_EmptyProofDespiteSu
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -334,7 +334,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_SecureProtocolNotSu
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -360,8 +360,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_SecureProtocolNotSu
 
 // Discovery announces the current enrollment secure protocol; the security agent independently
 // uses the persisted protocol to frame the existing binding's proof.
-HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundAnnouncesCurrentEnrollmentSecureProtocol,
-    TestSize.Level0)
+HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundAnnouncesEnrolledSecureProtocol, TestSize.Level0)
 {
     MockGuard guard;
 
@@ -373,7 +372,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundAnnouncesCurre
     // layer. The echo is verified with DEFAULT, the only value this build accepts.
     constexpr auto newSecureProtocol = SecureProtocolId::DEFAULT;
     profile.companionSecureProtocolId = newSecureProtocol;
-    HostBindingStatus bindingStatus = hostBindingStatus_;
+    HostBindingStatus hostBindingStatus = hostBindingStatus_;
 
     Attributes request;
     SyncDeviceStatusRequest syncDeviceStatusRequest = { .hostProtocolIdList = { ProtocolId::VERSION_1 },
@@ -386,7 +385,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundAnnouncesCurre
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -395,10 +394,10 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundAnnouncesCurre
         .WillOnce(Return("TestDevice"));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(profile));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
-        .WillOnce(Return(std::make_optional(bindingStatus)));
+        .WillOnce(Return(std::make_optional(hostBindingStatus)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessCheck(_, _))
         .WillOnce(Invoke([](const CompanionProcessCheckInput &, CompanionProcessCheckOutput &output) {
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
 
@@ -431,7 +430,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_006, TestSize.Level
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName()).WillOnce(Return(std::nullopt));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(profile_));
@@ -495,7 +494,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_EncodesUserTypePref
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -533,7 +532,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_PublishesPeerSynced
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -585,7 +584,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_ProtocolNegotiation
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(profile_));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).WillOnce(Return(std::nullopt));
@@ -623,7 +622,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_SignedSyncAgainstV1
     Attributes request;
     BuildV2IntersectionSyncRequest(request);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -650,7 +649,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_SignedSyncAgainstV1
         (std::vector<ProtocolId> { ProtocolId::VERSION_1, ProtocolId::VERSION_2 }));
     // Nothing to prove for: the complete support set is announced in both protocol fields.
     EXPECT_EQ(decoded->companionSupportedProtocolIdList, decoded->companionProofProtocolIdList);
-    EXPECT_TRUE(decoded->companionCheckResponse.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
     std::vector<uint8_t> proof;
     ASSERT_TRUE(reply.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, proof));
     EXPECT_TRUE(proof.empty());
@@ -672,7 +671,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_AssertedActiveUserW
     request.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, INT32_100);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID, INVALID_SUB_PROFILE_ID);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(profile_));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _)).WillOnce(Return(std::nullopt));
@@ -713,7 +712,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_BoundRoundCheckFail
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -761,7 +760,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_AssertedInactiveUse
     request.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_USER_ID, INT32_200);
     request.SetInt32Value(Attributes::ATTR_CDA_SA_COMPANION_SUB_PROFILE_ID, INVALID_SUB_PROFILE_ID);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -800,8 +799,8 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
     LocalDeviceProfile profile = { .companionProtocols = { ProtocolId::VERSION_1, ProtocolId::VERSION_2 },
         .companionSecureProtocolId = SecureProtocolId::DEFAULT,
         .companionCapabilities = { Capability::TOKEN_AUTH } };
-    HostBindingStatus v2Binding = hostBindingStatus_;
-    v2Binding.enrolledProtocolId = ProtocolId::VERSION_2;
+    HostBindingStatus v2HostBindingStatus = hostBindingStatus_;
+    v2HostBindingStatus.enrolledProtocolId = ProtocolId::VERSION_2;
 
     Attributes request;
     SyncDeviceStatusRequest syncDeviceStatusRequest = { .hostProtocolIdList = { ProtocolId::VERSION_1,
@@ -815,7 +814,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
         static_cast<int32_t>(syncDeviceStatusRequest.hostDeviceKey.idType));
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -824,7 +823,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
         .WillOnce(Return("TestDevice"));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceProfile()).WillOnce(Return(profile));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(_, _))
-        .WillOnce(Return(std::make_optional(v2Binding)));
+        .WillOnce(Return(std::make_optional(v2HostBindingStatus)));
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessCheck(_, _)).Times(0);
 
     Attributes reply;
@@ -842,7 +841,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
         (std::vector<ProtocolId> { ProtocolId::VERSION_1, ProtocolId::VERSION_2 }));
     // Nothing to prove for: the complete support set is announced in both protocol fields.
     EXPECT_EQ(decoded->companionSupportedProtocolIdList, decoded->companionProofProtocolIdList);
-    EXPECT_TRUE(decoded->companionCheckResponse.empty());
+    EXPECT_TRUE(decoded->secMessage.empty());
     std::vector<uint8_t> proof;
     ASSERT_TRUE(reply.GetUint8ArrayValue(Attributes::ATTR_CDA_SA_EXTRA_INFO, proof));
     EXPECT_TRUE(proof.empty());
@@ -871,7 +870,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
     request.SetStringValue(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER, syncDeviceStatusRequest.hostDeviceKey.deviceId);
 
     CompanionProcessCheckInput capturedInput = {};
-    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    EXPECT_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillOnce(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
     EXPECT_CALL(guard.GetUserKeyManager(), GetActiveUserName())
         .WillOnce(Return(std::optional<std::string>("TestUser")));
@@ -884,7 +883,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
     EXPECT_CALL(guard.GetSecurityAgent(), CompanionProcessCheck(_, _))
         .WillOnce(Invoke([&capturedInput](const auto &input, auto &output) {
             capturedInput = input;
-            output.companionCheckResponse = { 1 };
+            output.secMessage = { 1 };
             return ResultCode::SUCCESS;
         }));
 
@@ -895,7 +894,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_UnsignedSyncAgainst
 
     EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, replyResult));
     EXPECT_EQ(replyResult, static_cast<int32_t>(ResultCode::SUCCESS));
-    EXPECT_EQ(capturedInput.companionProofProtocolList,
+    EXPECT_EQ(capturedInput.companionProofProtocolIdList,
         std::vector<uint16_t> { static_cast<uint16_t>(ProtocolId::VERSION_1) });
     EXPECT_TRUE(capturedInput.bindingSignatureProof.challenge.empty());
     EXPECT_TRUE(capturedInput.bindingSignatureProof.signature.empty());
@@ -942,7 +941,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_V1BindingProvesWith
 
     EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, replyResult));
     EXPECT_EQ(replyResult, static_cast<int32_t>(ResultCode::SUCCESS));
-    EXPECT_EQ(capturedInput.companionProofProtocolList,
+    EXPECT_EQ(capturedInput.companionProofProtocolIdList,
         std::vector<uint16_t> { static_cast<uint16_t>(ProtocolId::VERSION_1) });
 
     // The identifier attributes are injected by the transport layer, not by the message encoder;
@@ -996,7 +995,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_V1BindingProvesWith
 
     EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, replyResult));
     EXPECT_EQ(replyResult, static_cast<int32_t>(ResultCode::SUCCESS));
-    EXPECT_EQ(capturedInput.companionProofProtocolList,
+    EXPECT_EQ(capturedInput.companionProofProtocolIdList,
         (std::vector<uint16_t> { static_cast<uint16_t>(ProtocolId::VERSION_1),
             static_cast<uint16_t>(ProtocolId::VERSION_2) }));
     EXPECT_TRUE(capturedInput.bindingSignatureProof.signature.empty());
@@ -1023,15 +1022,15 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_V2BindingProvesWith
     LocalDeviceProfile profile = { .companionProtocols = { ProtocolId::VERSION_1, ProtocolId::VERSION_2 },
         .companionSecureProtocolId = SecureProtocolId::DEFAULT,
         .companionCapabilities = { Capability::TOKEN_AUTH } };
-    HostBindingStatus v2Binding = hostBindingStatus_;
-    v2Binding.enrolledProtocolId = ProtocolId::VERSION_2;
+    HostBindingStatus v2HostBindingStatus = hostBindingStatus_;
+    v2HostBindingStatus.enrolledProtocolId = ProtocolId::VERSION_2;
 
     // The signed request satisfies the proof gate for a V2 binding.
     Attributes request;
     BuildV2IntersectionSyncRequest(request);
 
     CompanionProcessCheckInput capturedInput = {};
-    ExpectBoundSyncRequestMocks(guard, profile, v2Binding, capturedInput);
+    ExpectBoundSyncRequestMocks(guard, profile, v2HostBindingStatus, capturedInput);
 
     Attributes reply;
     ErrorGuard errorGuard([](ResultCode) {});
@@ -1040,7 +1039,7 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, HandleRequest_V2BindingProvesWith
 
     EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, replyResult));
     EXPECT_EQ(replyResult, static_cast<int32_t>(ResultCode::SUCCESS));
-    EXPECT_EQ(capturedInput.companionProofProtocolList,
+    EXPECT_EQ(capturedInput.companionProofProtocolIdList,
         (std::vector<uint16_t> { static_cast<uint16_t>(ProtocolId::VERSION_1),
             static_cast<uint16_t>(ProtocolId::VERSION_2) }));
     EXPECT_FALSE(capturedInput.bindingSignatureProof.signature.empty());
@@ -1067,35 +1066,42 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, NegotiateSyncParameters_SucceedsF
     request.hostProtocolIdList = profile.companionProtocols;
     request.hostCapabilityList = profile.companionCapabilities;
     ErrorGuard errorGuard([](ResultCode) {});
+    std::vector<ProtocolId> companionProofProtocolIdList;
     for (auto enrolled : profile.companionProtocols) {
-        auto binding = hostBindingStatus_;
-        binding.enrolledProtocolId = enrolled;
-        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile, binding, errorGuard), ResultCode::SUCCESS);
+        auto hostBindingStatus = hostBindingStatus_;
+        hostBindingStatus.enrolledProtocolId = enrolled;
+        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile, hostBindingStatus, companionProofProtocolIdList,
+                      errorGuard),
+            ResultCode::SUCCESS);
     }
 }
 
-HWTEST_F(CompanionSyncDeviceStatusHandlerTest, NegotiateSyncParameters_DoesNotReplaceUnavailableEnrollment,
+HWTEST_F(CompanionSyncDeviceStatusHandlerTest, NegotiateSyncParameters_DoesNotReplaceUnavailableEnrolledProtocol,
     TestSize.Level0)
 {
     auto handler = std::make_unique<CompanionSyncDeviceStatusHandler>();
     ASSERT_NE(handler, nullptr);
-    auto binding = hostBindingStatus_;
-    binding.enrolledProtocolId = ProtocolId::VERSION_2;
+    auto hostBindingStatus = hostBindingStatus_;
+    hostBindingStatus.enrolledProtocolId = ProtocolId::VERSION_2;
     LocalDeviceProfile profile = profile_;
     profile.companionProtocols = { ProtocolId::VERSION_1, ProtocolId::VERSION_2 };
     SyncDeviceStatusRequest request;
     request.hostProtocolIdList = { ProtocolId::VERSION_1 };
     request.hostCapabilityList = profile.companionCapabilities;
     ResultCode error = GENERAL_ERROR;
+    std::vector<ProtocolId> companionProofProtocolIdList;
     {
         ErrorGuard errorGuard([&error](ResultCode code) { error = code; });
-        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile, binding, errorGuard), PROTOCOL_NEGOTIATION_FAILED);
+        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile, hostBindingStatus, companionProofProtocolIdList,
+                      errorGuard),
+            PROTOCOL_NEGOTIATION_FAILED);
     }
     EXPECT_EQ(error, PROTOCOL_NEGOTIATION_FAILED);
     request.hostProtocolIdList = profile.companionProtocols;
     {
         ErrorGuard errorGuard([&error](ResultCode code) { error = code; });
-        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile_, binding, errorGuard),
+        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile_, hostBindingStatus, companionProofProtocolIdList,
+                      errorGuard),
             PROTOCOL_NEGOTIATION_FAILED);
     }
     EXPECT_EQ(error, PROTOCOL_NEGOTIATION_FAILED);
@@ -1108,15 +1114,17 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, NegotiateSyncParameters_RejectsBi
 {
     auto handler = std::make_unique<CompanionSyncDeviceStatusHandler>();
     ASSERT_NE(handler, nullptr);
-    auto binding = hostBindingStatus_;
-    binding.enrolledProtocolId = ProtocolId::INVALID;
+    auto hostBindingStatus = hostBindingStatus_;
+    hostBindingStatus.enrolledProtocolId = ProtocolId::INVALID;
     SyncDeviceStatusRequest request;
     request.hostProtocolIdList = profile_.companionProtocols;
     request.hostCapabilityList = profile_.companionCapabilities;
     ResultCode error = GENERAL_ERROR;
+    std::vector<ProtocolId> companionProofProtocolIdList;
     {
         ErrorGuard errorGuard([&error](ResultCode code) { error = code; });
-        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile_, binding, errorGuard),
+        EXPECT_EQ(handler->NegotiateSyncParameters(request, profile_, hostBindingStatus, companionProofProtocolIdList,
+                      errorGuard),
             PROTOCOL_NEGOTIATION_FAILED);
     }
     EXPECT_EQ(error, PROTOCOL_NEGOTIATION_FAILED);
@@ -1131,14 +1139,14 @@ HWTEST_F(CompanionSyncDeviceStatusHandlerTest, QueryHostBindingStatus_UsesBothUs
     DeviceKey firstHost = hostDeviceKey_;
     DeviceKey secondHost = firstHost;
     secondHost.deviceUserId = INT32_200;
-    auto firstBinding = hostBindingStatus_;
-    firstBinding.enrolledProtocolId = ProtocolId::VERSION_1;
-    auto secondBinding = firstBinding;
-    secondBinding.enrolledProtocolId = ProtocolId::VERSION_2;
+    auto firstHostBindingStatus = hostBindingStatus_;
+    firstHostBindingStatus.enrolledProtocolId = ProtocolId::VERSION_1;
+    auto secondHostBindingStatus = firstHostBindingStatus;
+    secondHostBindingStatus.enrolledProtocolId = ProtocolId::VERSION_2;
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(companionUser, firstHost))
-        .WillOnce(Return(std::make_optional(firstBinding)));
+        .WillOnce(Return(std::make_optional(firstHostBindingStatus)));
     EXPECT_CALL(guard.GetHostBindingManager(), GetHostBindingStatus(companionUser, secondHost))
-        .WillOnce(Return(std::make_optional(secondBinding)));
+        .WillOnce(Return(std::make_optional(secondHostBindingStatus)));
     auto first = handler->QueryHostBindingStatus(companionUser, firstHost);
     auto second = handler->QueryHostBindingStatus(companionUser, secondHost);
     ASSERT_TRUE(first.has_value());

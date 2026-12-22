@@ -33,7 +33,7 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-using FwkResultCallback = std::function<void(ResultCode result, const std::vector<uint8_t> &extraInfo)>;
+using FwkResultCallback = std::function<void(ResultCode result, const std::vector<uint8_t> &fwkResultMessage)>;
 using ResultCodeCallback = std::function<void(ResultCode result)>;
 
 using RequestId = uint32_t;
@@ -140,7 +140,7 @@ enum class MessageType : uint16_t {
     INVALID = 0x0000,
     // Device status sync (0x01xx)
     SYNC_DEVICE_STATUS = 0x0101,
-    REQUEST_DEVICE_RESYNC = 0x0102,
+    REQUEST_RESYNC = 0x0102,
 
     // Bind companion device (0x03xx)
     INIT_KEY_NEGOTIATION = 0x0301,
@@ -304,7 +304,7 @@ public:
             capabilities == other.capabilities && supportedBusinessIds == other.supportedBusinessIds &&
             isOnline == other.isOnline && isAuthMaintainActive == other.isAuthMaintainActive &&
             deviceType == other.deviceType && atlRevokeDelayMs == other.atlRevokeDelayMs &&
-            refreshToken == other.refreshToken && lastSyncTimeMs == other.lastSyncTimeMs &&
+            isTokenRefreshEnabled == other.isTokenRefreshEnabled && lastSyncTimeMs == other.lastSyncTimeMs &&
             deviceSubProfileName == other.deviceSubProfileName && maxAuthTrustLevel == other.maxAuthTrustLevel;
     }
 
@@ -322,7 +322,7 @@ public:
     std::optional<bool> isAuthMaintainActive;
     DeviceType deviceType { DeviceType::INVALID };
     std::optional<uint32_t> atlRevokeDelayMs;
-    bool refreshToken { false };
+    bool isTokenRefreshEnabled { false };
     SteadyTimeMs lastSyncTimeMs { 0 };
     std::string deviceSubProfileName {};
     Atl maxAuthTrustLevel { ATL0 };
@@ -358,7 +358,7 @@ struct PersistedCompanionStatus {
     std::string deviceSubProfileName {};
     std::string iconFileName {};
     ProtocolId enrolledProtocolId { ProtocolId::VERSION_1 };
-    std::vector<Capability> capabilities {};
+    std::vector<Capability> enrolledCapabilityList {};
     Atl maxAuthTrustLevel { ATL0 };
 };
 
@@ -380,7 +380,7 @@ struct CompanionStatus {
         companionDeviceStatus.supportedBusinessIds = persistedStatus.supportedBusinessIds;
         companionDeviceStatus.deviceSubProfileName = persistedStatus.deviceSubProfileName;
         companionDeviceStatus.selectedProtocolId = persistedStatus.enrolledProtocolId;
-        companionDeviceStatus.capabilities = persistedStatus.capabilities;
+        companionDeviceStatus.capabilities = persistedStatus.enrolledCapabilityList;
         iconFileName = persistedStatus.iconFileName;
         companionDeviceStatus.maxAuthTrustLevel = persistedStatus.maxAuthTrustLevel;
         enrolledProtocolId = persistedStatus.enrolledProtocolId;
@@ -405,7 +405,7 @@ struct CompanionStatus {
         persistedStatus.deviceSubProfileName = companionDeviceStatus.deviceSubProfileName;
         persistedStatus.iconFileName = iconFileName;
         persistedStatus.enrolledProtocolId = enrolledProtocolId;
-        persistedStatus.capabilities = companionDeviceStatus.capabilities;
+        persistedStatus.enrolledCapabilityList = companionDeviceStatus.capabilities;
         persistedStatus.maxAuthTrustLevel = companionDeviceStatus.maxAuthTrustLevel;
         return persistedStatus;
     }
@@ -448,40 +448,42 @@ struct PersistedHostBindingStatus {
 struct SecureExecutorInfo {
     int32_t esl { 0 };
     uint32_t maxTemplateAcl { 0 };
-    std::vector<uint8_t> publicKey {};
+    std::vector<uint8_t> fwkPublicKey {};
 };
 
 struct SyncDeviceStatus {
     bool needSync { false };
-    std::vector<Capability> companionCapabilityList;
-    std::vector<BusinessId> businessIdList;
+    std::vector<Capability> selectedCompanionCapabilityList;
+    std::vector<BusinessId> companionSupportedBusinessIds;
     SecureProtocolId secureProtocolId;
     std::string deviceUserName {};
-    UserKey deviceUserKey;
+    UserKey companionUserKey;
     std::string deviceName {};
     std::string deviceSubProfileName {};
     std::optional<Atl> maxAuthTrustLevel {};
-    uint16_t selectedProtocolId { 0 };
-    uint16_t freshBindingProtocolId { 0 };
+    ProtocolId selectedProtocolId { ProtocolId::INVALID };
+    ProtocolId freshBindingProtocolId { ProtocolId::INVALID };
 };
 
 struct DeviceCapabilityInfo {
     std::vector<BusinessId> hostSupportedBusinessIds;
-    std::vector<Capability> hostLocalCapabilities;
+    std::vector<Capability> hostCapabilities;
     std::vector<BusinessId> companionSupportedBusinessIds;
-    std::vector<Capability> companionLocalCapabilities;
+    std::vector<Capability> companionCapabilities;
 };
 
-constexpr uint32_t DEFAULT_REQUEST_TIMEOUT_MS = 60 * 1000;           // 60 seconds
-constexpr uint32_t TOKEN_TIMEOUT_MS = 4 * 60 * 60 * 1000;            // 4 hours
-constexpr uint32_t TOKEN_ENROLL_NOT_WORN_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
-constexpr uint32_t IDM_ADD_TEMPLATE_TIMEOUT_MS = 30 * 1000;          // 30 seconds
-constexpr uint64_t CONNECTION_IDLE_TIMEOUT_MS = 10 * 1000;           // 10 seconds
-constexpr uint32_t CONNECTION_IDLE_MONITOR_INTERVAL_MS = 10 * 1000;  // 10 seconds
-constexpr uint32_t MAX_ON_START_WAIT_TIME_SEC = UINT32_MAX;
+constexpr uint32_t DEFAULT_REQUEST_TIMEOUT_MS = 60 * 1000;                  // 60 seconds
+constexpr uint32_t TOKEN_VALID_PERIOD_MS = 4 * 60 * 60 * 1000;              // 4 hours
+constexpr uint32_t TOKEN_ADD_COMPANION_NOT_WORN_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+constexpr uint32_t IDM_ADD_TEMPLATE_TIMEOUT_MS = 30 * 1000;                 // 30 seconds
+constexpr uint64_t CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS = 10 * 1000;     // 10 seconds
+constexpr uint32_t CONNECTION_IDLE_MONITOR_INTERVAL_MS = 10 * 1000;         // 10 seconds
+constexpr uint32_t ON_START_WAIT_FOREVER_SEC = UINT32_MAX;
 constexpr uint32_t SET_PARAM_DELAY_MS = 100; // 100ms
 constexpr size_t MAX_MESSAGE_SIZE = 20000;
-constexpr size_t MAX_ENABLED_BUSINESS_IDS = 64;
+// Mirror pins (see the block above the ProtocolId enum for the Rust-side anchors).
+static_assert(MAX_MESSAGE_SIZE == 20000, "mirror rust MAX_MSG_LEN");
+static_assert(TOKEN_VALID_PERIOD_MS == 4U * 60U * 60U * 1000U, "mirror rust TOKEN_VALID_PERIOD");
 constexpr int32_t MS_PER_SEC = 1000;
 constexpr int32_t NS_PER_MS = 1000 * 1000;
 constexpr int32_t BYTE_NUM_4 = 4;

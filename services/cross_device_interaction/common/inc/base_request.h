@@ -17,8 +17,10 @@
 #define COMPANION_DEVICE_AUTH_BASE_REQUEST_H
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 
+#include "cross_device_comm_manager.h"
 #include "interaction_desc.h"
 #include "interaction_event_collector.h"
 #include "irequest.h"
@@ -52,7 +54,13 @@ protected:
     virtual void Destroy();
     virtual void CompleteWithError(ResultCode result) = 0;
     bool AcquireCompletion();
+    void ReportAndDestroy(ResultCode reportResult);
+    void InvokeCallback(ResultCode result, const std::vector<uint8_t> &fwkResultMessage,
+        FwkResultCallback &requestCallback);
     bool IsFinished() const;
+    bool IsSamePeerDevice(const IRequest &newRequest) const;
+    bool CheckAndSubscribeAuthMaintainActive(const DeviceKey &deviceKey, SyncDemand demand,
+        OnDeviceStatusChange &&onDeviceStatusChanged);
 
     InteractionDesc desc_;
     InteractionEventCollector eventCollector_;
@@ -63,6 +71,7 @@ protected:
     std::optional<TemplateId> templateId_;
     const uint32_t timeoutMs_ = 0;
     std::unique_ptr<Subscription> timeoutSubscription_;
+    std::unique_ptr<Subscription> deviceStatusSubscription_;
     bool completed_ = false;
     bool cancelled_ = false;
 };

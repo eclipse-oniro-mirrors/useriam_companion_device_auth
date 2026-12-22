@@ -34,7 +34,7 @@ constexpr uint8_t FUZZ_MAX_MSG_TYPE = 50;
 
 using MessageRouterFuzzFunction = void (*)(std::shared_ptr<MessageRouter> &router, FuzzedDataProvider &fuzzData);
 
-static void FuzzSubscribeIncomingConnection(std::shared_ptr<MessageRouter> &router, FuzzedDataProvider &fuzzData)
+static void FuzzSubscribeIncomingMessage(std::shared_ptr<MessageRouter> &router, FuzzedDataProvider &fuzzData)
 {
     uint8_t msgTypeValue = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_MSG_TYPE);
     MessageType msgType = static_cast<MessageType>(msgTypeValue);
@@ -42,7 +42,7 @@ static void FuzzSubscribeIncomingConnection(std::shared_ptr<MessageRouter> &rout
         (void)msg;
         (void)onMessageReply;
     };
-    auto subscription = router->SubscribeIncomingConnection(msgType, std::move(callback));
+    auto subscription = router->SubscribeIncomingMessage(msgType, std::move(callback));
     (void)subscription;
 }
 
@@ -166,7 +166,7 @@ static void FuzzSendReply(std::shared_ptr<MessageRouter> &router, FuzzedDataProv
 }
 
 static const MessageRouterFuzzFunction g_fuzzFuncs[] = {
-    FuzzSubscribeIncomingConnection,
+    FuzzSubscribeIncomingMessage,
     FuzzSubscribeMessage,
     FuzzSendMessage,
     FuzzHandleRawMessage,
@@ -192,7 +192,7 @@ void FuzzMessageRouter(FuzzedDataProvider &fuzzData)
         return;
     }
 
-    auto connectionMgr = std::make_shared<ConnectionManager>(channelMgr, nullptr);
+    auto connectionMgr = std::make_shared<ConnectionManager>(channelMgr);
     if (!connectionMgr) {
         return;
     }

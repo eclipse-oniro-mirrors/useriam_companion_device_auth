@@ -44,9 +44,14 @@ std::unique_ptr<Subscription> CallbackDeathRecipient::Register(const sptr<IRemot
         IAM_LOGE("AddDeathRecipient failed");
         return nullptr;
     }
-    return std::make_unique<Subscription>([remoteObj, recipient]() { remoteObj->RemoveDeathRecipient(recipient); });
+    auto subscription =
+        std::make_unique<Subscription>([remoteObj, recipient]() { remoteObj->RemoveDeathRecipient(recipient); });
+    ENSURE_OR_RETURN_VAL(subscription != nullptr, nullptr);
+    return subscription;
 #else
-    return std::make_unique<Subscription>([]() {});
+    auto subscription = std::make_unique<Subscription>([]() {});
+    ENSURE_OR_RETURN_VAL(subscription != nullptr, nullptr);
+    return subscription;
 #endif // ENABLE_TEST
 }
 

@@ -13,8 +13,7 @@
  * limitations under the License.
  */
 
-use crate::traits::log_trace::TestFileId;
-const FILE_ID: u16 = TestFileId::ConstantsTest as u16;
+use crate::test_utils::TEST_FILE_ID as FILE_ID;
 
 use crate::common::constants::*;
 use crate::log_i;
@@ -127,10 +126,10 @@ fn get_atl_test() {
     for (acl, esl, atl) in expected {
         assert_eq!(get_atl(acl, esl), atl);
     }
-    assert_eq!(acl_from_esl(ExecutorSecurityLevel::Esl0), AuthCapabilityLevel::Acl0);
-    assert_eq!(acl_from_esl(ExecutorSecurityLevel::Esl1), AuthCapabilityLevel::Acl1);
-    assert_eq!(acl_from_esl(ExecutorSecurityLevel::Esl2), AuthCapabilityLevel::Acl2);
-    assert_eq!(acl_from_esl(ExecutorSecurityLevel::Esl3), AuthCapabilityLevel::Acl3);
+    // ACL is an intrinsic property of the processor type, defaulting to the local executor's
+    // max ACL rather than the peer-announced ESL.
+    assert_eq!(ProcessorType::Default.acl(), AuthCapabilityLevel::Acl3);
+    assert_eq!(max_atl_from_processor_infos(&[]), AuthTrustLevel::Atl0);
 }
 
 #[test]
@@ -147,7 +146,7 @@ fn algo_type_test() {
     let _guard = ut_registry_guard!();
     log_i!("algo_type_test start");
 
-    assert_eq!(KaAlgoType::default(), KaAlgoType::None);
+    assert_eq!(KaAlgoType::default(), KaAlgoType::Invalid);
     assert_eq!(KaAlgoType::try_from(1).unwrap(), KaAlgoType::X25519);
     assert_eq!(KaAlgoType::try_from(999), Err(ErrorCode::BadParam));
 }
@@ -260,9 +259,69 @@ fn validate_secure_protocol_id_test() {
     log_i!("validate_secure_protocol_id_test start");
 
     assert_eq!(validate_secure_protocol_id(SecureProtocolId::Default as u16), Ok(()));
-    assert_eq!(validate_secure_protocol_id(SECURE_PROTOCOL_ID_INVALID), Err(ErrorCode::SecureProtocolNotSupported));
+    assert_eq!(validate_secure_protocol_id(SecureProtocolId::Invalid as u16), Err(ErrorCode::SecureProtocolNotSupported));
     assert_eq!(
         validate_secure_protocol_id(SecureProtocolId::Default as u16 + 2),
         Err(ErrorCode::SecureProtocolNotSupported)
     );
+}
+
+#[test]
+fn from_secure_protocol_id_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("from_secure_protocol_id_test start");
+
+    assert_eq!(ProcessorType::from_secure_protocol_id(SecureProtocolId::Default as u16), Ok(ProcessorType::Default));
+    // Every rejection on this axis surfaces as SecureProtocolNotSupported (20013), never BadParam.
+    assert_eq!(
+        ProcessorType::from_secure_protocol_id(SecureProtocolId::Invalid as u16),
+        Err(ErrorCode::SecureProtocolNotSupported)
+    );
+    assert_eq!(
+        ProcessorType::from_secure_protocol_id(SecureProtocolId::Default as u16 + 2),
+        Err(ErrorCode::SecureProtocolNotSupported)
+    );
+}
+
+#[test]
+fn validate_protocol_id_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("validate_protocol_id_test start");
+
+    assert_eq!(validate_protocol_id(PROTOCOL_VERSION_1), Ok(()));
+    assert_eq!(validate_protocol_id(PROTOCOL_VERSION_2), Ok(()));
+    assert_eq!(validate_protocol_id(PROTOCOL_ID_INVALID), Err(ErrorCode::SecureProtocolNotSupported));
+    assert_eq!(validate_protocol_id(u16::MAX), Err(ErrorCode::SecureProtocolNotSupported));
+}
+
+#[test]
+fn validate_protocol_list_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("validate_protocol_list_test start");
+
+    assert_eq!(validate_protocol_list(&[]), Ok(()));
+    assert_eq!(validate_protocol_list(&[PROTOCOL_VERSION_1]), Ok(()));
+    assert_eq!(validate_protocol_list(&[PROTOCOL_VERSION_1, PROTOCOL_VERSION_2]), Ok(()));
+    assert_eq!(validate_protocol_list(&[PROTOCOL_ID_INVALID]), Err(ErrorCode::SecureProtocolNotSupported));
+    assert_eq!(
+        validate_protocol_list(&[PROTOCOL_VERSION_1, u16::MAX]),
+        Err(ErrorCode::SecureProtocolNotSupported)
+    );
+}
+
+#[test]
+fn validate_capability_list_test() {
+    let _guard = ut_registry_guard!();
+    log_i!("validate_capability_list_test start");
+
+    assert_eq!(validate_capability_list(&[]), Ok(()));
+    assert_eq!(
+        validate_capability_list(&[Capability::DelegateAuth as u16, Capability::TokenAuth as u16]),
+        Ok(())
+    );
+    assert_eq!(
+        validate_capability_list(&[Capability::Invalid as u16]),
+        Err(ErrorCode::SecureProtocolNotSupported)
+    );
+    assert_eq!(validate_capability_list(&[u16::MAX]), Err(ErrorCode::SecureProtocolNotSupported));
 }

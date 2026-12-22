@@ -39,14 +39,7 @@ void AniTemplateStatusCallbackWrapper::OnTemplateStatusChange(
     ani_env *env = guard.get_env();
     ENSURE_OR_RETURN(env != nullptr);
 
-    std::vector<companionDeviceAuth::TemplateStatus> temp;
-    for (size_t i = 0; i < templateStatusList.size(); ++i) {
-        companionDeviceAuth::TemplateStatus templateStatus =
-            CompanionDeviceAuthAniHelper::ConvertTemplateStatus(templateStatusList[i], env);
-        temp.push_back(templateStatus);
-    }
-    this->GetCallback()(
-        taihe::array<companionDeviceAuth::TemplateStatus>(taihe::copy_data_t {}, temp.data(), temp.size()));
+    this->GetCallback()(CompanionDeviceAuthAniHelper::ConvertTemplateStatusList(templateStatusList, env));
 
     IAM_LOGI("success");
 }

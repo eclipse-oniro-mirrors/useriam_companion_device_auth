@@ -31,6 +31,7 @@
 #include "host_obtain_token_request.h"
 #include "obtain_token_message.h"
 #include "relative_timer.h"
+#include "request_aborted_message.h"
 #include "singleton_manager.h"
 #include "task_runner_manager.h"
 
@@ -82,7 +83,7 @@ public:
         ON_CALL(mockCrossDeviceCommManager_, SubscribeDeviceStatus(_, _, _))
             .WillByDefault(
                 Invoke([](const DeviceKey &, SyncDemand, OnDeviceStatusChange &&) { return MakeSubscription(); }));
-        ON_CALL(mockSecurityAgent_, HostProcessPreObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
+        ON_CALL(mockSecurityAgent_, HostPreObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
         ON_CALL(mockSecurityAgent_, HostProcessObtainToken(_, _)).WillByDefault(Return(ResultCode::SUCCESS));
         ON_CALL(mockEventManagerAdapter_, ReportInteractionEvent(_)).WillByDefault(Return());
         // The active user is the request's host user (100) so OnStart's active-user guard passes.
@@ -110,7 +111,7 @@ public:
     {
         PreObtainTokenRequest preRequest = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
             .companionDeviceKey = COMPANION_DEVICE_KEY,
-            .extraInfo = { 1, 2, 3 } };
+            .secMessage = { 1, 2, 3 } };
         Attributes preObtainTokenRequest;
         EncodePreObtainTokenRequest(preRequest, preObtainTokenRequest);
         preObtainTokenRequest.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -184,7 +185,7 @@ HWTEST_F(HostObtainTokenRequestTest, OnStart_001, TestSize.Level0)
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(companionStatus)));
     EXPECT_CALL(mockCrossDeviceCommManager_, HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
-    EXPECT_CALL(mockSecurityAgent_, HostProcessPreObtainToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(mockSecurityAgent_, HostPreObtainToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(mockCrossDeviceCommManager_, SubscribeMessage(_, _, _)).WillOnce(Return(ByMove(MakeSubscription())));
 
     // Mirror InboundRequest::Start(): the guard fires right after OnStart returns (not at test exit),
@@ -350,7 +351,7 @@ HWTEST_F(HostObtainTokenRequestTest, OnStart_005, TestSize.Level0)
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(companionStatus)));
     EXPECT_CALL(mockCrossDeviceCommManager_, HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
-    EXPECT_CALL(mockSecurityAgent_, HostProcessPreObtainToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(mockSecurityAgent_, HostPreObtainToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     // Mirror InboundRequest::Start(): the guard fires right after OnStart returns (not at test exit),
     // so the failure reply is sent before the assertions below check it.
@@ -386,7 +387,7 @@ HWTEST_F(HostObtainTokenRequestTest, OnStart_006, TestSize.Level0)
     EXPECT_CALL(mockCompanionManager_, GetCompanionStatus(_, _)).WillOnce(Return(std::make_optional(companionStatus)));
     EXPECT_CALL(mockCrossDeviceCommManager_, HostGetSecureProtocolId(_))
         .WillOnce(Return(std::make_optional(SecureProtocolId::DEFAULT)));
-    EXPECT_CALL(mockSecurityAgent_, HostProcessPreObtainToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(mockSecurityAgent_, HostPreObtainToken(_, _)).WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(mockCrossDeviceCommManager_, SubscribeMessage(_, _, _)).WillOnce(Return(nullptr));
 
     // Mirror InboundRequest::Start(): the guard fires right after OnStart returns (not at test exit),
@@ -415,7 +416,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_001, TestSize.Leve
 
     Attributes req;
     ObtainTokenRequest obtainTokenRequest = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionDeviceKey = COMPANION_DEVICE_KEY };
     EncodeObtainTokenRequest(obtainTokenRequest, req);
     req.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -473,7 +474,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_003, TestSize.Leve
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_TRUE(*replyCalled);
-    EXPECT_EQ(*receivedResult, static_cast<int32_t>(ResultCode::INVALID_PARAMETERS));
+    EXPECT_EQ(*receivedResult, static_cast<int32_t>(ResultCode::GENERAL_ERROR));
 }
 
 HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_004, TestSize.Level0)
@@ -488,7 +489,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_004, TestSize.Leve
 
     Attributes req;
     ObtainTokenRequest obtainTokenRequest = { .hostUserKey = UserKey { 101, INVALID_SUB_PROFILE_ID },
-        .extraInfo = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionDeviceKey = COMPANION_DEVICE_KEY };
     EncodeObtainTokenRequest(obtainTokenRequest, req);
     req.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -521,7 +522,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_005, TestSize.Leve
 
     Attributes req;
     ObtainTokenRequest obtainTokenRequest = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionDeviceKey = COMPANION_DEVICE_KEY };
     obtainTokenRequest.companionDeviceKey.deviceId = "mismatch_device_id";
     EncodeObtainTokenRequest(obtainTokenRequest, req);
@@ -556,7 +557,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_006, TestSize.Leve
 
     Attributes req;
     ObtainTokenRequest obtainTokenRequest = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionDeviceKey = COMPANION_DEVICE_KEY };
     EncodeObtainTokenRequest(obtainTokenRequest, req);
     req.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -589,7 +590,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_007, TestSize.Leve
 
     Attributes req;
     ObtainTokenRequest obtainTokenRequest = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = { 1, 2, 3 },
+        .secMessage = { 1, 2, 3 },
         .companionDeviceKey = COMPANION_DEVICE_KEY };
     EncodeObtainTokenRequest(obtainTokenRequest, req);
     req.SetInt32Value(Attributes::ATTR_CDA_SA_SRC_IDENTIFIER_TYPE,
@@ -603,6 +604,8 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_007, TestSize.Leve
         EXPECT_TRUE(reply.GetInt32Value(Attributes::ATTR_CDA_SA_RESULT, *receivedResult));
     };
 
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(Field(&CancelRequestInput::requestId, request->GetRequestId())))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(mockSecurityAgent_, HostProcessObtainToken(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->HandleObtainTokenMessage(req, messageReply);
@@ -612,7 +615,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandleObtainTokenMessage_007, TestSize.Leve
     EXPECT_EQ(*receivedResult, static_cast<int32_t>(ResultCode::GENERAL_ERROR));
 }
 
-HWTEST_F(HostObtainTokenRequestTest, ParsePreObtainTokenRequest_001, TestSize.Level0)
+HWTEST_F(HostObtainTokenRequestTest, ValidatePreObtainTokenRequest_001, TestSize.Level0)
 {
     auto preObtainTokenRequest = MakePreObtainTokenRequest();
     auto onMessageReply = [](const Attributes &) {};
@@ -627,12 +630,12 @@ HWTEST_F(HostObtainTokenRequestTest, ParsePreObtainTokenRequest_001, TestSize.Le
         .deviceUserId = 300 };
     request->peerDeviceKey_ = deviceKey;
 
-    bool result = request->ParsePreObtainTokenRequest(errorGuard);
+    bool result = request->ValidatePreObtainTokenRequest(errorGuard);
 
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostObtainTokenRequestTest, ParsePreObtainTokenRequest_002, TestSize.Level0)
+HWTEST_F(HostObtainTokenRequestTest, ValidatePreObtainTokenRequest_002, TestSize.Level0)
 {
     auto preObtainTokenRequest = MakePreObtainTokenRequest();
     auto onMessageReply = [](const Attributes &) {};
@@ -644,7 +647,7 @@ HWTEST_F(HostObtainTokenRequestTest, ParsePreObtainTokenRequest_002, TestSize.Le
 
     EXPECT_CALL(mockCrossDeviceCommManager_, GetDeviceStatus(_)).WillOnce(Return(std::nullopt));
 
-    bool result = request->ParsePreObtainTokenRequest(errorGuard);
+    bool result = request->ValidatePreObtainTokenRequest(errorGuard);
 
     EXPECT_FALSE(result);
 }
@@ -657,11 +660,11 @@ HWTEST_F(HostObtainTokenRequestTest, HandleHostProcessObtainToken_001, TestSize.
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
     ObtainTokenRequest req = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = {},
+        .secMessage = {},
         .companionDeviceKey = COMPANION_DEVICE_KEY };
-    std::vector<uint8_t> obtainTokenReply;
+    std::vector<uint8_t> obtainTokenReplySecMessage;
 
-    ResultCode result = request->HandleHostProcessObtainToken(req, obtainTokenReply);
+    ResultCode result = request->HandleHostProcessObtainToken(req, obtainTokenReplySecMessage);
 
     EXPECT_EQ(result, ResultCode::GENERAL_ERROR);
 }
@@ -674,14 +677,14 @@ HWTEST_F(HostObtainTokenRequestTest, HandleHostProcessObtainToken_002, TestSize.
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
     ObtainTokenRequest req = { .hostUserKey = UserKey { 100, INVALID_SUB_PROFILE_ID },
-        .extraInfo = {},
+        .secMessage = {},
         .companionDeviceKey = COMPANION_DEVICE_KEY };
-    std::vector<uint8_t> obtainTokenReply;
+    std::vector<uint8_t> obtainTokenReplySecMessage;
 
     request->templateId_ = TEST_TEMPLATE_ID;
     EXPECT_CALL(mockCompanionManager_, SetCompanionTokenAuthAtl(_, _, _)).WillOnce(Return(true));
 
-    ResultCode result = request->HandleHostProcessObtainToken(req, obtainTokenReply);
+    ResultCode result = request->HandleHostProcessObtainToken(req, obtainTokenReplySecMessage);
 
     EXPECT_EQ(result, ResultCode::SUCCESS);
 }
@@ -693,7 +696,9 @@ HWTEST_F(HostObtainTokenRequestTest, CompleteWithError_001, TestSize.Level0)
     auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
-    EXPECT_CALL(mockSecurityAgent_, HostCancelObtainToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    // A pending reply must be answered with an error reply, never with REQUEST_ABORTED.
+    EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, MessageType::REQUEST_ABORTED, _, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     request->needCancelObtainToken_ = true;
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
@@ -706,10 +711,36 @@ HWTEST_F(HostObtainTokenRequestTest, CompleteWithError_002, TestSize.Level0)
     auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
-    EXPECT_CALL(mockSecurityAgent_, HostCancelObtainToken(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     request->needCancelObtainToken_ = true;
     ASSERT_NO_THROW(request->CompleteWithError(ResultCode::GENERAL_ERROR));
+}
+
+HWTEST_F(HostObtainTokenRequestTest, CompleteWithError_AbortsCompanionWhenResultNotSent, TestSize.Level0)
+{
+    // After the PreObtainTokenReply(SUCCESS) is delivered (currentReply_ consumed) the companion waits for
+    // OBTAIN_TOKEN; a direct CompleteWithError must emit REQUEST_ABORTED carrying the real result so the companion
+    // aborts promptly instead of hanging until the 60s timeout.
+    auto preObtainTokenRequest = MakePreObtainTokenRequest();
+    auto onMessageReply = [](const Attributes &) {};
+    auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
+        OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
+    request->currentReply_ = nullptr;
+
+    ResultCode abortedResult = ResultCode::SUCCESS;
+    EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, MessageType::REQUEST_ABORTED, _, _))
+        .WillOnce(Invoke([&abortedResult](const std::string &, MessageType, const Attributes &attrs, OnMessageReply) {
+            auto abortReq = DecodeRequestAbortedRequest(attrs);
+            EXPECT_TRUE(abortReq.has_value());
+            if (abortReq.has_value()) {
+                abortedResult = abortReq->result;
+            }
+            return true;
+        }));
+
+    ASSERT_NO_THROW(request->CompleteWithError(ResultCode::TIMEOUT));
+    EXPECT_EQ(abortedResult, ResultCode::TIMEOUT);
 }
 
 HWTEST_F(HostObtainTokenRequestTest, GetWeakPtr_001, TestSize.Level0)
@@ -742,7 +773,7 @@ HWTEST_F(HostObtainTokenRequestTest, ShouldCancelOnNewRequest_001, TestSize.Leve
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_ADD_COMPANION_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_TRUE(result);
 }
 
@@ -758,7 +789,7 @@ HWTEST_F(HostObtainTokenRequestTest, ShouldCancelOnNewRequest_002, TestSize.Leve
 
     // When peerDeviceKey_ is an empty DeviceKey and new request has nullopt, they don't match
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_OBTAIN_TOKEN_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
@@ -770,11 +801,11 @@ HWTEST_F(HostObtainTokenRequestTest, ShouldCancelOnNewRequest_003, TestSize.Leve
         OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
 
     auto newRequest = std::make_shared<MockIRequest>(RequestType::HOST_OBTAIN_TOKEN_REQUEST);
-    bool result = request->ShouldCancelOnNewRequest(*newRequest, 0);
+    bool result = request->ShouldCancelOnNewRequest(*newRequest);
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostObtainTokenRequestTest, EnsureCompanionAuthMaintainActive_001, TestSize.Level0)
+HWTEST_F(HostObtainTokenRequestTest, CheckAndSubscribeAuthMaintainActive_001, TestSize.Level0)
 {
     auto preObtainTokenRequest = MakePreObtainTokenRequest();
     auto onMessageReply = [](const Attributes &) {};
@@ -788,12 +819,13 @@ HWTEST_F(HostObtainTokenRequestTest, EnsureCompanionAuthMaintainActive_001, Test
         .WillOnce(Return(
             std::make_optional(DeviceStatus { .deviceKey = COMPANION_DEVICE_KEY, .isAuthMaintainActive = false })));
 
-    bool result = request->EnsureCompanionAuthMaintainActive(COMPANION_DEVICE_KEY, errorGuard);
+    bool result = request->CheckAndSubscribeAuthMaintainActive(COMPANION_DEVICE_KEY, SyncDemand::BACKGROUND,
+        [](const std::vector<DeviceStatus> &) {});
 
     EXPECT_FALSE(result);
 }
 
-HWTEST_F(HostObtainTokenRequestTest, EnsureCompanionAuthMaintainActive_002, TestSize.Level0)
+HWTEST_F(HostObtainTokenRequestTest, CheckAndSubscribeAuthMaintainActive_002, TestSize.Level0)
 {
     auto preObtainTokenRequest = MakePreObtainTokenRequest();
     auto onMessageReply = [](const Attributes &) {};
@@ -805,59 +837,10 @@ HWTEST_F(HostObtainTokenRequestTest, EnsureCompanionAuthMaintainActive_002, Test
 
     EXPECT_CALL(mockCrossDeviceCommManager_, SubscribeDeviceStatus(_, _, _)).WillOnce(Return(nullptr));
 
-    bool result = request->EnsureCompanionAuthMaintainActive(COMPANION_DEVICE_KEY, errorGuard);
+    bool result = request->CheckAndSubscribeAuthMaintainActive(COMPANION_DEVICE_KEY, SyncDemand::BACKGROUND,
+        [](const std::vector<DeviceStatus> &) {});
 
     EXPECT_FALSE(result);
-}
-
-HWTEST_F(HostObtainTokenRequestTest, EnsureCompanionAuthMaintainActive_CarBypass, TestSize.Level0)
-{
-    // CAR devices bypass the isAuthMaintainActive check: even when isAuthMaintainActive is false,
-    // EnsureCompanionAuthMaintainActive succeeds for DeviceType::CAR.
-    auto preObtainTokenRequest = MakePreObtainTokenRequest();
-    auto onMessageReply = [](const Attributes &) {};
-    auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
-        OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
-
-    ErrorGuard errorGuard([](ResultCode) {});
-    EXPECT_TRUE(request->OnStart(errorGuard));
-
-    EXPECT_CALL(mockCrossDeviceCommManager_, GetDeviceStatus(_))
-        .WillOnce(Return(std::make_optional(DeviceStatus { .deviceKey = COMPANION_DEVICE_KEY,
-            .isAuthMaintainActive = false,
-            .deviceType = DeviceType::CAR })));
-
-    bool result = request->EnsureCompanionAuthMaintainActive(COMPANION_DEVICE_KEY, errorGuard);
-
-    EXPECT_TRUE(result);
-}
-
-HWTEST_F(HostObtainTokenRequestTest, HandlePeerDeviceStatusChanged_CarBypass, TestSize.Level0)
-{
-    // CAR devices are exempt from the auth-maintain-active drop: when a CAR companion's
-    // isAuthMaintainActive goes false, HandlePeerDeviceStatusChanged must NOT Cancel().
-    auto preObtainTokenRequest = MakePreObtainTokenRequest();
-    auto onMessageReply = [](const Attributes &) {};
-    auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
-        OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
-
-    ErrorGuard errorGuard([](ResultCode) {});
-    EXPECT_TRUE(request->OnStart(errorGuard));
-
-    int abortCount = 0;
-    EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, MessageType::REQUEST_ABORTED, _, _))
-        .WillRepeatedly(Invoke([&abortCount](const std::string &, MessageType, const Attributes &, OnMessageReply) {
-            abortCount++;
-            return true;
-        }));
-
-    DeviceStatus status = { .deviceKey = COMPANION_DEVICE_KEY,
-        .isAuthMaintainActive = false,
-        .deviceType = DeviceType::CAR };
-    std::vector<DeviceStatus> deviceStatusList = { status };
-
-    ASSERT_NO_THROW(request->HandlePeerDeviceStatusChanged(deviceStatusList));
-    EXPECT_EQ(abortCount, 0);
 }
 
 HWTEST_F(HostObtainTokenRequestTest, HandlePeerDeviceStatusChanged_001, TestSize.Level0)
@@ -927,7 +910,7 @@ HWTEST_F(HostObtainTokenRequestTest, HandlePeerDeviceStatusChanged_AbortsCompani
             abortedSent = true;
             return true;
         }));
-    EXPECT_CALL(mockSecurityAgent_, HostCancelObtainToken(_)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
 
     DeviceStatus status = { .deviceKey = COMPANION_DEVICE_KEY, .isAuthMaintainActive = false };
     std::vector<DeviceStatus> deviceStatusList = { status };
@@ -958,6 +941,43 @@ HWTEST_F(HostObtainTokenRequestTest, Cancel_DoesNotAbortAfterCompletion, TestSiz
 
     ASSERT_TRUE(request->Cancel(ResultCode::TIMEOUT));
     EXPECT_EQ(abortCount, 0);
+}
+
+HWTEST_F(HostObtainTokenRequestTest, HandlePeerDeviceStatusChanged_AfterFinished_DropsLateCallback, TestSize.Level0)
+{
+    // A late device-status callback arriving after the request is already cancelled must be dropped by the
+    // IsFinished() guard. The legitimate Cancel path itself aborts the companion once (REQUEST_ABORTED plus one
+    // CancelRequest for the in-flight obtain-token TA context); without the guard the late callback would re-enter
+    // Cancel and risk a second abort — it must add neither.
+    auto preObtainTokenRequest = MakePreObtainTokenRequest();
+    auto onMessageReply = [](const Attributes &) {};
+    auto request = std::make_shared<HostObtainTokenRequest>(CONNECTION_NAME, preObtainTokenRequest,
+        OnMessageReply(onMessageReply), COMPANION_DEVICE_KEY);
+
+    ErrorGuard errorGuard([](ResultCode) {});
+    EXPECT_TRUE(request->OnStart(errorGuard));
+
+    // Finish through the real Cancel path: exactly one REQUEST_ABORTED and one CancelRequest are expected here.
+    int abortCount = 0;
+    EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, MessageType::REQUEST_ABORTED, _, _))
+        .WillOnce(Invoke([&abortCount](const std::string &, MessageType, const Attributes &, OnMessageReply) {
+            abortCount++;
+            return true;
+        }));
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).WillOnce(Return(ResultCode::SUCCESS));
+    ASSERT_TRUE(request->Cancel(ResultCode::GENERAL_ERROR));
+    EXPECT_EQ(abortCount, 1);
+
+    // Late phase: neither a second abort nor a second CancelRequest may fire.
+    EXPECT_CALL(mockCrossDeviceCommManager_, SendMessage(_, MessageType::REQUEST_ABORTED, _, _)).Times(0);
+    EXPECT_CALL(mockSecurityAgent_, CancelRequest(_)).Times(0);
+
+    DeviceStatus inactiveStatus = { .deviceKey = COMPANION_DEVICE_KEY, .isAuthMaintainActive = false };
+    std::vector<DeviceStatus> deviceStatusList = { inactiveStatus };
+
+    ASSERT_NO_THROW(request->HandlePeerDeviceStatusChanged(deviceStatusList));
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_EQ(abortCount, 1);
 }
 
 } // namespace

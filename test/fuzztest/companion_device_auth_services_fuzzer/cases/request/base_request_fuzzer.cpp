@@ -85,9 +85,8 @@ static void FuzzShouldCancelOnNewRequest(std::shared_ptr<IRequest> &request, Fuz
     if (fuzzData.ConsumeBool()) {
         newPeer = GenerateFuzzDeviceKey(fuzzData);
     }
-    uint32_t count = fuzzData.ConsumeIntegral<uint32_t>();
     FuzzMockRequest mockNewRequest(newType, newPeer);
-    bool shouldCancel = request->ShouldCancelOnNewRequest(mockNewRequest, count);
+    bool shouldCancel = request->ShouldCancelOnNewRequest(mockNewRequest);
     (void)shouldCancel;
 }
 
@@ -137,7 +136,7 @@ constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(BaseRequest
 void FuzzBaseRequest(FuzzedDataProvider &fuzzData)
 {
     ScheduleId scheduleId = fuzzData.ConsumeIntegral<ScheduleId>();
-    std::vector<uint8_t> fwkMsg =
+    std::vector<uint8_t> fwkMessage =
         fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     uint32_t tokenId = fuzzData.ConsumeIntegral<uint32_t>();
     std::string additionalInfo = fuzzData.ConsumeRandomLengthString(FUZZ_MAX_MESSAGE_LENGTH);
@@ -148,7 +147,7 @@ void FuzzBaseRequest(FuzzedDataProvider &fuzzData)
     };
 
     auto request =
-        std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMsg, tokenId, additionalInfo, std::move(callback));
+        std::make_shared<HostAddCompanionRequest>(scheduleId, fwkMessage, tokenId, additionalInfo, std::move(callback));
     if (!request) {
         return;
     }

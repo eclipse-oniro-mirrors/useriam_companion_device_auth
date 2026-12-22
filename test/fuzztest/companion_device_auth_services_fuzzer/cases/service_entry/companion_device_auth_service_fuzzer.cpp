@@ -161,7 +161,7 @@ void FuzzCompanionDeviceAuthService(FuzzedDataProvider &fuzzData)
 {
     static const std::vector<BusinessId> supportedBusinessIds = { BusinessId::DEFAULT };
     static std::shared_ptr<BaseServiceCore> core =
-        BaseServiceCore::Create(SubscriptionManager::Create(), supportedBusinessIds, supportedBusinessIds);
+        BaseServiceCore::Create(SubscriptionManager::Create(), supportedBusinessIds);
     if (core == nullptr) {
         return;
     }

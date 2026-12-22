@@ -122,7 +122,7 @@ static void FuzzUnsubscribe(FuzzedDataProvider &fuzzData)
         if (subscription) {
             bool shouldCancel = fuzzData.ConsumeBool();
             if (shouldCancel) {
-                subscription->Cancel();
+                subscription.reset();
             }
 
             std::vector<uint8_t> publishData =
@@ -161,7 +161,7 @@ static void DoCancelOperation(std::vector<std::shared_ptr<Subscription>> &subscr
 {
     if (!subscriptions.empty()) {
         size_t index = fuzzData.ConsumeIntegralInRange<size_t>(0, subscriptions.size() - 1);
-        subscriptions[index]->Cancel();
+        subscriptions[index].reset();
     }
 }
 

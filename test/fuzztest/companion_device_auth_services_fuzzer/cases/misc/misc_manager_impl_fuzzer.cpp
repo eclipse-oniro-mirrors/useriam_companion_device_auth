@@ -213,7 +213,7 @@ static void FuzzGetDeviceSelectResult(FuzzedDataProvider &fuzzData)
         (void)devices;
         (void)selectContext;
     };
-    (void)manager->GetDeviceDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
+    (void)manager->GetDeviceSelectResult(tokenId, selectPurpose, std::move(resultHandler));
 }
 
 static void FuzzSetPasscodePromptCallback(FuzzedDataProvider &fuzzData)

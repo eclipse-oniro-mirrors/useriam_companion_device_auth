@@ -278,7 +278,7 @@ HWTEST_F(LocalDeviceStatusManagerTest, AuthMaintainCallback_001, TestSize.Level0
 HWTEST_F(LocalDeviceStatusManagerTest, GetLocalDeviceKey_001, TestSize.Level0)
 {
     MockGuard guard;
-    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserkey())
+    ON_CALL(guard.GetUserKeyManager(), GetUnlockedActiveUserKey())
         .WillByDefault(Return(UserKey { INT32_100, INVALID_SUB_PROFILE_ID }));
 
     auto mockChannel = std::make_shared<NiceMock<MockCrossDeviceChannel>>();
