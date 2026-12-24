@@ -435,9 +435,8 @@ bool HostSyncDeviceStatusRequest::EndCompanionCheck(const SyncDeviceStatusReply 
     eventCollector_.SetTemplateIdList({ companionStatus->templateId });
     desc_.SetTemplateId(companionStatus->templateId);
 
-    // an invalid credential is treated as not enrolled (no re-report, no verification, no revival)
     if (!companionStatus->isValid) {
-        IAM_LOGI("%{public}s credential already invalid, discovery round", GetDescription());
+        IAM_LOGI("%{public}s invalid credential, conclude as discovery view", GetDescription());
         return false;
     }
 
