@@ -44,6 +44,11 @@ struct WidgetAuthParam {
     std::string navigationButtonText;
 };
 
+struct AuthRequestPolicy {
+    bool allowTokenAuth = true;
+    bool allowDelegateAuth = true;
+};
+
 struct AuthRequestParams {
     ScheduleId scheduleId;
     std::vector<uint8_t> fwkMessage;
@@ -54,6 +59,7 @@ struct AuthRequestParams {
     std::optional<std::vector<uint8_t>> selectContext;
     WidgetAuthParam widgetAuthParam;
     bool isDeviceSelected = false;
+    AuthRequestPolicy authRequestPolicy {};
 };
 
 struct HostMixAuthParams {
@@ -67,6 +73,7 @@ struct HostMixAuthParams {
     UserAuth::AuthScene authScene { UserAuth::AUTH_SCENE_DEFAULT };
     std::string title;
     WidgetAuthParam widgetAuthParam;
+    AuthRequestPolicy authRequestPolicy {};
 };
 
 struct CompanionDelegateAuthParam {

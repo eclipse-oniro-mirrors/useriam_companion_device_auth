@@ -49,8 +49,7 @@ public:
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
     FwkResultCode Authenticate(uint64_t scheduleId, const FwkAuthenticateParam &param,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
-    FwkResultCode Delete(const std::vector<uint64_t> &templateIdList,
-        const std::vector<uint8_t> &extraInfo) override;
+    FwkResultCode Delete(const std::vector<uint64_t> &templateIdList, const std::vector<uint8_t> &extraInfo) override;
     FwkResultCode Cancel(uint64_t scheduleId) override;
     FwkResultCode SendCommand(FwkPropertyMode commandId, const std::vector<uint8_t> &fwkMessage,
         const std::shared_ptr<FwkIExecuteCallback> &callbackObj) override;
@@ -66,6 +65,7 @@ protected:
     virtual bool SupportDeviceSelect(int32_t authIntent) const;
     virtual std::optional<BusinessId> GetAuthBusinessId(int32_t authIntent) const;
     virtual WidgetAuthParam GetWidgetAuthParam(int32_t authIntent) const;
+    virtual AuthRequestPolicy GetAuthRequestPolicy(int32_t authIntent, FwkAuthScene authScene) const;
 
 private:
     FwkResultCode RunOnResidentSync(std::function<FwkResultCode()> func,

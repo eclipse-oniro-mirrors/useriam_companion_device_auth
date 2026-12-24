@@ -780,6 +780,60 @@ HWTEST_F(HostMixAuthRequestTest, CompleteWithSuccess_WithAuthSceneAndTitle, Test
     EXPECT_EQ(*callbackResult, ResultCode::SUCCESS);
 }
 
+// Auth request policy: a non-default policy computed once by the executor must reach every
+// per-device single request unchanged, and all-device failure still aggregates to FAIL
+// (design: AuthIntentRoutingDesign.md).
+HWTEST_F(HostMixAuthRequestTest, Policy_PropagatedToEachSingleRequest_AllFailAggregatesFail, TestSize.Level0)
+{
+    MockGuard guard;
+
+    const std::vector<TemplateId> multiTemplateIdList = { TEMPLATE_ID, 67890 };
+    HostMixAuthParams params = { SCHEDULE_ID, FWK_MSG, UserKey { HOST_USER_ID, INVALID_SUB_PROFILE_ID },
+        multiTemplateIdList, std::nullopt, std::nullopt, AUTH_INTENTION, AUTH_SCENE_DEFAULT, "" };
+    params.authRequestPolicy = { false, true };
+    auto request = std::make_shared<HostMixAuthRequest>(params, [](ResultCode, const std::vector<uint8_t> &) {});
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    CompanionStatus validStatus = { .isValid = true };
+    EXPECT_CALL(guard.GetCompanionManager(), GetCompanionStatus(TEMPLATE_ID)).WillRepeatedly(Return(validStatus));
+    EXPECT_CALL(guard.GetCompanionManager(), GetCompanionStatus(67890)).WillRepeatedly(Return(validStatus));
+
+    std::vector<AuthRequestParams> capturedParams;
+    std::vector<FwkResultCallback> capturedCallbacks;
+    EXPECT_CALL(guard.GetRequestFactory(), CreateHostSingleMixAuthRequest(_, _, _))
+        .Times(2)
+        .WillRepeatedly(Invoke([&capturedParams, &capturedCallbacks](const AuthRequestParams &requestParams,
+                                   const DeviceKey &, FwkResultCallback &&requestCallback) {
+            capturedParams.push_back(requestParams);
+            capturedCallbacks.push_back(std::move(requestCallback));
+            return std::make_shared<MockIRequest>(RequestType::HOST_SINGLE_MIX_AUTH_REQUEST, capturedParams.size(),
+                SCHEDULE_ID);
+        }));
+    EXPECT_CALL(guard.GetRequestManager(), Start(_)).Times(2).WillRepeatedly(Return(true));
+
+    request->Start();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    ASSERT_EQ(capturedParams.size(), 2U);
+    for (const auto &singleRequestParams : capturedParams) {
+        EXPECT_FALSE(singleRequestParams.authRequestPolicy.allowTokenAuth);
+        EXPECT_TRUE(singleRequestParams.authRequestPolicy.allowDelegateAuth);
+    }
+
+    capturedCallbacks[0](ResultCode::GENERAL_ERROR, {});
+    capturedCallbacks[1](ResultCode::GENERAL_ERROR, {});
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::FAIL);
+}
+
 } // namespace
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

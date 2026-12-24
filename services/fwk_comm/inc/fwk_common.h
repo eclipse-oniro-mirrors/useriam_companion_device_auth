@@ -32,6 +32,7 @@ using FwkResultCode = UserAuth::ResultCode;
 using FwkExecutorInfo = UserAuth::ExecutorInfo;
 using FwkEnrollParam = UserAuth::EnrollParam;
 using FwkAuthenticateParam = UserAuth::AuthenticateParam;
+using FwkAuthScene = UserAuth::AuthScene;
 using FwkCollectParam = UserAuth::CollectParam;
 using FwkIdentifyParam = UserAuth::IdentifyParam;
 using FwkProperty = UserAuth::Property;

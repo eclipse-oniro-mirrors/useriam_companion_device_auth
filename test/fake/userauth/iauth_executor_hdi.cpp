@@ -43,8 +43,7 @@ ResultCode IAuthExecutorHdi::Identify(uint64_t scheduleId, const IdentifyParam &
     return ResultCode::GENERAL_ERROR;
 }
 
-ResultCode IAuthExecutorHdi::Delete(const std::vector<uint64_t> &templateIdList,
-    const std::vector<uint8_t> &extraInfo)
+ResultCode IAuthExecutorHdi::Delete(const std::vector<uint64_t> &templateIdList, const std::vector<uint8_t> &extraInfo)
 {
     return ResultCode::GENERAL_ERROR;
 }
