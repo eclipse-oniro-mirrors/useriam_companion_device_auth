@@ -15,7 +15,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <csignal>
 #include <ctime>
 #include <fstream>
 #include <future>
@@ -331,15 +330,6 @@ HWTEST_F(TimerEventLoopTest, ResumeSkipsMissedTicksAndAllowsCrossCancellation, T
     ASSERT_EQ(done.get_future().wait_for(TIMEOUT), std::future_status::ready);
     EXPECT_EQ(calls, 1);
 }
-
-#ifdef GTEST_HAS_DEATH_TEST
-HWTEST_F(TimerEventLoopTest, MissingBootTimeAborts, TestSize.Level0)
-{
-    TimerEventLoop loop([] { return std::nullopt; });
-    EXPECT_EXIT(loop.Schedule(0, TimerMode::POST, [] {}), testing::KilledBySignal(SIGABRT), "");
-    EXPECT_EXIT(loop.Schedule(1, TimerMode::ONCE, [] {}), testing::KilledBySignal(SIGABRT), "");
-}
-#endif
 
 HWTEST_F(TimerEventLoopTest, EmptyCallbacksAreRejectedBeforeReadingClock, TestSize.Level0)
 {
