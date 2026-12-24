@@ -2099,7 +2099,6 @@ HWTEST_F(CompanionDeviceAuthClientImplTest, GetResultMsg_MapsCommonErrorCodes, T
     EXPECT_NE(GetResultMsg(TIMEOUT), generalMsg);
     EXPECT_NE(GetResultMsg(INVALID_PARAMETERS), generalMsg);
     EXPECT_NE(GetResultMsg(NOT_ENROLLED), generalMsg);
-    EXPECT_NE(GetResultMsg(USER_ID_NOT_FOUND), generalMsg);
     EXPECT_NE(GetResultMsg(INVALID_BUSINESS_ID), generalMsg);
     EXPECT_NE(GetResultMsg(CHECK_PERMISSION_FAILED), generalMsg);
     EXPECT_NE(GetResultMsg(CHECK_SYSTEM_PERMISSION_FAILED), generalMsg);

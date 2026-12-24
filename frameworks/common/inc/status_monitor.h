@@ -48,7 +48,7 @@ public:
         }
         if (!isUserIdValid) {
             IAM_LOGE("input local user id is invalid");
-            return USER_ID_NOT_FOUND;
+            return GENERAL_ERROR;
         }
         return SUCCESS;
     }
