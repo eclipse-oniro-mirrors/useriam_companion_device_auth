@@ -289,6 +289,8 @@ pub enum ProcessorType {
     Default = 0,
 }
 
+pub const ALL_PROCESSOR_TYPES: &[ProcessorType] = &[ProcessorType::Default];
+
 impl ProcessorType {
     pub fn acl(&self) -> AuthCapabilityLevel {
         match self {

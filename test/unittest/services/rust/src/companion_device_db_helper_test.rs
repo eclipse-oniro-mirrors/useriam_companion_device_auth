@@ -54,7 +54,6 @@ fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -110,38 +109,6 @@ fn get_session_key_test_fail() {
 }
 
 #[test]
-fn get_secure_protocol_id_test_invalid_persisted_value_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_secure_protocol_id_test_invalid_persisted_value_rejected start");
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get().returning(|| {
-        let mut companion_device = create_mock_companion_device(TemplateId(123));
-        companion_device.secure_protocol_id = 0;
-        Ok(companion_device)
-    });
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let result = crate::jobs::companion_device_db_helper::get_secure_protocol_id(TemplateId(123));
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
-}
-
-#[test]
-fn get_secure_protocol_id_test_out_of_domain_persisted_value_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_secure_protocol_id_test_out_of_domain_persisted_value_rejected start");
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get().returning(|| {
-        let mut companion_device = create_mock_companion_device(TemplateId(123));
-        companion_device.secure_protocol_id = 9999;
-        Ok(companion_device)
-    });
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let result = crate::jobs::companion_device_db_helper::get_secure_protocol_id(TemplateId(123));
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
-}
 
 // Token revocation is template-wide and idempotent: every processor row is cleaned, an absent
 // row means "already revoked", and a real delete error only logs and best-effort continues (the

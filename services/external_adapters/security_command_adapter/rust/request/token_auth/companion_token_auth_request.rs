@@ -109,7 +109,6 @@ impl Request for CompanionTokenAuthRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.secure_protocol_id = host_binding_db_helper::get_secure_protocol_id(self.binding_id)?;
         self.decode_sec_token_auth_request(ffi_input.sec_message.as_slice()?)?;
         let sec_message = self.encode_sec_token_auth_reply()?;
         host_binding_db_helper::update_last_used_time(self.binding_id)?;

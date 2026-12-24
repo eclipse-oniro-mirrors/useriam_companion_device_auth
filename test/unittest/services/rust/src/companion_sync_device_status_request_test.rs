@@ -36,7 +36,7 @@ use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 use std::sync::{Arc, Mutex};
 
-fn create_mock_host_binding(binding_id: BindingId, secure_protocol_id: u16) -> HostBinding {
+fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
     HostBinding {
         device_key: DeviceKey::default(),
         binding_id,
@@ -44,7 +44,6 @@ fn create_mock_host_binding(binding_id: BindingId, secure_protocol_id: u16) -> H
         added_time: 0,
         last_used_time: 0,
         enrolled_protocol_id: PROTOCOL_VERSION_1,
-        secure_protocol_id,
     }
 }
 
@@ -198,7 +197,7 @@ fn companion_sync_device_status_request_begin_test_encrypt_sec_message_fail() {
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager
         .expect_get_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(BindingId(123), SecureProtocolId::Default as u16)));
+        .returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -224,43 +223,6 @@ fn companion_sync_device_status_request_begin_test_encrypt_sec_message_fail() {
 }
 
 #[test]
-fn companion_sync_device_status_request_begin_test_binding_without_persisted_secure_protocol_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_sync_device_status_request_begin_test_binding_without_persisted_secure_protocol_rejected start");
-
-    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_by_binding_id().returning(|| Ok(create_mock_host_binding(BindingId(123), 0)));
-    mock_host_binding_db_manager.expect_read_sk().returning(|| {
-        Ok(HostBindingSk {
-            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-        })
-    });
-    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
-    mock_crypto_engine.expect_aes_gcm_encrypt().returning(|_data, _| {
-        Ok(crate::traits::crypto_engine::AesGcmResult {
-            ciphertext: Vec::new(),
-            authentication_tag: [0u8; AES_GCM_TAG_SIZE],
-        })
-    });
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-
-    let input = create_valid_input(BindingId(123), 0);
-    let mut request = CompanionSyncDeviceStatusRequest::new(&input).unwrap();
-
-    let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
-    let param = RequestParam::CompanionProcessCheck(&input, &mut output);
-    let result = request.begin(param);
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
-}
-
-#[test]
 fn companion_sync_device_status_request_begin_test_uses_enrolled_secure_protocol() {
     let _guard = ut_registry_guard!();
     log_i!("companion_sync_device_status_request_begin_test_uses_enrolled_secure_protocol start");
@@ -270,7 +232,7 @@ fn companion_sync_device_status_request_begin_test_uses_enrolled_secure_protocol
     // an SA input outside SUPPORTED_PROTOCOL_VERSIONS is rejected at the boundary instead.
     mock_host_binding_db_manager
         .expect_get_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(BindingId(123), SecureProtocolId::Default as u16)));
+        .returning(|| Ok(create_mock_host_binding(BindingId(123))));
     mock_host_binding_db_manager.expect_read_sk().returning(|| {
         Ok(HostBindingSk {
             sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -314,7 +276,7 @@ fn companion_sync_device_status_request_begin_test_proof_carries_input_protocol_
         let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
         mock_host_binding_db_manager
             .expect_get_by_binding_id()
-            .returning(|| Ok(create_mock_host_binding(BindingId::from(BINDING_ID), SecureProtocolId::Default as u16)));
+            .returning(|| Ok(create_mock_host_binding(BindingId::from(BINDING_ID))));
         mock_host_binding_db_manager.expect_read_sk().returning(|| {
             Ok(HostBindingSk {
                 sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
@@ -356,24 +318,6 @@ fn companion_sync_device_status_request_begin_test_proof_carries_input_protocol_
         proof_protocol_list(vec![PROTOCOL_VERSION_2, PROTOCOL_VERSION_1]),
         vec![PROTOCOL_VERSION_2, PROTOCOL_VERSION_1]
     );
-}
-
-#[test]
-fn companion_sync_device_status_request_begin_test_get_binding_fail() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_sync_device_status_request_begin_test_get_binding_fail start");
-
-    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_by_binding_id().returning(|| Err(ErrorCode::NotFound));
-    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
-
-    let input = create_valid_input(BindingId(123), 0);
-    let mut request = CompanionSyncDeviceStatusRequest::new(&input).unwrap();
-
-    let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessCheckOutputFfi::default();
-    let param = RequestParam::CompanionProcessCheck(&input, &mut output);
-    let result = request.begin(param);
-    assert_eq!(result, Err(ErrorCode::NotFound));
 }
 
 #[test]

@@ -72,16 +72,16 @@ pub struct CompanionAddCompanionRequest {
     pub selected_protocol_id: u16,
     pub key_negotiation_param: KeyNegotiationParam,
     pub begin_add_host_binding_param: BeginAddHostBindingParam,
-    pub session_key: Vec<u8>,
-    /// The agreed SK. `None` until `decode_sec_begin_add_host_binding_request` has accepted the
-    /// host's binding request, so an unfinished request holds no placeholder SK.
-    pub sk: Option<SecretBox32>,
     pub binding_signature_pub_key: Vec<u8>,
     pub binding_signature_algorithm: u16,
     pub host_binding_signature_algo_list: Vec<u16>,
     pub binding_id: BindingId,
     pub host_algorithms: CryptoAlgorithms,
     pub selected_algorithms: SelectedAlgorithms,
+    pub session_key: Vec<u8>,
+    /// The agreed SK. `None` until `decode_sec_begin_add_host_binding_request` has accepted the
+    /// host's binding request, so an unfinished request holds no placeholder SK.
+    pub sk: Option<SecretBox32>,
     pub host_protocol_id_list: Vec<u16>,
 }
 
@@ -116,6 +116,7 @@ impl CompanionAddCompanionRequest {
             log_e!("secure_random challenge fail");
             ErrorCode::GeneralError
         })?;
+        ProcessorType::from_secure_protocol_id(input.secure_protocol_id)?;
         Ok(Self {
             secure_protocol_id: input.secure_protocol_id,
             companion_supported_protocol_id_list,
@@ -129,8 +130,6 @@ impl CompanionAddCompanionRequest {
                 key_pair: None,
             },
             begin_add_host_binding_param: BeginAddHostBindingParam { host_challenge: 0, salt: [0u8; HKDF_SALT_SIZE] },
-            session_key: Vec::new(),
-            sk: None,
             binding_signature_pub_key: Vec::new(),
             binding_signature_algorithm: 0,
             host_binding_signature_algo_list: Vec::new(),
@@ -143,6 +142,8 @@ impl CompanionAddCompanionRequest {
                 mac_algorithm: 0,
                 binding_signature_algorithm: None,
             },
+            session_key: Vec::new(),
+            sk: None,
             host_protocol_id_list: Vec::new(),
         })
     }
@@ -185,7 +186,8 @@ impl CompanionAddCompanionRequest {
             challenge: self.key_negotiation_param.companion_challenge,
             pub_key,
         });
-        let output = init_key_negotiation_reply.encode(ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?)?;
+        let output =
+            init_key_negotiation_reply.encode(ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?)?;
         self.selected_algorithms = selected_algorithms;
         Ok(output)
     }
@@ -209,7 +211,6 @@ impl CompanionAddCompanionRequest {
             added_time: TimeKeeperRegistry::get().get_rtc_time().map_err(|e| p!(e))?,
             last_used_time: 0,
             enrolled_protocol_id: self.selected_protocol_id,
-            secure_protocol_id: self.secure_protocol_id,
         });
 
         let sk_info = Box::new(HostBindingSk {
@@ -243,13 +244,13 @@ impl CompanionAddCompanionRequest {
                 ErrorCode::GeneralError
             })?;
 
-        self.session_key =
+        let session_key =
             message_crypto::derive_session_key(self.selected_algorithms.kdf_algorithm, &output.salt, &sk)
                 .map_err(|e| p!(e))?;
         let decrypt_data = message_crypto::decrypt_sec_message(
             self.selected_algorithms.aead_algorithm,
             &output.encrypt_data,
-            &self.session_key,
+            &session_key,
             &output.tag,
             &output.iv,
         )
@@ -351,11 +352,13 @@ impl CompanionAddCompanionRequest {
 
         self.begin_add_host_binding_param.host_challenge = output.challenge;
         self.begin_add_host_binding_param.salt = output.salt;
+        self.session_key = session_key;
         self.sk = Some(sk);
         Ok(())
     }
 
     fn encode_sec_begin_add_host_binding_reply(&mut self) -> Result<Vec<u8>, ErrorCode> {
+        let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
         // A legacy host accepts only a reply list equal to its own, so the reply announces the
         // companion set narrowed by the host's list (VERSION_1 alone when the host omits it).
         let reply_protocol_list =
@@ -391,9 +394,8 @@ impl CompanionAddCompanionRequest {
         )
         .map_err(|e| p!(e))?;
 
-        let begin_add_host_binding_reply =
-            Box::new(SecBeginAddHostBindingReply { challenge: self.key_negotiation_param.companion_challenge, tag, iv, encrypt_data });
-        let output = begin_add_host_binding_reply.encode(ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?)?;
+        let begin_add_host_binding_reply = Box::new(SecBeginAddHostBindingReply { tag, iv, encrypt_data });
+        let output = begin_add_host_binding_reply.encode(processor_type)?;
         Ok(output)
     }
 

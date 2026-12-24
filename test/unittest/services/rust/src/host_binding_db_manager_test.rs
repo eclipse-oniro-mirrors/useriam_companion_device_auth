@@ -37,7 +37,6 @@ fn dummy_host_binding_db_manager_test() {
         added_time: 0,
         last_used_time: 0,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     };
     let sk_info = HostBindingSk {
         sk: SecretBox::new([0u8; SHARE_KEY_LEN]),

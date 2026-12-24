@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{ErrorCode, validate_secure_protocol_id};
+use crate::common::constants::ErrorCode;
 use crate::common::identifiers::BindingId;
 use crate::jobs::message_crypto;
 use crate::common::algorithm::validate_sk_algorithms;
@@ -77,10 +77,4 @@ pub fn get_session_key(binding_id: BindingId, salt: &[u8]) -> Result<SessionKeyP
         aead_algorithm: sk.aead_algorithm,
         mac_algorithm: sk.mac_algorithm,
     })
-}
-
-pub fn get_secure_protocol_id(binding_id: BindingId) -> Result<u16, ErrorCode> {
-    let host_binding = HostBindingDbManagerRegistry::get().get_by_binding_id(binding_id).map_err(|e| p!(e))?;
-    validate_secure_protocol_id(host_binding.secure_protocol_id)?;
-    Ok(host_binding.secure_protocol_id)
 }

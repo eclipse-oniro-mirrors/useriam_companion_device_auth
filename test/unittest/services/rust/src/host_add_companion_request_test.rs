@@ -118,8 +118,7 @@ fn create_begin_add_host_binding_reply_with_companion_algorithms(
     };
 
     let encrypt_data = reply_info.encode().unwrap();
-    let reply =
-        SecBeginAddHostBindingReply { challenge: 0, tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
+    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
     reply.encode(ProcessorType::Default).unwrap()
 }
 
@@ -160,8 +159,7 @@ fn create_begin_add_host_binding_reply_without_capability(device_id: &str, user_
     attribute.set_u16_vec(AttributeKey::AttrProtocolList, protocol);
 
     let encrypt_data = attribute.to_bytes().unwrap();
-    let reply =
-        SecBeginAddHostBindingReply { challenge: 0, tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
+    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
     reply.encode(ProcessorType::Default).unwrap()
 }
 
@@ -185,8 +183,7 @@ fn create_old_format_begin_add_host_binding_reply(
     attribute.set_u16_vec(AttributeKey::AttrCapabilityList, capability);
 
     let encrypt_data = attribute.to_bytes().unwrap();
-    let reply =
-        SecBeginAddHostBindingReply { challenge: 0, tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
+    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
     reply.encode(ProcessorType::Default).unwrap()
 }
 
@@ -251,7 +248,6 @@ fn create_mock_companion_device() -> CompanionDevice {
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -910,52 +906,6 @@ fn host_add_companion_request_end_test_decrypt_sec_message_fail() {
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
-#[test]
-fn host_add_companion_request_end_test_rejects_changed_companion_challenge() {
-    let _guard = ut_registry_guard!();
-    mock_set_crypto_engine();
-
-    for protocol in [PROTOCOL_VERSION_1, PROTOCOL_VERSION_2] {
-        let input = HostGetInitKeyNegotiationInputFfi {
-            request_id: 1,
-            secure_protocol_id: 1,
-            selected_protocol_id: protocol,
-        };
-        let mut request = HostAddCompanionRequest::new(&input).unwrap();
-        request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-        let mut param = if protocol == PROTOCOL_VERSION_2 {
-            request.selected_algorithms.binding_signature_algorithm = Some(P256);
-            request.binding_signature_key_pair = Some(create_binding_signature_key_pair());
-            create_binding_signature_key_negotiation_param()
-        } else {
-            create_key_negotiation_param()
-        };
-        param.companion_challenge = 42; // The reply fixture carries zero.
-        let selected = param.selected_algorithms;
-        request.key_negotiation_param.push(param);
-        request.host_capability_list = ALL_CAPABILITIES.to_vec();
-        request.host_protocol_id_list = vec![protocol];
-        let reply = create_begin_add_host_binding_reply_with_selected_algorithms(
-            "companion_device",
-            100,
-            &[protocol],
-            ALL_CAPABILITIES,
-            ExecutorSecurityLevel::Esl2 as i32,
-            selected,
-        );
-        let end = HostEndAddCompanionInputFfi {
-            request_id: 1,
-            companion_status: PersistedCompanionStatusFfi { enrolled_protocol_id: protocol, ..Default::default() },
-            secure_protocol_id: 1,
-            supported_business_ids: Int32Array64Ffi::default(),
-            sec_message: DataArray1024Ffi::try_from(reply).unwrap(),
-        };
-        let mut output = HostEndAddCompanionOutputFfi::default();
-        assert_eq!(request.end(RequestParam::HostEndAddCompanion(&end, &mut output)), Err(ErrorCode::GeneralError));
-        assert_eq!(request.key_negotiation_param[0].companion_challenge, 42);
-        assert!(request.token_infos.is_empty());
-    }
-}
 
 #[test]
 fn host_add_companion_request_end_test_device_id_mismatch() {
@@ -2458,8 +2408,7 @@ fn host_add_companion_request_end_test_empty_reply_protocol_list_rejected() {
 // ===================== protocol V2 binding-signature tests =====================
 
 fn create_begin_add_host_binding_reply_with_encrypt_data(encrypt_data: Vec<u8>) -> Vec<u8> {
-    let reply =
-        SecBeginAddHostBindingReply { challenge: 0, tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
+    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
     reply.encode(ProcessorType::Default).unwrap()
 }
 

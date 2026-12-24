@@ -30,6 +30,7 @@ use crate::request::add_companion::add_companion_message::{
     SecInitKeyNegotiationReply, SecInitKeyNegotiationRequest,
 };
 use crate::request::common::token_helper;
+use crate::utils::message_codec::decode_sec_message_sections;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
 use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceSk, CompanionDeviceProfile, DeviceKey, UserInfo, UserKey};
@@ -214,9 +215,9 @@ impl HostAddCompanionRequest {
     fn decode_sec_init_key_negotiation_reply_message(
         &mut self,
         processor_type: ProcessorType,
-        sec_message: &[u8],
+        section_bytes: &[u8],
     ) -> Result<(), ErrorCode> {
-        let output = SecInitKeyNegotiationReply::decode(sec_message, processor_type)?;
+        let output = SecInitKeyNegotiationReply::from_section(section_bytes)?;
         let host_supported_algorithms = get_supported_algorithms();
         validate_selected_algorithms_supported(&output.selected_algorithms, &host_supported_algorithms)?;
         let key_pair =
@@ -281,10 +282,17 @@ impl HostAddCompanionRequest {
     }
 
     fn decode_sec_init_key_negotiation_reply(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
-        let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
-        if let Err(e) = self.decode_sec_init_key_negotiation_reply_message(processor_type, sec_message) {
-            log_e!("parse key nego reply message fail: {:?}", e);
-            return Err(e);
+        ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
+        let sections = decode_sec_message_sections(sec_message)?;
+        if sections.is_empty() {
+            log_e!("no key negotiation reply section");
+            return Err(ErrorCode::GeneralError);
+        }
+        for (processor_type, section_bytes) in &sections {
+            if let Err(e) = self.decode_sec_init_key_negotiation_reply_message(*processor_type, section_bytes) {
+                log_e!("parse key nego reply message fail: {:?}", e);
+                return Err(e);
+            }
         }
 
         self.adopt_binding_signature_algorithm()
@@ -391,10 +399,6 @@ impl HostAddCompanionRequest {
         let output = SecBeginAddHostBindingReply::decode(sec_message, processor_type)?;
 
         let key_negotiation_param = self.get_key_negotiation_param(processor_type).map_err(|e| p!(e))?;
-        if output.challenge != key_negotiation_param.companion_challenge {
-            log_e!("companion challenge mismatch");
-            return Err(ErrorCode::GeneralError);
-        }
         let session_key = message_crypto::derive_session_key(
             key_negotiation_param.selected_algorithms.kdf_algorithm,
             &self.salt,
@@ -559,7 +563,6 @@ impl HostAddCompanionRequest {
             is_valid: true,
             enrolled_capability_list: self.negotiated_capability_list.clone().unwrap_or_default(),
             enrolled_protocol_id: self.selected_protocol_id,
-            secure_protocol_id: self.secure_protocol_id,
         });
 
         let profile = Box::new(CompanionDeviceProfile {

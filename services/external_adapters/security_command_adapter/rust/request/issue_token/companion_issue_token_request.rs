@@ -102,7 +102,6 @@ impl Request for CompanionIssueTokenRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.secure_protocol_id = host_binding_db_helper::get_secure_protocol_id(self.binding_id)?;
         self.decode_sec_pre_issue_token_request(ffi_input.sec_message.as_slice()?)?;
 
         let sec_message = self.encode_sec_pre_issue_token_reply()?;

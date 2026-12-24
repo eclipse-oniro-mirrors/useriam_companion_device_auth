@@ -140,7 +140,7 @@ pub struct SecInitKeyNegotiationReply {
 }
 
 impl SecInitKeyNegotiationReply {
-    pub fn encode(&self, processor_type: ProcessorType) -> Result<Vec<u8>, ErrorCode> {
+    pub fn to_section(&self) -> Result<Vec<u8>, ErrorCode> {
         let mut attribute = Attribute::new();
         attribute.set_u16(AttributeKey::AttrKaAlgoList, self.selected_algorithms.ka_algorithm);
         attribute.set_u16(AttributeKey::AttrKdfAlgoList, self.selected_algorithms.kdf_algorithm);
@@ -151,19 +151,18 @@ impl SecInitKeyNegotiationReply {
         }
         attribute.set_u64(AttributeKey::AttrCompanionChallenge, self.challenge);
         attribute.set_u8_slice(AttributeKey::AttrPublicKey, &self.pub_key);
-
-        encode_sec_message(&attribute, processor_type)
+        attribute.to_bytes()
     }
 
-    pub fn decode(message: &[u8], processor_type: ProcessorType) -> Result<Box<Self>, ErrorCode> {
-        let message_attribute = decode_sec_message(message, processor_type)?;
+    pub fn from_section(section_bytes: &[u8]) -> Result<Box<Self>, ErrorCode> {
+        let message_attribute = Attribute::try_from_bytes(section_bytes).map_err(|e| p!(e))?;
         let attribute = &message_attribute;
         let selected_algorithms = SelectedAlgorithms {
-            ka_algorithm: attribute.get_u16_or_legacy( AttributeKey::AttrKaAlgoList, KaAlgoType::X25519 as u16)?,
-            kdf_algorithm: attribute.get_u16_or_legacy( AttributeKey::AttrKdfAlgoList, KdfAlgoType::HkdfSha256 as u16)?,
-            aead_algorithm: attribute.get_u16_or_legacy( AttributeKey::AttrAeadAlgoList, AeadAlgoType::Aes256Gcm as u16)?,
-            mac_algorithm: attribute.get_u16_or_legacy( AttributeKey::AttrMacAlgoList, MacAlgoType::HmacSha256 as u16)?,
-            binding_signature_algorithm: attribute.get_opt_u16( AttributeKey::AttrBindingSignatureAlgoList)?,
+            ka_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrKaAlgoList, KaAlgoType::X25519 as u16)?,
+            kdf_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrKdfAlgoList, KdfAlgoType::HkdfSha256 as u16)?,
+            aead_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrAeadAlgoList, AeadAlgoType::Aes256Gcm as u16)?,
+            mac_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrMacAlgoList, MacAlgoType::HmacSha256 as u16)?,
+            binding_signature_algorithm: attribute.get_opt_u16(AttributeKey::AttrBindingSignatureAlgoList)?,
         };
         let challenge = message_attribute.get_u64(AttributeKey::AttrCompanionChallenge).map_err(|e| p!(e))?;
         let pub_key = message_attribute.get_u8_slice(AttributeKey::AttrPublicKey).map_err(|e| p!(e))?;
@@ -172,6 +171,15 @@ impl SecInitKeyNegotiationReply {
             challenge,
             pub_key: pub_key.to_vec(),
         }))
+    }
+
+    pub fn encode(&self, processor_type: ProcessorType) -> Result<Vec<u8>, ErrorCode> {
+        encode_sec_message(&Attribute::try_from_bytes(&self.to_section()?)?, processor_type)
+    }
+
+    pub fn decode(message: &[u8], processor_type: ProcessorType) -> Result<Box<Self>, ErrorCode> {
+        let message_attribute = decode_sec_message(message, processor_type)?;
+        Self::from_section(&message_attribute.to_bytes()?)
     }
 }
 
@@ -231,7 +239,6 @@ impl SecBeginAddHostBindingRequest {
 /// BEGIN_ADD_HOST_BINDING (0x0302) BeginAddHostBindingReply (secMessage)
 #[derive(Debug, Clone, PartialEq)]
 pub struct SecBeginAddHostBindingReply {
-    pub challenge: u64,
     pub tag: [u8; AES_GCM_TAG_SIZE],
     pub iv: [u8; AES_GCM_IV_SIZE],
     pub encrypt_data: Vec<u8>,
@@ -240,7 +247,6 @@ pub struct SecBeginAddHostBindingReply {
 impl SecBeginAddHostBindingReply {
     pub fn encode(&self, processor_type: ProcessorType) -> Result<Vec<u8>, ErrorCode> {
         let mut attribute = Attribute::new();
-        attribute.set_u64(AttributeKey::AttrCompanionChallenge, self.challenge);
         attribute.set_u8_slice(AttributeKey::AttrTag, &self.tag);
         attribute.set_u8_slice(AttributeKey::AttrIv, &self.iv);
         attribute.set_u8_slice(AttributeKey::AttrEncryptData, &self.encrypt_data);
@@ -250,12 +256,10 @@ impl SecBeginAddHostBindingReply {
 
     pub fn decode(message: &[u8], processor_type: ProcessorType) -> Result<Box<Self>, ErrorCode> {
         let message_attribute = decode_sec_message(message, processor_type)?;
-        let challenge = message_attribute.get_u64(AttributeKey::AttrCompanionChallenge).map_err(|e| p!(e))?;
         let tag_slice = message_attribute.get_u8_slice(AttributeKey::AttrTag).map_err(|e| p!(e))?;
         let iv_slice = message_attribute.get_u8_slice(AttributeKey::AttrIv).map_err(|e| p!(e))?;
 
         Ok(Box::new(Self {
-            challenge,
             tag: tag_slice.try_into().map_err(|e| {
                 log_e!("try_into fail: {:?}", e);
                 ErrorCode::GeneralError
@@ -336,7 +340,7 @@ impl SecBeginAddHostBindingReplyPlain {
             kdf_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrKdfAlgoList, KdfAlgoType::HkdfSha256 as u16)?,
             aead_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrAeadAlgoList, AeadAlgoType::Aes256Gcm as u16)?,
             mac_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrMacAlgoList, MacAlgoType::HmacSha256 as u16)?,
-            binding_signature_algorithm: attribute.get_opt_u16( AttributeKey::AttrBindingSignatureAlgoId)?,
+            binding_signature_algorithm: attribute.get_opt_u16(AttributeKey::AttrBindingSignatureAlgoId)?,
         };
         let companion_supported_algorithms = CryptoAlgorithms {
             ka_algorithms: attribute.get_u16_vec_or_legacy(

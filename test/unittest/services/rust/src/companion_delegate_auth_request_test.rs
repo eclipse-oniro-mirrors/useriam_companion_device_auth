@@ -40,7 +40,6 @@ fn create_mock_host_binding() -> HostBinding {
         added_time: 0,
         last_used_time: 0,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 1,
     }
 }
 
@@ -487,7 +486,6 @@ fn companion_delegate_auth_request_begin_test_uses_enrolled_secure_protocol() {
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
     mock_host_binding_db_manager.expect_get_by_binding_id().returning(|| {
         let mut host_binding = create_mock_host_binding();
-        host_binding.secure_protocol_id = SecureProtocolId::Default as u16;
         Ok(host_binding)
     });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));

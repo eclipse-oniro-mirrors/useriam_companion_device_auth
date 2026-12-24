@@ -212,8 +212,6 @@ impl Request for HostTokenAuthRequest {
 
         companion_device_db_helper::check_capability(self.token_auth_param.template_id, Capability::TokenAuth)?;
 
-        self.token_auth_param.secure_protocol_id =
-            companion_device_db_helper::get_secure_protocol_id(self.token_auth_param.template_id)?;
         self.decode_fwk_token_auth_request(ffi_input.fwk_message.as_slice()?)?;
         let sec_message = self.encode_sec_token_auth_request()?;
         ffi_output.sec_message.copy_from_vec(&sec_message)?;
