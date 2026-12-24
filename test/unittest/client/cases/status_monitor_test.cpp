@@ -89,6 +89,45 @@ void StatusMonitorTest::TearDown()
 }
 
 /**
+ * @brief CheckUserId returns SUCCESS when the local user id is valid.
+ */
+HWTEST_F(StatusMonitorTest, CheckUserId_ValidUserReturnsSuccess, TestSize.Level0)
+{
+    ON_CALL(*fakeProxy_, CheckLocalUserIdValid(TEST_USER_ID, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(true), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+
+    int32_t ret = StatusMonitor<TestCallback, TestCallback, TestCallback>::CheckUserId(TEST_USER_ID);
+
+    EXPECT_EQ(ret, SUCCESS);
+}
+
+/**
+ * @brief CheckUserId returns GENERAL_ERROR when the local user id is invalid.
+ */
+HWTEST_F(StatusMonitorTest, CheckUserId_InvalidUserReturnsGeneralError, TestSize.Level0)
+{
+    ON_CALL(*fakeProxy_, CheckLocalUserIdValid(TEST_USER_ID, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(false), SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+
+    int32_t ret = StatusMonitor<TestCallback, TestCallback, TestCallback>::CheckUserId(TEST_USER_ID);
+
+    EXPECT_EQ(ret, GENERAL_ERROR);
+}
+
+/**
+ * @brief CheckUserId returns GENERAL_ERROR when CheckLocalUserIdValid fails.
+ */
+HWTEST_F(StatusMonitorTest, CheckUserId_ClientFailureReturnsGeneralError, TestSize.Level0)
+{
+    ON_CALL(*fakeProxy_, CheckLocalUserIdValid(TEST_USER_ID, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(false), SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(SUCCESS)));
+
+    int32_t ret = StatusMonitor<TestCallback, TestCallback, TestCallback>::CheckUserId(TEST_USER_ID);
+
+    EXPECT_EQ(ret, GENERAL_ERROR);
+}
+
+/**
  * @brief Regression: off(callback) must not abort on the first templateId bucket that does not hold it.
  *
  * Map {t1:[cb1], t2:[cb2]}, off(cb2): t1 is iterated first and does not contain cb2, which is normal while

@@ -32,7 +32,7 @@ int32_t MapResultToApiError(int32_t error)
     if (error == INVALID_BUSINESS_ID) {
         return FRAMEWORKS_INVALID_PARAMS;
     }
-    if ((error == USER_ID_NOT_FOUND) || (error == NOT_ENROLLED)) {
+    if (error == NOT_ENROLLED) {
         return FRAMEWORKS_NOT_FOUND;
     }
     if (error == CHECK_PERMISSION_FAILED) {

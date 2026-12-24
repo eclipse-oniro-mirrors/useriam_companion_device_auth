@@ -49,7 +49,6 @@ inline const std::map<int32_t, std::string> g_result2Str = {
     { static_cast<int32_t>(ResultCode::TIMEOUT), "The operation timed out. Please try again later." },
     { static_cast<int32_t>(ResultCode::INVALID_PARAMETERS), "The input parameters are invalid." },
     { static_cast<int32_t>(ResultCode::NOT_ENROLLED), "The template is not found." },
-    { static_cast<int32_t>(ResultCode::USER_ID_NOT_FOUND), "The local user is not found." },
     { static_cast<int32_t>(ResultCode::INVALID_BUSINESS_ID), "The business id is invalid." },
     { static_cast<int32_t>(ResultCode::CHECK_PERMISSION_FAILED), "Permission denied." },
     { static_cast<int32_t>(ResultCode::CHECK_SYSTEM_PERMISSION_FAILED), "Not system application." }
