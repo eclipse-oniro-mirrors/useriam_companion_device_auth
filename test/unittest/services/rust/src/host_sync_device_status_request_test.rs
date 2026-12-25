@@ -77,7 +77,6 @@ fn create_mock_companion_device_with_capabilities(enrolled_capability_list: Vec<
         is_valid: true,
         enrolled_capability_list,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 1,
     }
 }
 

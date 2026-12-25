@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{ErrorCode, ProcessorType};
+use crate::common::constants::{ErrorCode, ProcessorType, ALL_PROCESSOR_TYPES};
 
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::misc_manager::MiscManagerRegistry;
@@ -121,4 +121,16 @@ pub fn encode_sec_message(section: &Attribute, processor_type: ProcessorType) ->
     let mut final_attribute = Attribute::new();
     final_attribute.set_u8_slice(message_type, &section.to_bytes()?);
     final_attribute.to_bytes()
+}
+
+pub fn decode_sec_message_sections(message: &[u8]) -> Result<Vec<(ProcessorType, Vec<u8>)>, ErrorCode> {
+    let attribute = Attribute::try_from_bytes(message).map_err(|e| p!(e))?;
+    let mut sections = Vec::new();
+    for processor_type in ALL_PROCESSOR_TYPES {
+        let message_type = AttributeKey::from(*processor_type);
+        if let Ok(section_bytes) = attribute.get_u8_slice(message_type) {
+            sections.push((*processor_type, section_bytes.to_vec()));
+        }
+    }
+    Ok(sections)
 }

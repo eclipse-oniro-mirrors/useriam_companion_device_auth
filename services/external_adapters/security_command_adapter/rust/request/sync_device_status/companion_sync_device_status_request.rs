@@ -97,9 +97,6 @@ impl Request for CompanionSyncDeviceStatusRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        let persisted = host_binding_db_helper::get_secure_protocol_id(self.binding_id)?;
-        self.secure_protocol_id = persisted;
-
         let reply_sec_message = self.encode_sec_sync_device_status_reply()?;
         ffi_output.sec_message.copy_from_vec(&reply_sec_message)?;
         Ok(())

@@ -194,8 +194,8 @@ TaskRunnerManager::GetInstance().PostOneShotTask("name", "ownerBundleName", Task
 8. **同步回包的 proof 列表必须内外同源**：明文外层 `companionProofProtocolIdList` 和加密内层列表必须由发送方用同一份数据构造；完整支持集（`companionSupportedProtocolIdList`）是另一个字段，不在此列——主机 offer 被收敛成 `[VERSION_1]` 时它与 proof 列表不同（见「协议」节）。两层取同一份“主机 offer ∩ 本端 `companionProtocols`”（信任主机发送的 offer），都不能"内层照抄对端的 offer"。
 9. **同步出错不能伪装成没绑定**：伴随有绑定但生成 proof 失败，要通过 `result` 返回错误，不能降成 `SUCCESS + 空 proof`；安全层返回成功也不行，服务层必须检查 proof 非空。只有真的没有绑定，才能返回成功加空 proof。主机对已匹配凭证收到 `SUCCESS + 空 proof` 的处置见规则 10（一律作废）。
 10. **作废凭证只有两个来源，且任何作废只允许命中对端当前用户一个凭证行**（挑战/错误回包不带身份，绝不按物理设备扫——对端未上线其余用户的凭证不受任何同步结果影响）：已定位绑定的复验轮里，`HostEndCompanionCheck` 返回任何非 SUCCESS（proof 不过、secureProtocolId 非法、参数对不上）都 `SetTemplateInvalid`，参数分歧的 20011/20014 用专属 reason，其余用通用 reason。作废只影响凭证，不影响本轮——`EndCompanionCheck` 返回 void，作废后本轮 sync 照样算成功。空 proof 作废在 `EndCompanionCheck` 里先于安全层调用发生（"bound peer must always prove itself, **V1 and V2 alike**; silence invalidates"——对端有绑定必产 proof，空 proof 即绑定漂移，V1 与 V2 同罪，本轮仍按发现成功收尾）。第二个来源是对端确定性拒绝——已匹配身份的绑定收到 SUCCESS+空 proof，或签名同步回包带 NOT_ENROLLED/BINDING_SIGNATURE_VERIFY_FAILED（作废身份恒取回包携带的对端用户身份：本地有该用户模板即作废，回包未携带身份或本地无模板则不作废，不与轮签名断言身份比对）；仅对端真实回包触发，传输失败（TIMEOUT）不作废。伴端侧的确定性拒绝由 sync handler 主动给出：断言身份==本端活跃用户且该用户无绑定 → NOT_ENROLLED（错误回包携带该用户身份），断言身份≠活跃用户仍按 discovery 降级（其余用户的绑定状态不可知，不拒绝）；绑定在场的失败回包一律携带本端活跃用户身份（含 BINDING_SIGNATURE_VERIFY_FAILED）。挑战轮回 NOT_ENROLLED **不直接作废**——回包无身份无法定位用户，只把本轮按 discovery 重发（每轮限一次），由重发回包携带的对端当前用户身份按上面两条单用户结算。挑战消息未被伴端处理（TYPE_NOT_SUPPORT：旧伴端 SA 无该消息 handler，router 裸错误回包透传或显式无分发标记）**不作废也不失败**——降级为本轮不受保护 V1 同步（offer 维持收敛值、不带签名），凭证保留、由回包路径兜底（已匹配身份的绑定收到 SUCCESS+空 proof 仍作废；身份对不上则凭证残留至重绑，期间每轮多一跳挑战 RTT，接受）。降级使伪造「未处理」回包不再直接作废凭证：健康 V2 对端会以 proof 参数分歧回错误码，本轮失败但凭证存活。
-11. **发现和绑定复验分开**：同步请求发布本端完整的支持列表（例外见「协议」节的同步 offer 收敛）；收到回包后按当前主机用户和回包里的伴随用户找到绑定，再校验绑定时保存的参数。不能用缓存用户去裁剪发现请求。发现里的 secureProtocolId 表示新绑定将用的值，已有绑定的安全封装读 DB 里的持久化值。接受轮学到的用户编号只用于发现展示和重绑路由，不给任何信任；作废判定跟发现缓存热不热没关系。
-12. **一个设备可以有多个 processor、多个 SK**：这是设计要求。一个对端设备可含多个 processor，enroll 时每个 processor 独立做 KA、写独立的 SK 行。安全消息按 processor 分节，一条消息可以载多节。host 侧 enroll/delegate/issue/obtain/sync 都要遍历 `read_processor_info` 逐节 decode，每一节都得解开，空表报错；不要用 device 行保存的参数把设备当成单个 processor，从而跳过这个循环。
+11. **发现和绑定复验分开**：同步请求发布本端完整的支持列表（例外见「协议」节的同步 offer 收敛）；收到回包后按当前主机用户和回包里的伴随用户找到绑定，再校验绑定时保存的参数。不能用缓存用户去裁剪发现请求。发现里的 secureProtocolId 表示新绑定将用的值；secureProtocolId 不落盘，既有绑定的安全封装使用入口传参值（FFI 输入，来自 deviceStatus/localProfile），Rust 边界仍按支持集校验。接受轮学到的用户编号只用于发现展示和重绑路由，不给任何信任；作废判定跟发现缓存热不热没关系。
+12. **一个设备可以有多个 processor、多个 SK**：这是设计要求。一个对端设备可含多个 processor，enroll 时每个 processor 独立做 KA、写独立的 SK 行。安全消息按 processor 分节，一条消息可以载多节。host 侧 enroll/delegate/issue/obtain/sync 都要遍历 `read_processor_info` 逐节 decode，每一节都得解开，空表报错；不要用 device 行保存的参数把设备当成单个 processor，从而跳过这个循环。该多节义务只在 host 侧：companion 恒单 processor（见「跨 processor 分节的汇总规则」的角色不对称），请求级结构持单节会话，0x0301 回包只编一节。
 13. **改消息的 UT 必须有一条"不带新字段的旧格式 decode"用例**，模板见 `add_companion_message_test.cpp` 的空 attribute case。
 14. **已上线的字段不删**：Encode 不停止写任何已随版本发布的字段，哪怕本端早已恒发空值、Decode 已不再读它。旧对端的 Decode 仍按必填解，缺字段就拒掉整条消息（例：解绑通知的 `ATTR_CDA_SA_EXTRA_INFO`，新主机不发则旧伴端不删绑定）。放宽只做在解码侧，编码侧照发。
 15. **对端通告的三个名字不做 UTF-8 校验**：`deviceName`、`deviceUserName`、`deviceSubProfileName` 只校验存储宽度（超过 FFI 载体宽度才报错），非法 UTF-8 存成空串（Rust 侧 `to_string_or_empty()`）。名字格式不受本端控制，在这里卡死只会让主机录入在最后一步必败，而伴端在 Begin 步已经落库。本端自己产生的字符串（`deviceModelInfo`、图标文件名、`deviceId`）不在此列，照旧严格校验。
@@ -270,6 +270,8 @@ host 本地持本端能力列表参与求交，不在 `SecBeginAddHostBindingReq
 
 ### 跨 processor 分节的汇总规则
 
+**角色不对称**：host 支持多 processor，companion 不支持。host 侧对对端多节消息逐节遍历（每节独立 KA、会话密钥、SK 行，空表报错，见规则 12）；companion 侧 enroll 三轮（0x0301/0x0302/0x0303）的请求结构恒持单节会话（单 key_pair/session_key/SK），0x0301 回包只编一节，0x0302/0x0303 按入口 `secure_protocol_id` 映射的 processor_type 单节编解码。伴端引入多节结构、host 丢掉遍历都属于角色越界。
+
 同一条流程的多节结果怎么并成一个值逐流程规定，下面两条并存、不要互相看齐：
 
 - **委托校验取 ATL 最大的一节**：`HostEndDelegateAuth` 回包各节的 (auth_type, atl) 按 ATL 取最大的一节，只要它不低于请求的 ATL 就通过（`check_strongest_delegate_reply`），不要求各节相等——委托结果是一次性断言、不落 per-processor 的行，取最大就是「任一 processor 满足」。
@@ -294,7 +296,7 @@ host 本地持本端能力列表参与求交，不在 `SecBeginAddHostBindingReq
 
 ### 边界校验
 
-Rust 按独立安全模块对待，FFI 是信任边界：SA 传进来的 protocol/capability/algorithm 列表、selected、enrolled_protocol_id，以及既有绑定流程的 secure_protocol_id，都必须在边界按 Rust 自己声明的支持集校验，不能因为 C++ 交集层已经过滤过就免检。DB 读取侧同理——`host_binding_db_helper` / `companion_device_db_helper` 的 `get_secure_protocol_id` 返回的持久化协议值就是要生效的值，返回前先过 `validate_secure_protocol_id`。
+Rust 按独立安全模块对待，FFI 是信任边界：SA 传进来的 protocol/capability/algorithm 列表、selected、enrolled_protocol_id，以及既有绑定流程的 secure_protocol_id，都必须在边界按 Rust 自己声明的支持集校验，不能因为 C++ 交集层已经过滤过就免检。secureProtocolId 不落盘（DB 无该字段）：各流程的消息编解码格式由入口传参（FFI 输入）决定，Rust 侧入口仍先过 `validate_secure_protocol_id`。
 
 校验只检查**值是否在本端支持列表中**，不在就拒绝，**不要求它等于绑定时保存的协议值**——按相等检查会在协议扩容后拒绝仍在正常交互的存量绑定。异常 DB 行（保存值是 0 或超出枚举范围）统一返回 20013。`device_id_type` 在 FFI 边界过 `is_valid_device_id_type`，必须是 `UNIFIED_DEVICE_ID(1)` 或不小于 `VENDOR_BEGIN(10000)` 的值，与 C++ `common_defines.h` 保持一致。本端执行器 ACL 用 `LOCAL_EXECUTOR_MAX_ACL`，别在流程里散写 `Acl3`。
 

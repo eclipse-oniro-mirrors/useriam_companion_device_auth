@@ -103,7 +103,6 @@ impl DefaultHostBindingDbManager {
             parcel.write_u64(host_binding.added_time);
             parcel.write_u64(host_binding.last_used_time);
             parcel.write_u16(host_binding.enrolled_protocol_id);
-            parcel.write_u16(host_binding.secure_protocol_id);
         }
     }
 
@@ -133,7 +132,6 @@ impl DefaultHostBindingDbManager {
             let added_time = parcel.read_u64().map_err(|e| p!(e))?;
             let last_used_time = parcel.read_u64().map_err(|e| p!(e))?;
             let enrolled_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
-            let secure_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
 
             let host_binding = HostBinding {
                 device_key: DeviceKey { device_id, device_id_type, user_id, sub_profile_id },
@@ -148,7 +146,6 @@ impl DefaultHostBindingDbManager {
                 added_time,
                 last_used_time,
                 enrolled_protocol_id,
-                secure_protocol_id,
             };
             self.host_bindings.push(host_binding);
         }

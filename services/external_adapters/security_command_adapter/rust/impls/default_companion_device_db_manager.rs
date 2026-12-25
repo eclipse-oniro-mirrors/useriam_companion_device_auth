@@ -113,7 +113,6 @@ impl DefaultCompanionDeviceDbManager {
                 parcel.write_u16(capability);
             }
             parcel.write_u16(companion_device.enrolled_protocol_id);
-            parcel.write_u16(companion_device.secure_protocol_id);
         }
     }
 
@@ -154,7 +153,6 @@ impl DefaultCompanionDeviceDbManager {
                 enrolled_capability_list.push(capability);
             }
             let enrolled_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
-            let secure_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
 
             let companion_device = CompanionDevice {
                 template_id,
@@ -170,7 +168,6 @@ impl DefaultCompanionDeviceDbManager {
                 is_valid: is_valid_u32 != 0,
                 enrolled_capability_list,
                 enrolled_protocol_id,
-                secure_protocol_id,
             };
 
             self.companion_devices.push(companion_device);

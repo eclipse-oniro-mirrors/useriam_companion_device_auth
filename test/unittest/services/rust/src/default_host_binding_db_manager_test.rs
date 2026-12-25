@@ -43,7 +43,6 @@ fn create_test_host_binding(binding_id: BindingId, device_id: &str, user_id: i32
         added_time: 1000,
         last_used_time: 2000,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -61,7 +60,6 @@ fn create_test_host_binding_with_profile(
         added_time: 1000,
         last_used_time,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -728,14 +726,12 @@ fn default_host_binding_db_manager_test_roundtrip_preserves_security_params() {
 
     let mut manager = DefaultHostBindingDbManager::new();
     let mut host_binding = create_test_host_binding(BindingId(123), "device1", 100);
-    host_binding.secure_protocol_id = 1;
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
     assert!(manager.add(&host_binding, &sk_info).is_ok());
 
     let mut restored = DefaultHostBindingDbManager::new();
     assert!(restored.read_db().is_ok());
     let retrieved = restored.get_by_binding_id(BindingId(123)).unwrap();
-    assert_eq!(retrieved.secure_protocol_id, 1);
 }
 
 #[test]

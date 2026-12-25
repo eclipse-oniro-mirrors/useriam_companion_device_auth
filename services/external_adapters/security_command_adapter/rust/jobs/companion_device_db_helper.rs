@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{Capability, ErrorCode, ProcessorType, validate_secure_protocol_id};
+use crate::common::constants::{Capability, ErrorCode, ProcessorType};
 use crate::common::identifiers::TemplateId;
 use crate::jobs::message_crypto;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
@@ -139,12 +139,6 @@ pub fn get_session_key(
     }
     log_e!("get_session_key fail");
     Err(ErrorCode::GeneralError)
-}
-
-pub fn get_secure_protocol_id(template_id: TemplateId) -> Result<u16, ErrorCode> {
-    let companion_device = CompanionDeviceDbManagerRegistry::get().get(template_id).map_err(|e| p!(e))?;
-    validate_secure_protocol_id(companion_device.secure_protocol_id)?;
-    Ok(companion_device.secure_protocol_id)
 }
 
 pub fn verify_template(template_ids: Vec<u64>) -> Result<(), ErrorCode> {

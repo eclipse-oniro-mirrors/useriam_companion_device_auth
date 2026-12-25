@@ -131,7 +131,6 @@ fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 

@@ -33,7 +33,6 @@ fn create_mock_companion_device() -> CompanionDevice {
         is_valid: false,
         enrolled_capability_list: Vec::new(),
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 

@@ -74,7 +74,6 @@ fn create_mock_host_binding(binding_id: BindingId, enrolled_protocol_id: u16) ->
         added_time: 123456,
         last_used_time: 123456,
         enrolled_protocol_id,
-        secure_protocol_id: 1,
     }
 }
 

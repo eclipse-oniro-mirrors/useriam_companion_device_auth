@@ -107,7 +107,6 @@ impl Request for CompanionDelegateAuthRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.secure_protocol_id = host_binding_db_helper::get_secure_protocol_id(self.binding_id)?;
         self.decode_sec_delegate_auth_request(ffi_input.sec_message.as_slice()?)?;
 
         ffi_output.challenge = self.host_challenge;

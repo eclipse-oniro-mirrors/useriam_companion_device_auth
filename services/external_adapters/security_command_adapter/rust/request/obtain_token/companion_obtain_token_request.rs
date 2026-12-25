@@ -119,7 +119,6 @@ impl Request for CompanionObtainTokenRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.secure_protocol_id = host_binding_db_helper::get_secure_protocol_id(self.binding_id)?;
         self.decode_fwk_obtain_token_request(ffi_input.fwk_unlock_message.as_slice()?)?;
         self.decode_sec_pre_obtain_token_reply(ffi_input.sec_message.as_slice()?)?;
 

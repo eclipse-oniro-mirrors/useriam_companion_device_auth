@@ -72,7 +72,6 @@ fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: SecureProtocolId::Default as u16,
     }
 }
 
@@ -343,40 +342,6 @@ fn host_token_auth_request_begin_test_get_fail() {
     let param = RequestParam::HostBeginTokenAuth(&input, &mut output);
     let result = request.begin(param);
     assert_eq!(result, Err(ErrorCode::NotFound));
-}
-
-#[test]
-fn host_token_auth_request_begin_test_secure_protocol_id_not_support() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_token_auth_request_begin_test_secure_protocol_id_not_support start");
-
-    mock_set_crypto_engine();
-    mock_set_misc_manager();
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_get().returning(|| {
-        let mut companion_device = create_mock_companion_device(TemplateId(123));
-        companion_device.secure_protocol_id = SecureProtocolId::Invalid as u16;
-        Ok(companion_device)
-    });
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let fwk_message = create_valid_fwk_auth_request(1, &[123u64], AuthTrustLevel::Atl3 as i32);
-    let input = HostBeginTokenAuthInputFfi {
-        request_id: 1,
-        schedule_id: 1,
-        template_id: TemplateId(123),
-        secure_protocol_id: SecureProtocolId::Default as u16,
-        fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
-        is_device_selected: false,
-    };
-
-    let mut request = HostTokenAuthRequest::new(&input).unwrap();
-
-    let mut output = HostBeginTokenAuthOutputFfi::default();
-    let param = RequestParam::HostBeginTokenAuth(&input, &mut output);
-    let result = request.begin(param);
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }
 
 #[test]
@@ -785,9 +750,9 @@ fn host_token_auth_request_end_test_sign_with_local_pri_key_fail() {
 }
 
 #[test]
-fn host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db() {
+fn host_token_auth_request_begin_test_keeps_ffi_secure_protocol_id() {
     let _guard = ut_registry_guard!();
-    log_i!("host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db start");
+    log_i!("host_token_auth_request_begin_test_keeps_ffi_secure_protocol_id start");
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
@@ -796,7 +761,6 @@ fn host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get().returning(|| {
         let mut companion_device = create_mock_companion_device(TemplateId(123));
-        companion_device.secure_protocol_id = SecureProtocolId::Default as u16;
         Ok(companion_device)
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -823,8 +787,6 @@ fn host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db() {
     let param = RequestParam::HostBeginTokenAuth(&input, &mut output);
     let result = request.begin(param);
     assert!(result.is_err());
-    // begin() re-reads the persisted enrolled protocol from the DB and sets token_auth_param to it;
-    // token_auth_param never carries the raw FFI input value.
     assert_eq!(request.token_auth_param.secure_protocol_id, SecureProtocolId::Default as u16);
 }
 

@@ -67,7 +67,6 @@ pub struct HostBinding {
     pub added_time: u64,
     pub last_used_time: u64,
     pub enrolled_protocol_id: u16,
-    pub secure_protocol_id: u16,
 }
 
 #[derive(Clone)]
@@ -125,7 +124,6 @@ pub struct CompanionDevice {
     pub is_valid: bool,
     pub enrolled_capability_list: Vec<u16>,
     pub enrolled_protocol_id: u16,
-    pub secure_protocol_id: u16,
 }
 
 #[derive(Clone)]

@@ -102,7 +102,6 @@ fn create_valid_begin_add_host_binding_reply(device_id: &str, user_id: i32, prot
 
     let encrypt_data = reply_info.encode().unwrap();
     let reply = SecBeginAddHostBindingReply {
-        challenge: 0,
         tag: [2u8; AES_GCM_TAG_SIZE],
         iv: [3u8; AES_GCM_IV_SIZE],
         encrypt_data,
@@ -133,7 +132,6 @@ fn create_mock_companion_device(template_id: TemplateId) -> CompanionDevice {
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: 1,
     }
 }
 
@@ -163,7 +161,6 @@ fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
         added_time: 123456,
         last_used_time: 123456,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 1,
     }
 }
 
@@ -621,7 +618,6 @@ fn host_end_companion_check_test_success() {
             is_valid: true,
             enrolled_capability_list: vec![1, 2, 3],
             enrolled_protocol_id: 1,
-            secure_protocol_id: 1,
         })
     });
     mock_companion_device_db_manager.expect_update().returning(|| Ok(()));

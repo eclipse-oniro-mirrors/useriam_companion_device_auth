@@ -38,7 +38,6 @@ fn create_mock_host_binding(binding_id: BindingId) -> HostBinding {
         added_time: 123456,
         last_used_time: 123456,
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -138,38 +137,4 @@ fn update_last_used_time_test_update_fail() {
 
     let result = host_binding_db_helper::update_last_used_time(BindingId(123));
     assert_eq!(result, Err(ErrorCode::GeneralError));
-}
-
-#[test]
-fn get_secure_protocol_id_test_invalid_persisted_value_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_secure_protocol_id_test_invalid_persisted_value_rejected start");
-
-    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_by_binding_id().returning(|| {
-        let mut host_binding = create_mock_host_binding(BindingId(123));
-        host_binding.secure_protocol_id = 0;
-        Ok(host_binding)
-    });
-    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
-
-    let result = crate::jobs::host_binding_db_helper::get_secure_protocol_id(BindingId(123));
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
-}
-
-#[test]
-fn get_secure_protocol_id_test_out_of_domain_persisted_value_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("get_secure_protocol_id_test_out_of_domain_persisted_value_rejected start");
-
-    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager.expect_get_by_binding_id().returning(|| {
-        let mut host_binding = create_mock_host_binding(BindingId(123));
-        host_binding.secure_protocol_id = 9999;
-        Ok(host_binding)
-    });
-    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
-
-    let result = crate::jobs::host_binding_db_helper::get_secure_protocol_id(BindingId(123));
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
 }

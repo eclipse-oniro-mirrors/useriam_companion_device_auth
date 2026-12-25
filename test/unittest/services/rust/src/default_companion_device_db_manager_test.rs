@@ -48,7 +48,6 @@ fn create_test_companion_device(template_id: TemplateId, device_id: &str, user_i
         is_valid: true,
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
-        secure_protocol_id: 0,
     }
 }
 
@@ -1836,7 +1835,6 @@ fn default_companion_device_db_manager_read_db_test_security_params_roundtrip() 
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
     let mut companion_device = create_test_companion_device(TemplateId(123), "device1", 100);
-    companion_device.secure_protocol_id = 1;
 
     let written_db = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     {
@@ -1875,7 +1873,6 @@ fn default_companion_device_db_manager_read_db_test_security_params_roundtrip() 
         assert!(reloaded.read_db().is_ok());
     }
     let retrieved = reloaded.get(TemplateId(123)).unwrap();
-    assert_eq!(retrieved.secure_protocol_id, 1);
 }
 
 #[test]
