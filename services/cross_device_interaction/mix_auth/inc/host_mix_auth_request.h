@@ -62,6 +62,7 @@ private:
     UserAuth::AuthScene authScene_ { UserAuth::AUTH_SCENE_DEFAULT };
     std::string title_;
     WidgetAuthParam widgetAuthParam_;
+    AuthRequestPolicy authRequestPolicy_;
     bool deviceSelectResultHandled_ = false;
     bool isDeviceSelected_ = false;
     FwkResultCallback requestCallback_;

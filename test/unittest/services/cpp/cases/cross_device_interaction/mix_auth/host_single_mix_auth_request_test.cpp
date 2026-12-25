@@ -415,8 +415,10 @@ HWTEST_F(HostSingleMixAuthRequestTest, HandleTokenAuthResult_007, TestSize.Level
 
 HWTEST_F(HostSingleMixAuthRequestTest, HandleTokenAuthResult_NoDisturb_SkipsDelegateAuth, TestSize.Level0)
 {
+    // The executor hook folds the no-disturb scene into the policy; the single request follows it.
     AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
         AUTH_INTENTION, AUTH_SCENE_WIDGET_AUTH_NO_DISTURB };
+    params.authRequestPolicy = { true, false };
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
@@ -460,8 +462,10 @@ HWTEST_F(HostSingleMixAuthRequestTest, HandleTokenAuthResult_NoDisturb_SuccessSt
 HWTEST_F(HostSingleMixAuthRequestTest, HandleTokenAuthResult_NoDisturb_DoesNotCreateDelegateAuthRequest,
     TestSize.Level0)
 {
+    // The executor hook folds the no-disturb scene into the policy; the single request follows it.
     AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
         AUTH_INTENTION, AUTH_SCENE_WIDGET_AUTH_NO_DISTURB };
+    params.authRequestPolicy = { true, false };
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
@@ -790,6 +794,229 @@ HWTEST_F(HostSingleMixAuthRequestTest, Start_Cancelled_LateSyncCallbackStartsNoA
     EXPECT_TRUE(cancelResult);
     EXPECT_TRUE(*callbackCalled);
     EXPECT_EQ(*callbackResult, ResultCode::CANCELED);
+}
+
+// Auth-request-policy routing tests (design: AuthIntentRoutingDesign.md).
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenDenied_NormalScene_StartsDelegateDirectly, TestSize.Level0)
+{
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { false, true };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    request->requestCallback_ = [callbackCalled](ResultCode, const std::vector<uint8_t> &) { *callbackCalled = true; };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _)).Times(Exactly(0));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _))
+        .WillOnce(Return(std::make_shared<MockIRequest>(RequestType::HOST_DELEGATE_AUTH_REQUEST, DELEGATE_AUTH_REQ_ID,
+            SCHEDULE_ID)));
+    EXPECT_CALL(guard_->GetRequestManager(), Start(_)).WillOnce(Return(true));
+
+    request->Start();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_FALSE(*callbackCalled);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_AllDenied_DirectStart_EndsWithGeneralError, TestSize.Level0)
+{
+    // Defensive path: the entry check should have rejected an all-denied policy; the single-device
+    // request still refuses to start any auth.
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { false, false };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _)).Times(Exactly(0));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+
+    request->Start();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenFailure_FallsBackToDelegate_InCreationOrder, TestSize.Level0)
+{
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { true, true };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    request->requestCallback_ = [callbackCalled](ResultCode, const std::vector<uint8_t> &) { *callbackCalled = true; };
+
+    auto creationOrder = std::make_shared<std::vector<const char *>>();
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _))
+        .WillOnce(Invoke([creationOrder](const AuthRequestParams &, FwkResultCallback &&) {
+            creationOrder->push_back("token");
+            return std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST, TOKEN_AUTH_REQ_ID, SCHEDULE_ID);
+        }));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _))
+        .WillOnce(Invoke([creationOrder](const AuthRequestParams &, FwkResultCallback &&) {
+            creationOrder->push_back("delegate");
+            return std::make_shared<MockIRequest>(RequestType::HOST_DELEGATE_AUTH_REQUEST, DELEGATE_AUTH_REQ_ID,
+                SCHEDULE_ID);
+        }));
+    EXPECT_CALL(guard_->GetRequestManager(), Start(_)).Times(2).WillRepeatedly(Return(true));
+
+    request->Start();
+    request->HandleTokenAuthResult(ResultCode::GENERAL_ERROR, EXTRA_INFO);
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_FALSE(*callbackCalled);
+    EXPECT_EQ(*creationOrder, (std::vector<const char *> { "token", "delegate" }));
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenSuccess_DoesNotCreateDelegateAuth, TestSize.Level0)
+{
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { true, false };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::GENERAL_ERROR);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _))
+        .WillOnce(Return(
+            std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST, TOKEN_AUTH_REQ_ID, SCHEDULE_ID)));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+    EXPECT_CALL(guard_->GetRequestManager(), Start(_)).WillOnce(Return(true));
+
+    request->Start();
+    request->HandleTokenAuthResult(ResultCode::SUCCESS, EXTRA_INFO);
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::SUCCESS);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenOnly_NormalScene_GenericErrorCode, TestSize.Level0)
+{
+    // TokenAuth-only in a normal scene still ends with GENERAL_ERROR (no delegate fallback,
+    // original code not passed through).
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { true, false };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+
+    request->Start();
+    request->HandleTokenAuthResult(ResultCode::TIMEOUT, EXTRA_INFO);
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenOnly_NoDisturb_GenericErrorCode, TestSize.Level0)
+{
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_WIDGET_AUTH_NO_DISTURB };
+    params.authRequestPolicy = { true, false };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+
+    request->Start();
+    request->HandleTokenAuthResult(ResultCode::TIMEOUT, EXTRA_INFO);
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenAuthCreateFail_NoDelegateFallback, TestSize.Level0)
+{
+    // Request creation failure takes the existing error path and never falls back, even when the
+    // policy would allow delegate auth.
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { true, true };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _)).WillOnce(Return(nullptr));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+
+    request->Start();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
+}
+
+HWTEST_F(HostSingleMixAuthRequestTest, Policy_TokenAuthStartFail_NoDelegateFallback, TestSize.Level0)
+{
+    // Sub-request start failure takes the existing error path and never falls back, even when the
+    // policy would allow delegate auth.
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.authRequestPolicy = { true, true };
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    auto callbackCalled = std::make_shared<bool>(false);
+    auto callbackResult = std::make_shared<ResultCode>(ResultCode::SUCCESS);
+    request->requestCallback_ = [callbackCalled, callbackResult](ResultCode result, const std::vector<uint8_t> &) {
+        *callbackCalled = true;
+        *callbackResult = result;
+    };
+
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _))
+        .WillOnce(Return(
+            std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST, TOKEN_AUTH_REQ_ID, SCHEDULE_ID)));
+    EXPECT_CALL(guard_->GetRequestFactory(), CreateHostDelegateAuthRequest(_, _)).Times(Exactly(0));
+    EXPECT_CALL(guard_->GetRequestManager(), Start(_)).WillOnce(Return(false));
+
+    request->Start();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+    EXPECT_TRUE(*callbackCalled);
+    EXPECT_EQ(*callbackResult, ResultCode::GENERAL_ERROR);
 }
 
 } // namespace

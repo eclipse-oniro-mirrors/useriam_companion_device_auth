@@ -46,6 +46,7 @@ HostSingleMixAuthRequest::HostSingleMixAuthRequest(const AuthRequestParams &para
       peerDeviceKey_(companionDeviceKey),
       selectContext_(params.selectContext),
       widgetAuthParam_(params.widgetAuthParam),
+      authRequestPolicy_(params.authRequestPolicy),
       isDeviceSelected_(params.isDeviceSelected)
 {
     templateId_ = params.templateId;
@@ -99,7 +100,11 @@ void HostSingleMixAuthRequest::HandleDeviceSyncResult(ResultCode resultCode)
     }
 
     IAM_LOGI("%{public}s bring online done", GetDescription());
-    StartTokenAuth();
+    if (authRequestPolicy_.allowTokenAuth) {
+        StartTokenAuth();
+        return;
+    }
+    StartDelegateAuth();
 }
 
 void HostSingleMixAuthRequest::StartTokenAuth()
@@ -178,16 +183,16 @@ void HostSingleMixAuthRequest::HandleTokenAuthResult(ResultCode result, const st
         CompleteWithSuccess(fwkResultMessage);
         return;
     }
-    if (authScene_ == UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB) {
-        IAM_LOGI("%{public}s AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, skip delegate auth", GetDescription());
-        CompleteWithError(ResultCode::GENERAL_ERROR);
-        return;
-    }
     StartDelegateAuth();
 }
 
 void HostSingleMixAuthRequest::StartDelegateAuth()
 {
+    if (!authRequestPolicy_.allowDelegateAuth) {
+        IAM_LOGI("%{public}s delegate auth not allowed by policy, end auth", GetDescription());
+        CompleteWithError(ResultCode::GENERAL_ERROR);
+        return;
+    }
     ENSURE_OR_RETURN_DESC(GetDescription(), templateId_.has_value());
     if (!GetCompanionManager().IsCapabilitySupported(*templateId_, Capability::DELEGATE_AUTH)) {
         IAM_LOGE("%{public}s DELEGATE_AUTH capability not supported by companion device", GetDescription());

@@ -67,6 +67,7 @@ struct CdaAuthenticateParam {
     std::optional<uint32_t> tokenId;
     std::optional<BusinessId> businessId;
     WidgetAuthParam widgetAuthParam;
+    AuthRequestPolicy authRequestPolicy {};
 };
 
 class CompanionDeviceAuthAllInOneExecutor::CompanionDeviceAuthAllInOneExecutorInner
@@ -225,6 +226,13 @@ FwkResultCode Inner::Authenticate(uint64_t scheduleId, const FwkAuthenticatePara
         return FwkResultCode::NO_VALID_CREDENTIAL;
     }
 
+    const AuthRequestPolicy &policy = cdaParam.authRequestPolicy;
+    if (!policy.allowTokenAuth && !policy.allowDelegateAuth) {
+        IAM_LOGE("auth request policy denies all methods, allowTokenAuth:%{public}d allowDelegateAuth:%{public}d",
+            policy.allowTokenAuth, policy.allowDelegateAuth);
+        return FwkResultCode::TYPE_NOT_SUPPORT;
+    }
+
     IAM_LOGI("scheduleId:%{public}s", ToHexString(scheduleId).c_str());
     auto callback = std::make_shared<CompanionDeviceAuthExecutorCallback>(callbackObj);
     ENSURE_OR_RETURN_VAL(callback != nullptr, FwkResultCode::GENERAL_ERROR);
@@ -235,7 +243,7 @@ FwkResultCode Inner::Authenticate(uint64_t scheduleId, const FwkAuthenticatePara
     HostMixAuthParams params = { scheduleId, fwkParam.extraInfo,
         UserKey { fwkParam.userId, GetUserKeyManager().GetForegroundSubProfileId(fwkParam.userId) },
         fwkParam.templateIdList, cdaParam.tokenId, cdaParam.businessId, fwkParam.authIntent, fwkParam.authScene,
-        fwkParam.title, cdaParam.widgetAuthParam };
+        fwkParam.title, cdaParam.widgetAuthParam, cdaParam.authRequestPolicy };
     auto request = GetRequestFactory().CreateHostMixAuthRequest(params, std::move(requestCallback));
     if (request == nullptr) {
         IAM_LOGE("CreateHostMixAuthRequest failed");
@@ -573,6 +581,7 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Authenticate(uint64_t schedul
     }
     cdaParam.businessId = GetAuthBusinessId(param.authIntent);
     cdaParam.widgetAuthParam = GetWidgetAuthParam(param.authIntent);
+    cdaParam.authRequestPolicy = GetAuthRequestPolicy(param.authIntent, param.authScene);
 
     return RunOnResidentSync([inner, scheduleId, fwkParam = param, cdaParam, callbackObj]() {
         return inner->Authenticate(scheduleId, fwkParam, cdaParam, callbackObj);
@@ -652,6 +661,19 @@ WidgetAuthParam CompanionDeviceAuthAllInOneExecutor::GetWidgetAuthParam(int32_t 
     authParam.authTypes = std::vector<UserAuth::AuthType> { UserAuth::AuthType::PIN, UserAuth::AuthType::FACE,
         UserAuth::AuthType::FINGERPRINT };
     return authParam;
+}
+
+AuthRequestPolicy CompanionDeviceAuthAllInOneExecutor::GetAuthRequestPolicy(int32_t authIntent,
+    FwkAuthScene authScene) const
+{
+    static_cast<void>(authIntent);
+    IAM_LOGI("get auth request policy");
+    AuthRequestPolicy policy {};
+    if (authScene == UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB) {
+        IAM_LOGI("no disturb scene, delegate auth not allowed");
+        policy.allowDelegateAuth = false;
+    }
+    return policy;
 }
 
 FwkResultCode CompanionDeviceAuthAllInOneExecutor::RunOnResidentSync(std::function<FwkResultCode()> func,

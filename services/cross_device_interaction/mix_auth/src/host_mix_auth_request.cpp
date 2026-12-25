@@ -46,6 +46,7 @@ HostMixAuthRequest::HostMixAuthRequest(const HostMixAuthParams &params, FwkResul
       authScene_(params.authScene),
       title_(params.title),
       widgetAuthParam_(params.widgetAuthParam),
+      authRequestPolicy_(params.authRequestPolicy),
       requestCallback_(std::move(requestCallback))
 {
     desc_.SetTemplateIdList(templateIdList_);
@@ -161,7 +162,8 @@ void HostMixAuthRequest::StartAuthWithTemplateList(const std::vector<TemplateId>
             .authScene = authScene_,
             .selectContext = selectContext_,
             .widgetAuthParam = widgetAuthParam_,
-            .isDeviceSelected = isDeviceSelected_ };
+            .isDeviceSelected = isDeviceSelected_,
+            .authRequestPolicy = authRequestPolicy_ };
         auto hostSingleMixAuthRequest = GetRequestFactory().CreateHostSingleMixAuthRequest(authParams,
             companionDeviceKey,
             [weakSelf = weak_from_this(), templateId](ResultCode result, const std::vector<uint8_t> &fwkResultMessage) {
