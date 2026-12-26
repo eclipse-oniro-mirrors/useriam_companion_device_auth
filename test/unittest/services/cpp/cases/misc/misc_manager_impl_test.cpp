@@ -428,6 +428,25 @@ HWTEST_F(MiscManagerImplTest, CompanionAuthBlockedChange_001, TestSize.Level0)
     EXPECT_EQ(unblockedCount, 1);
 }
 
+// SetNotificationUid / GetNotificationUid store and read back the notification uid.
+// Unset is distinct from a stored value: uid 0 is a valid userId, not a sentinel.
+HWTEST_F(MiscManagerImplTest, NotificationUid_001, TestSize.Level0)
+{
+    MockGuard guard;
+    auto manager = MiscManagerImpl::Create();
+    ASSERT_NE(nullptr, manager);
+
+    EXPECT_FALSE(manager->GetNotificationUid().has_value());
+    manager->SetNotificationUid(100);
+    ASSERT_TRUE(manager->GetNotificationUid().has_value());
+    EXPECT_EQ(100, manager->GetNotificationUid().value());
+    manager->SetNotificationUid(0); // uid 0 is a valid userId and must round-trip
+    ASSERT_TRUE(manager->GetNotificationUid().has_value());
+    EXPECT_EQ(0, manager->GetNotificationUid().value());
+    manager->SetNotificationUid(101);
+    EXPECT_EQ(101, manager->GetNotificationUid().value());
+}
+
 // PushPendingUnlock / TakePendingUnlock gate the [5012] commit. The pending set is keyed by
 // scheduleId and bounded to MAX_PENDING_UNLOCK_SCHEDULE_IDS (5): Take returns the templateId stored at
 // push time for a pushed schedule and removes it; absent or already-taken schedules return nullopt.

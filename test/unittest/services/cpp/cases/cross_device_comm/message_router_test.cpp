@@ -130,6 +130,16 @@ public:
         return std::nullopt;
     }
 
+    void SetNotificationUid(int32_t notificationUid) override
+    {
+        (void)notificationUid;
+    }
+
+    std::optional<int32_t> GetNotificationUid() const override
+    {
+        return std::nullopt;
+    }
+
 private:
     uint64_t nextGlobalId_ { UINT64_INITIAL_GLOBAL_ID };
 };

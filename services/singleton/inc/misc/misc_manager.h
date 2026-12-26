@@ -67,6 +67,9 @@ public:
     virtual void PushPendingUnlock(uint64_t scheduleId, uint64_t templateId) = 0;
     virtual std::optional<uint64_t> TakePendingUnlock(uint64_t scheduleId) = 0;
 
+    virtual void SetNotificationUid(int32_t notificationUid) = 0;
+    virtual std::optional<int32_t> GetNotificationUid() const = 0;
+
 protected:
     IMiscManager() = default;
 };

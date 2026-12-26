@@ -109,6 +109,16 @@ public:
         return std::nullopt;
     }
 
+    void SetNotificationUid(int32_t notificationUid) override
+    {
+        notificationUid_ = notificationUid;
+    }
+
+    std::optional<int32_t> GetNotificationUid() const override
+    {
+        return notificationUid_;
+    }
+
     // Test backdoors
     void TestSetLocalUdid(const std::string &udid)
     {
@@ -130,6 +140,7 @@ private:
     bool blocked_ { false };
     std::map<uint32_t, sptr<IIpcDeviceSelectCallback>> callbacks_;
     std::map<uint32_t, DeviceSelectResultHandler> pendingHandlers_;
+    std::optional<int32_t> notificationUid_;
 };
 
 } // namespace CompanionDeviceAuth
