@@ -419,6 +419,16 @@ public:
         return GenerateFuzzBool(fuzzData_) ? std::optional<uint64_t>(0) : std::nullopt;
     }
 
+    void SetNotificationUid(int32_t notificationUid) override
+    {
+        (void)notificationUid;
+    }
+
+    std::optional<int32_t> GetNotificationUid() const override
+    {
+        return std::nullopt;
+    }
+
 private:
     FuzzedDataProvider &fuzzData_ [[maybe_unused]];
 };

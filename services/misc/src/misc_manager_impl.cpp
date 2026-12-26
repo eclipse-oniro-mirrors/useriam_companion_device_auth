@@ -402,6 +402,17 @@ std::optional<uint64_t> MiscManagerImpl::TakePendingUnlock(uint64_t scheduleId)
     return templateId;
 }
 
+void MiscManagerImpl::SetNotificationUid(int32_t notificationUid)
+{
+    notificationUid_ = notificationUid;
+    IAM_LOGI("set notification uid %{public}d", notificationUid);
+}
+
+std::optional<int32_t> MiscManagerImpl::GetNotificationUid() const
+{
+    return notificationUid_;
+}
+
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS

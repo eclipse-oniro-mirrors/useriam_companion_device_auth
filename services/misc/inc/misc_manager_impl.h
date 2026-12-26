@@ -60,6 +60,9 @@ public:
     void PushPendingUnlock(uint64_t scheduleId, uint64_t templateId) override;
     std::optional<uint64_t> TakePendingUnlock(uint64_t scheduleId) override;
 
+    void SetNotificationUid(int32_t notificationUid) override;
+    std::optional<int32_t> GetNotificationUid() const override;
+
 private:
     MiscManagerImpl();
     void NotifyCompanionAuthBlockedChange(bool blocked);
@@ -83,6 +86,7 @@ private:
         uint64_t templateId;
     };
     std::list<PendingUnlockEntry> pendingUnlocks_;
+    std::optional<int32_t> notificationUid_;
 };
 
 } // namespace CompanionDeviceAuth
