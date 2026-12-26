@@ -104,8 +104,8 @@ HWTEST_F(SubscriptionUtilTest, ConvertToIpcTemplateStatus_AtlSuppressedWhenMaint
     auto status = MakeStatus(100);
     status.tokenAuthAtl = TEST_ATL2;
     auto ipcStatus = ConvertToIpcTemplateStatus(status, std::nullopt);
-    EXPECT_TRUE(ipcStatus.hasAuthTrustLevel);
-    EXPECT_EQ(ipcStatus.authTrustLevel, TEST_ATL2);
+    EXPECT_FALSE(ipcStatus.hasAuthTrustLevel);
+    EXPECT_EQ(ipcStatus.authTrustLevel, 0);
 }
 
 // tokenAuthAtl absence is carried as hasAuthTrustLevel=false.

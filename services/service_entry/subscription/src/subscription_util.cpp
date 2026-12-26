@@ -60,7 +60,8 @@ IpcTemplateStatus ConvertToIpcTemplateStatus(const CompanionStatus &companionSta
         ipcStatus.enabledBusinessIds.push_back(static_cast<int>(id));
     }
     ipcStatus.deviceStatus = ConvertToIpcDeviceStatus(companionStatus.companionDeviceStatus);
-    if (companionStatus.tokenAuthAtl.has_value()) {
+    if (companionStatus.companionDeviceStatus.isAuthMaintainActive.has_value() &&
+        companionStatus.tokenAuthAtl.has_value()) {
         ipcStatus.hasAuthTrustLevel = true;
         ipcStatus.authTrustLevel = companionStatus.tokenAuthAtl.value();
     } else {
